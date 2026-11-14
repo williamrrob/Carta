@@ -24,8 +24,10 @@ for (const lc of ["fr", "de"]) {
   let onMap = 0, same = 0;
   for (const L of lex) {
     if (L[6] < 0) continue;
-    onMap++;
     assert.ok(L[6] < info.n, `${L[0]}: map index out of range`);
+    // from the German edition (add-dewiktionary.py): not a point of its own yet; it lands on a part of it (Weichling → weich)
+    if (L[7] & 4) { assert.ok(String(L[9] || "").split(" + ").some((p) => fold(p) === fold(labels[L[6]])), `${L[0]}: lands on ${labels[L[6]]}, not one of its parts`); continue; }
+    onMap++;
     if (fold(labels[L[6]]) === fold(L[0])) same++;
   }
   assert.ok(same >= onMap * 0.995, `${lc}: only ${same} of ${onMap} lexicon rows land on a point with their own spelling`);

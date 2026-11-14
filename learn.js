@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
-  const V = "11"; // reader/ files (bump when reader/ is rebuilt)
+  const V = "12"; // reader/ files (bump when reader/ is rebuilt)
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const button = (cls, txt, label) => { const b = el("button", cls, txt); b.type = "button"; if (label) b.setAttribute("aria-label", label); return b; };
   const get = (p) => fetch("reader/" + p + "?v=" + V).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
@@ -217,7 +217,7 @@
     const got = [], missed = [], hitStems = new Set(), byTitle = new Map(), res = {}, sep = sepVerbs(q), phr = phrasesIn(q);
     for (const [k, y] of q.w.entries()) {
       const i = idOf(y); if (!(i >= 0)) continue;
-      const L = D[lc].lex[i]; if (!L || !L[1] || L[7] & 1 || SKIP_POS.test(L[2] || "") || L[3] >= CHECK_MAX_Z) continue;
+      const L = D[lc].lex[i]; if (!L || !L[1] || L[7] & 9 || SKIP_POS.test(L[2] || "") || L[3] >= CHECK_MAX_Z) continue;
       if (byTitle.has(L[0])) { res[i] = byTitle.get(L[0]); continue; }
       const gs = senseStems(L[1]); if (!gs.size) continue;
       if (sep[k] != null) senseStems(D[lc].lex[sep[k]][1] || "").forEach((g) => gs.add(g));
@@ -528,6 +528,9 @@
       });
     } else co.appendChild(el("span", "ln-co-g", L ? L[1] || "—" : i === -2 ? "A name." : "Not in the dictionary yet."));
     if (L && L[4]) co.appendChild(el("i", "ln-co-c", (L[5] ? "≈ English " : "cousin of English ") + L[4]));
+    // from the German edition (scripts/add-dewiktionary.py): its parts, unless the gloss already is them; a German definition says so
+    if (L && L[9] && !L[1].startsWith(L[9].split(" + ")[0] + " ‘")) co.appendChild(el("i", "ln-co-c", "from " + L[9]));
+    if (L && L[7] & 8) co.appendChild(el("i", "ln-co-c", "German definition"));
     { const ph = phrasesIn(cur)[+w.dataset.k]; if (ph) co.appendChild(el("i", "ln-co-c ln-co-ph", "in the phrase " + ph.t + ": " + ph.g)); }
     { const k = cur.w.findIndex((y) => y[0] === +w.dataset.s), sv = k >= 0 ? sepVerbs(cur)[k] : null;
       if (sv != null && sv !== i) co.appendChild(el("i", "ln-co-c", "here part of " + D[lc].lex[sv][0] + ": " + D[lc].lex[sv][1])); }
@@ -545,7 +548,7 @@
     const wr = w.getBoundingClientRect(), sr = scroll.getBoundingClientRect();
     if (wr.top < sr.top + 8 || fig.getBoundingClientRect().bottom > sr.bottom) scroll.scrollTop += Math.min(fig.getBoundingClientRect().bottom - sr.bottom + 12, wr.top - sr.top - 60);
     tapped.n = n;
-    if (n >= 0 && !cp) RM().details(n).then((d) => { if (d && d.ipa && co.isConnected && tapped && tapped.n === n) cw.appendChild(el("span", "ln-co-say", d.ipa.replace(/^\/|\/$/g, ""))); });
+    if (n >= 0 && !cp && !(L && L[7] & 4)) RM().details(n).then((d) => { if (d && d.ipa && co.isConnected && tapped && tapped.n === n) cw.appendChild(el("span", "ln-co-say", d.ipa.replace(/^\/|\/$/g, ""))); });
     window.CartaDiv.placeMap();
     if (n >= 0) {
       const rm = RM();

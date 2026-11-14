@@ -92,6 +92,16 @@ Learn → Deutsch → Kafka is the shelf; progress `st.wp` / `st.work` (merged b
 Mac (`~/carta-work/translate`) go in as `mt` (never `en`) with `scripts/merge-machine-translations.py <out.jsonl>`;
 Check shows them marked "Machine translation" above the word-by-word list.
 
+German gaps (Nov 2026): the English edition lacks many German words (Weichling, Bedienerin). After any reader build,
+`python3 scripts/add-dewiktionary.py kaikki.org-dictionary-Deutsch.jsonl.gz` (kaikki's German-edition extract,
+https://kaikki.org/dewiktionary/Deutsch/) appends rows for the words Learn's texts use (flags 4; 8 = German definition,
+Check skips it; row[9] = parts, "weich + -ling"; map index = the part it's built on), adds their forms, and re-resolves
+unknowns/"names" in q/ and works/. Then build-phrases, build-examples-index, build-division-index. These words are
+not map points of their own yet: that needs the German edition in the graph build (next step).
+"In English" lists: after every layout, `python3 scripts/mark-unadapted.py kaikki.org-dictionary-English.jsonl.gz`
+moves foreign words English only uses as-is (ubor, or same-spelling capitalised/accented borrowings, zipf < 3) to
+`ux` in graph/n/ ("Used as-is in English" card in app.js).
+
 Reader behaviour worth knowing before changing it: tapped words go into `learn`
 ({n, s, due, src}) and return on a spaced schedule (`INT` in reader.js); reading past a
 due word without tapping advances it, five passes = learned. Read-aloud and tap-to-say use

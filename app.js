@@ -2982,6 +2982,19 @@
       if (d.ne > d.en.length) card.appendChild(el("div", "desc-more", "…and " + (d.ne - d.en.length) + " more, most common first."));
       add(card);
     }
+    // foreign words English writing uses as they are (Gemütlichkeit): kept apart (scripts/mark-unadapted.py)
+    if (d.ux && d.ux.length) {
+      const card = el("div", "card");
+      card.appendChild(el("div", "cap", "Used as-is in English"));
+      const list = el("div", "desc-list");
+      d.ux.forEach(function (w) {
+        const b = el("button", "desc-chip", w); b.type = "button";
+        b.addEventListener("click", function () { run(w); });
+        list.appendChild(b);
+      });
+      card.appendChild(list);
+      add(card);
+    }
     // doublets that split here
     const pairs = (await loadDblPairs()).filter(function (p) { return p[2] === i; });
     if (token !== runToken) return;
