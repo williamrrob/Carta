@@ -85,6 +85,13 @@ served dictionary; run it after `build-reader.py`, then `node scripts/build-exam
 Examples, `graph/ex/`) and bump `V` in learn.js. Author list = `CANON` in the script. Progress is per-device localStorage `carta.read.<lc>` (v2), keyed
 by entry (title + etymology number for homographs).
 
+Whole works (Nov 2026): `works/<lc>/<author>/*.txt` (public domain; Kafka from the dh-kafka-project corpus) →
+`python3 scripts/build-works.py de` → `reader/<lc>/works/<author>.json` ([{id, t, ps: [excerpt…]}], resolved like the
+excerpts; long paragraphs cut at sentence ends to ~90 words) → `scripts/build-phrases.py` (sets phrases in works too).
+Learn → Deutsch → Kafka is the shelf; progress `st.wp` / `st.work` (merged by sync.js). Machine translations from the
+Mac (`~/carta-work/translate`) go in as `mt` (never `en`) with `scripts/merge-machine-translations.py <out.jsonl>`;
+Check shows them marked "Machine translation" above the word-by-word list.
+
 Reader behaviour worth knowing before changing it: tapped words go into `learn`
 ({n, s, due, src}) and return on a spaced schedule (`INT` in reader.js); reading past a
 due word without tapping advances it, five passes = learned. Read-aloud and tap-to-say use

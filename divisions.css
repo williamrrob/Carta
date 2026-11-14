@@ -181,3 +181,10 @@
 .ln-page > .dv-close { top: calc(env(safe-area-inset-top) + 10px); right: 12px; }
 :root.standalone .ln-page > .dv-close { top: calc(env(safe-area-inset-top) + 22px); }
 .ln-page .ln-bottom, .ln-page .ln-landing, .ln-page .ln-quiz { padding-bottom: 8px; }   /* no hand to clear on this page */
+/* typing with the map window open: the page still scrolls (you can look back up at the excerpt), and
+   your English rides along at the bottom so the keyboard never has to drag it back into view */
+.ln-page.ln-inlay-open.ln-typing .ln-scroll { overflow-y: auto; }
+.ln-page.ln-typing .ln-bottom { position: sticky; bottom: 0; z-index: 1; }
+/* phones: iOS's floating bar above the keyboard covers the bottom of the page; Check stays clear of it */
+@media (pointer: coarse) { .ln-page.ln-typing .ln-bottom { padding-bottom: 52px; } }
+.ln-mt { opacity: .85; }

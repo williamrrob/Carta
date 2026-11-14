@@ -102,9 +102,12 @@ def main(lc):
         if w not in word_lem: word_lem[w] = lemmas(w)
         return word_lem[w]
 
-    used = {}; files = sorted(glob.glob(os.path.join(ROOT, f"reader/{lc}/q/*.json"))); hits = 0
+    used = {}; hits = 0
+    # the excerpts, then whole works (reader/<lc>/works/: [{id, t, ps: [excerpt…]}], scripts/build-works.py)
+    files = sorted(glob.glob(os.path.join(ROOT, f"reader/{lc}/q/*.json"))) + sorted(glob.glob(os.path.join(ROOT, f"reader/{lc}/works/*.json")))
+    def excerpts(data): return [q for w in data for q in w["ps"]] if data and "ps" in data[0] else data
     for f in files:
-        qs = json.load(open(f, encoding="utf-8"))
+        data = json.load(open(f, encoding="utf-8")); qs = excerpts(data)
         for q in qs:
             t = q["t"].replace("’", "'")
             # letter runs, each with its word index and that word's dictionary entry
@@ -156,7 +159,7 @@ def main(lc):
                 x[0] = used.setdefault(x[0], len(used))
             if keep: q["p"] = keep; hits += len(keep)
             else: q.pop("p", None)
-        with open(f, "w", encoding="utf-8") as o: json.dump(qs, o, ensure_ascii=False, separators=(",", ":"))
+        with open(f, "w", encoding="utf-8") as o: json.dump(data, o, ensure_ascii=False, separators=(",", ":"))
     # glosses from the map's node details
     out = [None] * len(used)
     for mi, pid in used.items(): out[pid] = [cand[mi][0], gl[mi], mi]
@@ -166,7 +169,7 @@ def main(lc):
     from collections import Counter
     cnt = Counter()
     for f in files:
-        for q in load(os.path.relpath(f, ROOT)):
+        for q in excerpts(load(os.path.relpath(f, ROOT))):
             for x in q.get("p", ()): cnt[x[0]] += 1
     for p, n in cnt.most_common(int(os.environ.get("TOP", "25"))): print(f"  {n:5d}  {out[p][0]}  |  {out[p][1][:70]}")
 

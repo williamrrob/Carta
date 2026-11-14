@@ -57,6 +57,9 @@
     if (newer.hist) o.hist = newer.hist;
     const grad = Math.max(A.grad || 0, B.grad || 0); if (grad) o.grad = grad;
     if (A.days || B.days) { o.days = Object.assign({}, B.days); for (const k in A.days || {}) o.days[k] = Math.max(o.days[k] || 0, A.days[k]); }
+    // whole works (Learn → Kafka): how far you are in each, the furthest wins; which one is open, the newer side's
+    if (A.wp || B.wp) { o.wp = Object.assign({}, B.wp); for (const k in A.wp || {}) o.wp[k] = Math.max(o.wp[k] || 0, A.wp[k]); }
+    if (newer.work) o.work = newer.work;
     if (A.tx || B.tx) {
       const by = new Map(); for (const x of (B.tx || []).concat(A.tx || [])) by.set(x.d + "|" + (x.t || "").slice(0, 24), x);
       o.tx = [...by.values()].sort((x, y) => x.d - y.d).slice(-300);

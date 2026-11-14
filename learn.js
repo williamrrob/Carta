@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
-  const V = "10"; // reader/ files (bump when reader/ is rebuilt)
+  const V = "11"; // reader/ files (bump when reader/ is rebuilt)
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const button = (cls, txt, label) => { const b = el("button", cls, txt); b.type = "button"; if (label) b.setAttribute("aria-label", label); return b; };
   const get = (p) => fetch("reader/" + p + "?v=" + V).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
@@ -86,6 +86,15 @@
       .then(([idx, lex, ph]) => { d.idx = idx; d.lex = lex; d.ph = ph || []; });
     d.ready.catch(() => { delete D[lc]; });
     return d.ready;
+  }
+  // whole works read in order (scripts/build-works.py): reader/<lc>/works/<slug>.json = [{id, t, ps: [excerpt…]}]
+  const WORKS = { de: [{ slug: "kafka", name: "Kafka", author: "Franz Kafka" }] };
+  function works(l, slug) { const d = D[l]; d.works = d.works || {}; if (!d.works[slug]) d.works[slug] = get(l + "/works/" + slug + ".json").catch(() => { delete d.works[slug]; return []; }); return d.works[slug]; }
+  // paragraph k of a work, as an excerpt (a copy: the excerpt's words are converted in place later)
+  function workPara(slug, list, id, k) {
+    const w = list.find((x) => x.id === id); if (!w || k >= w.ps.length) return null;
+    const p = w.ps[k];
+    return Object.assign({}, p, { w: p.w.map((x) => x.slice()), wk: slug + "/" + id, wi: k, wn: w.ps.length, r: p.r + " · " + (k + 1) + " of " + w.ps.length });
   }
   function band(b) { const d = D[lc]; if (!d.bands.has(b)) d.bands.set(b, get(lc + "/q/" + b + ".json").catch(() => [])); return d.bands.get(b); }
 
@@ -250,13 +259,55 @@
     row("English", "", [big("Quiz", nEn ? nEn + (nEn === 1 ? " word" : " words") : "today's words", () => { if (window.Carta && Carta.quiz) Carta.quiz(); })]);
     for (const l of ["fr", "de"]) {
       const s = loadState(l), n = s ? Object.keys(s.learn || {}).length : 0;
-      row(LANG[l].own, s ? "Level " + levelOf(l, s) : "", [
-        big("Translate", s && s.cur ? "continue" : "", () => translate(l)),
+      const acts = [
+        big("Translate", s && s.cur && !s.cur.wk ? "continue" : "", () => translate(l)),
         big("Quiz", n ? n + (n === 1 ? " word" : " words") : "", () => quiz(l), !n),
-      ]);
+      ];
+      for (const W of WORKS[l] || []) acts.push(big(W.name, s && s.work && s.work.slug === W.slug ? "continue" : "stories, in order", () => shelf(l, W)));
+      row(LANG[l].own, s ? "Level " + levelOf(l, s) : "", acts);
     }
     scroll.appendChild(box);
     scroll.scrollTop = 0;
+  }
+
+  // ---- a shelf of works (Kafka): each piece, how far you are; tap one to read on from there ----
+  async function shelf(l, W) {
+    view = "shelf"; lc = l; remember(); closeInlay(); stopSpeech();
+    page.classList.remove("ln-holed");
+    scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Loading…</p></div>';
+    let list;
+    try { await load(l); list = await works(l, W.slug); } catch (e) { list = []; }
+    st = loadState(l);
+    scroll.innerHTML = "";
+    const box = el("div", "ln-block ln-landing");
+    const h = el("header", "dv-head ln-head"); h.appendChild(el("span", "sc", W.name));
+    const x = button("ln-close", "×", "Close"); x.addEventListener("click", landing); h.appendChild(x);
+    box.appendChild(h);
+    if (!list.length) { box.appendChild(el("p", "ln-note", "Couldn’t load the stories.")); scroll.appendChild(box); return; }
+    box.appendChild(el("p", "ln-note", W.author + ", a paragraph at a time, shortest stories first."));
+    const wp = (st && st.wp) || {};
+    for (const w of list) {
+      const k = wp[W.slug + "/" + w.id] || 0, n = w.ps.length;
+      const sub = k >= n ? "read" : k ? (k + 1) + " of " + n : n === 1 ? "one paragraph" : n + " paragraphs";
+      const b = button("ln-big"); b.append(el("span", null, w.t), el("i", null, sub));
+      b.addEventListener("click", () => readWork(l, W, w.id, k >= n));
+      box.appendChild(b);
+    }
+    scroll.appendChild(box);
+    scroll.scrollTop = 0;
+  }
+  async function readWork(l, W, id, again) {
+    lc = l; await load(l);
+    st = loadState(l);
+    if (!st || st.reset) { await translate(l, true); return; }   // placement first; the work waits on the shelf
+    st.wp = st.wp || {};
+    const key = W.slug + "/" + id;
+    if (again) st.wp[key] = 0;
+    const same = st.work && st.work.slug === W.slug && st.work.id === id && st.cur && st.cur.wk === key;
+    st.work = { slug: W.slug, id };
+    if (!same) st.cur = null;
+    save();
+    translate(l, true);
   }
 
   // ---- placement: how much do you have (first time in a language) ----
@@ -283,12 +334,13 @@
   }
 
   // ---- translate ----
-  async function translate(l) {
+  async function translate(l, inWork) {
     view = "tr"; lc = l; remember();
     scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Loading…</p></div>';
     try { await load(lc); } catch (e) { scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Couldn’t load the excerpts.</p></div>'; return; }
     st = loadState(lc);
     if (!st || st.reset) return placement();
+    if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) st.cur = null; save(); }
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
     checked = null; tapped = null;
@@ -310,7 +362,14 @@
     scroll.innerHTML = '<div class="ln-block">' + '<p class="ln-note">Finding an excerpt…</p></div>';
     // an example queued from a word card comes first
     let q = null;
-    if (st.queue && st.queue.length) q = st.queue.shift();
+    if (st.work) {   // reading a work: its next paragraph (Skip and Next both move on)
+      const W = st.work, list = await works(lc, W.slug), key = W.slug + "/" + W.id;
+      st.wp = st.wp || {};
+      if (commit && cur && cur.wk === key) st.wp[key] = Math.max(st.wp[key] || 0, cur.wi + 1);
+      q = workPara(W.slug, list, W.id, st.wp[key] || 0);
+      if (!q) { st.work = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
+    }
+    if (!q && st.queue && st.queue.length) q = st.queue.shift();
     if (!q) q = await pick();
     cur = q; tappedHere = new Set(); checked = null; tapped = null;
     if (q && !q.conv) { q.w = q.w.map((x) => [x[0], x[0] + x[1], x[2], x[3]]); q.conv = 1; }
@@ -366,9 +425,12 @@
     scroll.append(top, fig, bottom);
     if (st.checked) doCheck(true); else foot();
   }
+  // the last time a finger moved the page: from then on the page is where you put it
+  let handAt = 0;
   function pin() {
+    const t0 = Date.now();
     const go = () => {
-      if (!page.classList.contains("ln-typing")) return;
+      if (!page.classList.contains("ln-typing") || handAt > t0) return;
       if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0);
       if (!inlayOpen) { scroll.scrollTop = 0; return; }
       // with the map window open there may not be room for all three: keep your English in view, the rest above it
@@ -548,7 +610,9 @@
     const out = page.querySelector(".ln-result"); out.innerHTML = "";
     out.appendChild(el("span", "sc", !n ? "Nothing to check here" : (cur.en ? "Translation · " : "Word by word · ") + r.got.length + " of " + n));
     if (cur.en) out.appendChild(el("p", "ln-tr", cur.en));
-    else { // no published translation with this excerpt: each word's sense, in the order they come
+    else {
+      // a machine translation (made on the Mac, scripts/merge-machine-translations.py): shown, marked as such, above the words
+      if (cur.mt) { out.appendChild(el("span", "sc ln-mt-cap", "Machine translation")); out.appendChild(el("p", "ln-tr ln-mt", cur.mt)); } // no published translation with this excerpt: each word's sense, in the order they come
       const ul = el("ul", "ln-wbw"), shown = new Set();
       for (const y of cur.w) {
         const i = idOf(y); if (!(i >= 0) || !(i in r.res)) continue;
@@ -671,6 +735,8 @@
       // the window follows the page when it scrolls or the keyboard changes the layout
       const follow = () => { if (inlayOpen) window.CartaDiv.placeMap(); };
       scroll.addEventListener("scroll", follow, { passive: true });
+      scroll.addEventListener("touchstart", () => { handAt = Date.now(); }, { passive: true });
+      scroll.addEventListener("wheel", () => { handAt = Date.now(); }, { passive: true });
       // the map window answers the trackpad like the map itself (slide moves, pinch zooms)
       page.addEventListener("wheel", (e) => {
         if (!inlayOpen || !RM() || !RM().wheel || e.target.closest(".ln-co, .ln-full, .ln-know")) return;
@@ -679,11 +745,12 @@
         e.preventDefault(); RM().wheel(e);
       }, { passive: false });
       if (window.visualViewport) window.visualViewport.addEventListener("resize", follow);
-      if (window.visualViewport) window.visualViewport.addEventListener("scroll", () => { if (page.classList.contains("ln-typing") && window.visualViewport.offsetTop > 0) window.scrollTo(0, 0); });
+      // iOS slides the whole window when the keyboard comes up; put it back, but not while a finger is on the page
+      if (window.visualViewport) window.visualViewport.addEventListener("scroll", () => { if (page.classList.contains("ln-typing") && window.visualViewport.offsetTop > 0 && Date.now() - handAt > 800) window.scrollTo(0, 0); });
     },
     enter() {
       const s = S.get();
-      if (view === "landing" && s.view === "tr" && s.lc) translate(s.lc);
+      if (view === "landing" && s.view === "tr" && s.lc) translate(s.lc, true);
       else if (view === "landing") landing();
     },
     again() { landing(); },
