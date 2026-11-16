@@ -72,7 +72,7 @@ other parts (den: "that; whom").
 
 ## Next
 
-Check-in B: show Will these numbers and phone mockups of the form line, term card, Terms list, the Quiz
+Check-in B (mockups: design canvas "Carta · Priestley · grammar and quiz", https://claude.ai/artifact/HDj2b2NWyJpqc9BsqcBBfK, generator review/design/grammar-mocks.py): show Will these numbers and phone mockups of the form line, term card, Terms list, the Quiz
 card (recall first, forms on the revealed side), round header and the deck page. Build nothing until then.
 Open: subject/object/clause cards (no data marks them; definition + etymology only, or leave out?);
 Latin and English examples now, or German and French first.
