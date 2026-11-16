@@ -21,6 +21,10 @@ Latin: not measured; Learn has no Latin texts yet (needs the Latin pool, HANDOFF
 - **Quiz has two modes over one deck:** flashcards (Show, then Got it / Missed) and multiple choice (four
   definitions). Same words, same schedule; switching is a choice on the deck page, remembered.
 
+- **Sentence-role terms** (subject, object, clause types…) get term cards like the rest: the dictionary's
+  definition, etymology and names in the other languages; no form line or marked examples (nothing marks
+  a word's role). Listed in Terms after the counted terms.
+
 ## Numbers
 
 Coverage of the data the cards need (lemma entries):
@@ -77,5 +81,4 @@ other parts (den: "that; whom").
 
 Check-in B (mockups: design canvas "Carta · Priestley · grammar and quiz", https://claude.ai/artifact/HDj2b2NWyJpqc9BsqcBBfK, generator review/design/grammar-mocks.py): show Will these numbers and phone mockups of the form line, term card, Terms list, the Quiz
 card (recall first, forms on the revealed side), round header and the deck page. Build nothing until then.
-Open: subject/object/clause cards (no data marks them; definition + etymology only, or leave out?);
-Latin and English examples now, or German and French first.
+Open: Latin and English examples now, or German and French first.
