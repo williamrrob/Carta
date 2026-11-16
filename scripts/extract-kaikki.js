@@ -199,7 +199,10 @@ function slim(r) {
       // an auxiliary use nests its cases under the function (être: "used to form compound tenses…" › "the passive voice"):
       // the parent says what it does
       const par = gs.length > 1 ? gs[0] : null, f = senseFlag(s, x) || (par && AUX_RE.test(par) ? 1 : 0);
-      gl.push([(f === 1 && par ? par : x).slice(0, 300), f]);
+      // a parent that is not a heading ("As a copulative verb:") is the meaning, its children refinements
+      // (Gesetz: "law, legal act, bill, statute" › "a bill by the parliamentary legislator…")
+      const useParent = par && (f === 1 || (!/:\s*$/.test(par) && !(s.form_of || []).length));
+      gl.push([(useParent ? par : x).slice(0, 300), f]);
     }
     if (gl.length) o.gl = gl.slice(0, 24);
   }

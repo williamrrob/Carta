@@ -83,6 +83,7 @@ POINTER = re.compile(r"^(?!(?:in|on|at|by|as)\b)(?:[\w-]+\s+){0,5}(?:form|spelli
 _G = (r"(?:nominative|accusative|dative|genitive|vocative|ablative|masculine|feminine|neuter|singular|plural|first|second|third|"
       r"person|strong|weak|mixed|definite|indefinite|present|past|preterite|imperfect|subjunctive|indicative|imperative|"
       r"participle|comparative|superlative|inflection|and|or)")
+ARTICLE_LABEL = re.compile(rf"^(?:{_G}[\s/,-]*)+(?:definite|indefinite) article$", re.I)   # der: "nominative masculine singular definite article, the"
 FORM_PTR = re.compile(rf"^(?:{_G}[\s/,-]*)+of\s+\S+$", re.I)   # "accusative masculine singular of der"
 
 
@@ -125,6 +126,7 @@ def define(records):
         if len(ps) > 1: ps = [x for x in ps if not FORM_PTR.match(x.strip())] or ps   # den: "that; whom; accusative … of der"
         for part in ps:
             items = [i.strip() for i in part.split(",") if i.strip()]
+            if len(items) > 1: items = [i for i in items if not ARTICLE_LABEL.match(i)] or items
             keep = []
             for i in items:
                 if verb and not i.startswith("to ") and " " not in i and i.casefold() not in MODALS: i = "to " + i   # "to have, get": get is a verb too
