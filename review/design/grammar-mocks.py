@@ -140,7 +140,7 @@ F["G03"] = ("Term card · dative: the dictionary's grammar sense, its etymology,
 
 # G04 · Learn landing with the Grammar row
 def lbtn(label, sub=""):
-    return f'<button type="button" class="btn" style="flex: 1; min-height: 56px; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px"><span>{label}</span><i style="font-size: 12px; letter-spacing: 0; text-transform: none; color: {MUT}; min-height: 14px">{sub}</i></button>'
+    return f'<button type="button" class="btn" style="flex: 1; min-height: 56px; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px"><span>{label}</span>{f'<i style="font-size: 12px; letter-spacing: 0; text-transform: none; color: {MUT}">{sub}</i>' if sub else ""}</button>'
 lrows = [("English", "", [("Quiz", "")]), ("Français", "Level 3", [("Translate", "continue"), ("Quiz", "")]),
          ("Deutsch", "Level 2", [("Translate", ""), ("Quiz", "")]), ("Grammar", "", [("Terms", "")])]
 F["G04"] = ("Learn · landing: a Grammar row, language-neutral", f'''
