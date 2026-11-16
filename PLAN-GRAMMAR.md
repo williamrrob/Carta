@@ -18,6 +18,9 @@ Latin: not measured; Learn has no Latin texts yet (needs the Latin pool, HANDOFF
 - **Separable verbs show the split** from the dictionary's own marking (`aus.sprechen`): *aussprechen
   (aus … sprechen)*, with principal parts as the dictionary prints them (*sprach aus, ausgesprochen*).
 
+- **Quiz has two modes over one deck:** flashcards (Show, then Got it / Missed) and multiple choice (four
+  definitions). Same words, same schedule; switching is a choice on the deck page, remembered.
+
 ## Numbers
 
 Coverage of the data the cards need (lemma entries):
