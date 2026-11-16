@@ -192,6 +192,6 @@
 .ln-co-forms { margin-left: 6px; }
 .ln-co-f { display: block; margin-top: 3px; padding-top: 4px; font-size: 12.5px; line-height: 1.45; }
 .ln-wbw li { display: flex; flex-direction: column; gap: 1px; padding: 5px 0; }
-.ln-wbw-l { margin-left: 2px; font-size: 13px; }
+.ln-wbw-l { margin-left: 8px; font-size: 13px; }
 .ln-form { font-size: 12.5px; line-height: 1.5; }
 .ln-term { font: inherit; padding: 0; border: 0; background: none; cursor: pointer; min-height: 0; }

@@ -51,19 +51,22 @@
       return o;
     }).filter((o) => Object.keys(o).length);
     const same = (x, y) => x && y && x.size === y.size && [...x].every((v) => y.has(v));
-    for (let again = true; again;) {
-      again = false;
-      outer: for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) {
-        const A = R[a], B = R[b]; let diff = null, ok = true;
-        for (const c of new Set([...Object.keys(A), ...Object.keys(B)])) {
-          if (same(A[c], B[c])) continue;
-          if (!A[c] || !B[c] || diff) { ok = false; break; }
-          diff = c;
+    // a reading another one already contains says nothing more (Türhüter: "plural" beside "nominative plural")
+    const inside = (A, B) => Object.keys(A).every((c) => B[c] && [...A[c]].every((v) => B[c].has(v)));
+    for (let a = R.length - 1; a >= 0; a--) if (R.some((B, b) => b !== a && inside(R[a], B) && !(inside(B, R[a]) && b > a))) R.splice(a, 1);
+    // merge along one respect at a time, case first: each number gets one list of cases
+    for (const cat of ["case", "gender", "person", "mood", "tense", "number", "form", "voice", "degree", "decl", "use"]) {
+      for (let again = true; again;) {
+        again = false;
+        outer: for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) {
+          const A = R[a], B = R[b]; let ok = !!(A[cat] && B[cat]);
+          for (const c of new Set([...Object.keys(A), ...Object.keys(B)])) if (ok && c !== cat && !same(A[c], B[c])) ok = false;
+          if (ok) { for (const v of B[cat]) A[cat].add(v); R.splice(b, 1); again = true; break outer; }
         }
-        if (ok) { if (diff) for (const v of B[diff]) A[diff].add(v); R.splice(b, 1); again = true; break outer; }
       }
     }
-    return R;
+    const rank = (o) => CAT.map(([c]) => (o[c] ? Math.min(...[...o[c]].map((v) => { const k = ORDER.indexOf(v); return k < 0 ? 99 : k; })) : 99));
+    return R.sort((a, b) => { const x = rank(a), y = rank(b); for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] - y[k]; return 0; });
   }
   function formLine(rs, known) {
     const box = el("span", "ln-form");
