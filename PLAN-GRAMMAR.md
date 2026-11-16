@@ -25,6 +25,13 @@ Latin: not measured; Learn has no Latin texts yet (needs the Latin pool, HANDOFF
   definition, etymology and names in the other languages; no form line or marked examples (nothing marks
   a word's role). Listed in Terms after the counted terms.
 
+- **Rounds (Nov 16, after looking at Quizlet and Kornell 2009):** a round is the words whose interval has
+  passed, at least 10 (topped up with the most-missed) and at most 20; a missed word comes back no sooner
+  than 5 cards later; the round ends when every word has been right once. The mode switch stays (no
+  automatic fade from multiple choice to flashcards).
+- **Later, not now:** a working set like Quizlet Learn's: a pool drawn from for several rounds, a finished word
+  replaced by a new one.
+
 ## Numbers
 
 Coverage of the data the cards need (lemma entries):
@@ -81,4 +88,4 @@ other parts (den: "that; whom").
 
 Check-in B (mockups: design canvas "Carta · Priestley · grammar and quiz", https://claude.ai/artifact/HDj2b2NWyJpqc9BsqcBBfK, generator review/design/grammar-mocks.py): show Will these numbers and phone mockups of the form line, term card, Terms list, the Quiz
 card (recall first, forms on the revealed side), round header and the deck page. Build nothing until then.
-Open: Latin and English examples now, or German and French first.
+Examples on term cards: German and French from Learn's texts; Latin when Learn has Latin texts; no English.
