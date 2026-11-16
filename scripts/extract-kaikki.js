@@ -43,6 +43,40 @@ function senseFlag(s, g) {
   if (AUX_RE.test(g)) return 1;
   return 0;
 }
+// FORMS=1, reader languages: grammatical tags, and what a lemma's own entry says about its forms
+const GRAM = new Set(["nominative", "accusative", "dative", "genitive", "vocative", "ablative", "locative", "instrumental",
+  "singular", "plural", "dual", "masculine", "feminine", "neuter", "common",
+  "first-person", "second-person", "third-person", "present", "past", "preterite", "imperfect", "perfect", "pluperfect",
+  "future", "future-perfect", "aorist", "historic", "conditional", "indicative", "subjunctive", "subjunctive-i", "subjunctive-ii",
+  "imperative", "infinitive", "participle", "gerund", "supine", "gerundive", "active", "passive", "deponent", "mediopassive",
+  "comparative", "superlative", "positive", "strong", "weak", "mixed", "definite", "indefinite", "predicative", "attributive",
+  "formal", "informal", "impersonal", "reflexive", "dependent", "independent", "anterior", "simple", "multiword-construction"]);
+const gramTags = (tags) => [...new Set((tags || []).filter((t) => GRAM.has(t)))].sort();
+function lemmaForms(r) {
+  const o = {}, forms = r.forms || [], tagsOf = (f) => f.tags || [];
+  // the lemma's own surface in its own table (Gesetz: nominative/accusative/dative singular)
+  const own = new Set(); for (const f of forms) if (f.form === r.word) { const t = gramTags(tagsOf(f)); if (t.length) own.add(t.join(" ")); }
+  if (own.size) o.st = [...own].slice(0, 24);
+  const sTags = new Set(); for (const s of r.senses || []) for (const t of s.tags || []) sTags.add(t);
+  if (r.pos === "noun") {
+    const g = new Set();
+    for (const h of r.head_templates || []) { const a = h.args || {}; for (const v of [a[1], a.g, a.g2]) for (const x of String(v || "").split(/[,\s]+/)) if (/^[mfn]\b|^[mfn]$|^[mfn][-.]/.test(x)) g.add(x[0]); }
+    for (const t of sTags) if (t === "masculine" || t === "feminine" || t === "neuter") g.add(t[0]);
+    if (g.size) o.gn = [...g].join("");
+    if (sTags.has("plural-only") || sTags.has("plurale-tantum")) o.po = 1;
+    const pl = forms.filter((f) => tagsOf(f).includes("plural") && (tagsOf(f).includes("nominative") || !tagsOf(f).some((t) => /ative$/.test(t))) && !tagsOf(f).includes("diminutive")).map((f) => f.form).filter((x) => x && x !== "-");
+    if (pl.length) o.pl = [...new Set(pl)].slice(0, 2);
+  }
+  if (r.pos === "verb") {
+    for (const h of r.head_templates || []) { const v = String((h.args || {})[1] || "").split("<")[0]; if (/^[^.\s]+\.[^.\s]+$/.test(v)) { o.sp = v; break; } }
+    const vc = ["strong", "weak", "irregular"].filter((t) => sTags.has(t)); if (vc.length) o.vc = vc.join(" ");
+    const first = (pred) => { const f = forms.find((f) => pred(tagsOf(f))); return f && f.form; };
+    const past = first((t) => t.includes("past") && !t.includes("participle") && !t.includes("subjunctive") && !t.includes("table-tags"));
+    const pp = first((t) => t.includes("participle") && t.includes("past"));
+    if (past || pp) o.pp = [past || "", pp || ""];
+  }
+  return o;
+}
 // language code → name votes, written beside the output (<out>.langs.json) for the graph builder
 const votes = new Map();
 function vote(code, name) {
@@ -136,11 +170,25 @@ function slim(r) {
   const real = senses.filter((s) => !(s.form_of || (s.tags || []).includes("form-of")));
   // FORMS=1: the lemmas this page is an inflected form of (suis → être, suivre), every one
   let fo = null;
-  if (process.env.FORMS && r.word) { const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); if (s2.size) fo = [...s2]; }
-  if (!real.length || !r.word) return fo ? { w: r.word, l: r.lang_code, p: r.pos, fo } : null;
+  let ft = null;
+  if (process.env.FORMS && r.word) {
+    const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); if (s2.size) fo = [...s2];
+    // the grammatical reading of each form-of sense (dem: der, "dative masculine singular" …), for the grammar terms
+    if (SENSE_LANGS.has(r.lang_code)) {
+      const seen = new Set();
+      for (const s of senses) for (const f of s.form_of || []) {
+        if (!f.word || f.word === r.word) continue;
+        const t = gramTags(s.tags); if (!t.length) continue;
+        const key = f.word + "|" + t.join(" "); if (!seen.has(key)) { seen.add(key); (ft = ft || []).push([f.word, t.join(" ")]); }
+      }
+    }
+  }
+  if (!real.length || !r.word) return fo ? Object.assign({ w: r.word, l: r.lang_code, p: r.pos, fo }, ft ? { ft } : {}) : null;
   vote(r.lang_code, r.lang);
   const o = { w: r.word, l: r.lang_code, p: r.pos };
   if (fo) o.fo = fo;
+  if (ft) o.ft = ft;
+  if (process.env.FORMS && SENSE_LANGS.has(r.lang_code)) Object.assign(o, lemmaForms(r));
   if (r.etymology_number) o.n = r.etymology_number;
   for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word) { o.h = f.form; break; }
   const g = real[0].glosses && real[0].glosses[real[0].glosses.length - 1]; if (g) o.g = g.length > 120 ? g.slice(0, 118) + "…" : g;

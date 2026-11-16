@@ -80,8 +80,15 @@ POINTER = re.compile(r"^(?!(?:in|on|at|by|as)\b)(?:[\w-]+\s+){0,5}(?:form|spelli
                      r"|^used other than figuratively|:\s*see\b", re.I)
 
 
+_G = (r"(?:nominative|accusative|dative|genitive|vocative|ablative|masculine|feminine|neuter|singular|plural|first|second|third|"
+      r"person|strong|weak|mixed|definite|indefinite|present|past|preterite|imperfect|subjunctive|indicative|imperative|"
+      r"participle|comparative|superlative|inflection|and|or)")
+FORM_PTR = re.compile(rf"^(?:{_G}[\s/,-]*)+of\s+\S+$", re.I)   # "accusative masculine singular of der"
+
+
 def is_pointer(g):
-    return bool(POINTER.search(tidy(g)))
+    t = tidy(g)
+    return bool(POINTER.search(t) or FORM_PTR.match(t))
 
 
 AUX = re.compile(r"\b(?:forms|used to form)\b", re.I)   # a grammatical function, not a meaning
@@ -114,7 +121,9 @@ def define(records):
     seen, senses = set(), []
     for g, f in order:
         parts, verb = [], g.startswith("to ")
-        for part in g.split(";"):
+        ps = [x for x in g.split(";") if x.strip()]
+        if len(ps) > 1: ps = [x for x in ps if not FORM_PTR.match(x.strip())] or ps   # den: "that; whom; accusative … of der"
+        for part in ps:
             items = [i.strip() for i in part.split(",") if i.strip()]
             keep = []
             for i in items:
