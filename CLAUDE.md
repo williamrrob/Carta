@@ -86,6 +86,11 @@ notes and auxiliary uses, brackets removed with a depth counter, cut only at sen
 120 per line). To redo only the definitions of a served build: extract FR/DE to a folder, then
 `python3 scripts/apply-definitions.py <slim dir> all --apply` (writes review/definitions-<lc>.tsv), bump `V` in learn.js.
 `test/definitions.test.js` checks brackets and quotes. Definitions also feed Check's scoring (`senseStems`).
+Grammar (Nov 2026, PLAN-GRAMMAR.md): `FORMS=1 node scripts/extract-kaikki.js` keeps each form's readings (`ft`) and a lemma's
+gender, plural, separable split and principal parts; `python3 scripts/build-grammar.py <slim dir> all` writes reader/<lc>/gram/
+(tags.json, <letter>.json surface → row → readings, lemma.json, ex.json) and reader/grammar/terms.json (term cards: the English
+grammar sense, etymology, names). Run it last, after the reader, works and German-edition steps (it reads the served files);
+`test/grammar.test.js`.
 Translated excerpts: `python3 scripts/add-translated-quotes.py <dump dir> [fr|de|all]` adds the English
 edition's sourced, translated quotations (kaikki-French/German dumps) on top of a build, resolved against the
 served dictionary; run it after `build-reader.py`, then `node scripts/build-examples-index.js` (word-card
