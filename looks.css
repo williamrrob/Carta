@@ -802,3 +802,8 @@ button, input, select, textarea, .alpha-tab, .save-btn { font-family: inherit; }
 :root[data-look="priestley"] .dv-page.ln-page { border: 0; outline: 0; }
 :root[data-look="priestley"] .ln-phsel { background: rgba(43, 33, 25, .14); padding: 0 2px; }
 :root[data-look="priestley"] .ln-wbw .ln-ph-row b { font-style: italic; }
+/* grammar: terms open their card; Priestley's dotted rule under a tappable word */
+:root[data-look="priestley"] .ln-term { color: var(--ink); border-bottom: 1px dotted var(--ink); }
+:root[data-look="priestley"] .ln-co-forms, :root[data-look="priestley"] .ln-wbw-l { color: var(--muted); font-size: 13px; }
+:root[data-look="priestley"] .ln-co-f { border-top: .6px solid var(--ink); color: var(--ink); }
+:root[data-look="priestley"] .ln-wbw .ln-form { color: var(--ink); }
