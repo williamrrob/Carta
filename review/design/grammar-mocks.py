@@ -113,7 +113,6 @@ F["G02"] = ("Checked · the word list: every reading the dictionary lists, terms
     <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
       {"".join(f'<li style="border-top: .6px solid {INK}; padding: 9px 0; display: flex; flex-direction: column; gap: 3px"><div style="display: flex; gap: 8px; align-items: baseline"><b lang="de" style="font-size: 16px">{s}</b><span lang="de" style="font-size: 13px; color: {MUT}">{lem}</span></div><span style="font-size: 13.5px; line-height: 1.4">{g}</span><span style="font-size: 12.5px; line-height: 1.45; color: {INK}">{fl}</span></li>' for s, lem, g, fl in rows)}
     </ul>
-    <i style="margin-top: auto; font-size: 12px; color: {MUT}">The list shows every reading the dictionary gives; it does not guess which one the sentence uses.</i>
   </div>''', "de")
 
 # G03 · Term card: dative
