@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
-  const V = "12"; // reader/ files (bump when reader/ is rebuilt)
+  const V = "13"; // reader/ files (bump when reader/ is rebuilt)
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const button = (cls, txt, label) => { const b = el("button", cls, txt); b.type = "button"; if (label) b.setAttribute("aria-label", label); return b; };
   const get = (p) => fetch("reader/" + p + "?v=" + V).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
@@ -680,7 +680,7 @@
     }
     while (out.length < 4 && pool.length) // three wrong ones beside the right one
       out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    return out.map((g) => (g.length > 70 ? g.slice(0, 68) + "…" : g)).sort(() => Math.random() - 0.5).map((g) => [g, g === (L[1].length > 70 ? L[1].slice(0, 68) + "…" : L[1])]);
+    return out.sort(() => Math.random() - 0.5).map((g) => [g, g === L[1]]);   // long definitions wrap
   }
   function ask() {
     scroll.innerHTML = "";

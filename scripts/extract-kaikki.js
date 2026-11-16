@@ -13,7 +13,9 @@
  *     x?: etymology prose (≤400), id?: [ids other entries cite it by (<id:…>)],
  *     et?: [{ n: template, a: [positional args 1..], t?: gloss, id?, j?: "+"|"&" connector before it }],
  *     ds?: [[depth, langCode, word, flag?]],   its Descendants tree, flattened (flag 1 borrowed, 2 calque)
- *     dv?: [words] }                           its Derived terms list (same language)
+ *     dv?: [words],                            its Derived terms list (same language)
+     gl?: [[gloss, flag]] }                   reader languages (fr, de, la): every real sense in page order,
+                                              flag 1 = auxiliary use, 2 = only points at another word
  * With FORMS=1 in the environment, inflected-form entries are kept too, as { w, l, p, fo: [lemmas] }, and
  * a lemma page that is also a form (été: summer; past participle of être) carries fo beside its senses.
  * Beside the output: <out>.langs.json, language code → name votes.
@@ -31,6 +33,16 @@ const REL = new Set(["inh", "bor", "der", "lbor", "slbor", "ubor", "obor", "uder
   "unc", "unk", "onom", "named-after", "nonlemma", "cog", "cognate", "ncog", "noncog"]);
 const CHAINT = new Set(["inh", "bor", "der", "lbor", "slbor", "ubor", "obor", "uder", "cal", "calque", "clq", "pcal", "sl", "psm"]);
 const QUIET = new Set(["slang", "Internet", "neologism", "nonce-word", "vulgar", "obsolete", "archaic", "rare", "dialectal"]);
+// every sense, for the reader's definitions (scripts/definitions.py builds the shown text from them)
+const SENSE_LANGS = new Set(["fr", "de", "la"]);
+const POINTER_TAGS = new Set(["alt-of", "misconstruction", "misspelling"]);
+const POINTER_RE = /^(?:[\w-]+\s+){0,3}(?:form|spelling|ellipsis|contraction|clipping|abbreviation|misconstruction|misspelling|variant|synonym)\s+of\b/i;
+const AUX_RE = /\b(?:forms|used to form)\b/i;   // describes a grammatical function (modal verbs are tagged auxiliary too, but mean something)
+function senseFlag(s, g) {
+  if ((s.alt_of && s.alt_of.length) || (s.tags || []).some((t) => POINTER_TAGS.has(t)) || POINTER_RE.test(g)) return 2;
+  if (AUX_RE.test(g)) return 1;
+  return 0;
+}
 // language code → name votes, written beside the output (<out>.langs.json) for the graph builder
 const votes = new Map();
 function vote(code, name) {
@@ -132,6 +144,17 @@ function slim(r) {
   if (r.etymology_number) o.n = r.etymology_number;
   for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word) { o.h = f.form; break; }
   const g = real[0].glosses && real[0].glosses[real[0].glosses.length - 1]; if (g) o.g = g.length > 120 ? g.slice(0, 118) + "…" : g;
+  if (SENSE_LANGS.has(r.lang_code)) {
+    const gl = [];
+    for (const s of real) {
+      const gs = s.glosses || [], x = gs[gs.length - 1]; if (!x) continue;
+      // an auxiliary use nests its cases under the function (être: "used to form compound tenses…" › "the passive voice"):
+      // the parent says what it does
+      const par = gs.length > 1 ? gs[0] : null, f = senseFlag(s, x) || (par && AUX_RE.test(par) ? 1 : 0);
+      gl.push([(f === 1 && par ? par : x).slice(0, 300), f]);
+    }
+    if (gl.length) o.gl = gl.slice(0, 24);
+  }
   // FORMS=1: an entry whose every sense is "alternative spelling of X" names X (christian → Christian)
   if (process.env.FORMS && real.every((s) => s.alt_of && s.alt_of.length)) o.ao = real[0].alt_of[0].word;
   for (const s of r.sounds || []) if (s.ipa) { o.ipa = s.ipa; break; }

@@ -143,6 +143,7 @@ function addRecord(r) {
   if (r.q) { const qs = r.q.filter((t) => QUIET_NOW.has(t)); x.qn = (x.qn || 0) + (qs.length ? 1 : 0); if (READER[r.l]) { x.tags = x.tags || new Set(); for (const t of r.q) x.tags.add(t); } }
   if (READER[r.l] && r.g && !x.gs) x.gs = [];
   if (READER[r.l] && r.g && x.gs.length < 4 && !x.gs.includes(r.g)) x.gs.push(r.g);
+  if (READER[r.l] && r.gl) { x.gl = x.gl || []; x.gl.push(r.gl); }   // senses per part of speech, for scripts/definitions.py
   x.pn = (x.pn || 0) + 1;
   for (const id of r.id || []) { byId.set(fam + "|" + title + "|" + id, i); }
   if (r.ds) x.ds = x.ds ? x.ds.concat(r.ds) : r.ds;
@@ -566,7 +567,7 @@ async function main() {
     for (let i = 0; i < N.length; i++) {
       const x = N[i]; if (!x.e || x.f !== fam) continue;
       const o = { k: keep[i] ? keyOfNode[i] : null, t: x.t, p: [...x.p] };
-      if (x.h) o.h = x.h; if (x.n) o.n = x.n; if (x.gs) o.g = x.gs; if (x.ipa) o.ipa = x.ipa;
+      if (x.h) o.h = x.h; if (x.n) o.n = x.n; if (x.gs) o.g = x.gs; if (x.gl) o.gl = x.gl; if (x.ipa) o.ipa = x.ipa;
       if (x.tags) o.q = [...x.tags]; if (x.ao) o.ao = x.ao;
       if (properName(x)) o.nm = 1;
       lines.push(JSON.stringify(o));

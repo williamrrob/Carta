@@ -79,6 +79,13 @@ normalised. Quotation pool: `vendor-data/reader-pool-<lc>.jsonl` (`build-reader.
 dumps, or `pool-from-served`). Rebuild order after the graph: layout → `build-reader.py` → bump `V` in
 reader.js. `test/reader-map.test.js` (in `npm test`) checks the two still agree. English cognates are
 still carried over by title from the previous `reader/<lc>/lex.json` (or `READER_OLD_LEX`); graph-derived ones are next.
+Definitions (Nov 2026): `extract-kaikki.js` keeps every real sense of FR/DE/LA entries as `gl` ([gloss, flag]: 1 = a
+grammatical function such as "forms the perfect aspect", 2 = only points at another word); the graph build passes them
+through and `scripts/definitions.py` makes the shown line (pointers dropped beside a real meaning, meanings before usage
+notes and auxiliary uses, brackets removed with a depth counter, cut only at sense or word boundaries, 80 per sense /
+120 per line). To redo only the definitions of a served build: extract FR/DE to a folder, then
+`python3 scripts/apply-definitions.py <slim dir> all --apply` (writes review/definitions-<lc>.tsv), bump `V` in learn.js.
+`test/definitions.test.js` checks brackets and quotes. Definitions also feed Check's scoring (`senseStems`).
 Translated excerpts: `python3 scripts/add-translated-quotes.py <dump dir> [fr|de|all]` adds the English
 edition's sourced, translated quotations (kaikki-French/German dumps) on top of a build, resolved against the
 served dictionary; run it after `build-reader.py`, then `node scripts/build-examples-index.js` (word-card

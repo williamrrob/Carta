@@ -28,6 +28,7 @@ import gzip, json, os, re, sys, unicodedata, collections, math
 from wordfreq import zipf_frequency
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from reader_resolve import Resolver, WORD, norm
+from definitions import define, clean
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 V = os.path.join(ROOT, "vendor-data")
@@ -263,7 +264,7 @@ def build(lc):
     lex = []; onmap = 0; bad = 0
     for i in order:
         e = R.E[i]
-        g = "; ".join(dict.fromkeys(re.sub(r"\s*\([^)]*\)", "", x).strip()[:60] for x in (e.get("g") or [])[:3]))
+        g = define(e["gl"]) if e.get("gl") else clean("; ".join(list(dict.fromkeys(e.get("g") or []))[:3]))   # scripts/definitions.py
         mi = kix.get(e.get("k"), -1)
         flags = (1 if e.get("nm") else 0)
         if mi >= 0:
