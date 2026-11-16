@@ -27,7 +27,8 @@ Latin: not measured; Learn has no Latin texts yet (needs the Latin pool, HANDOFF
 
 - **Rounds (Nov 16, after looking at Quizlet and Kornell 2009):** a round is the words whose interval has
   passed, at least 10 (topped up with the most-missed) and at most 20; a missed word comes back no sooner
-  than 5 cards later; the round ends when every word has been right once. The mode switch stays (no
+  than 5 cards later; the round ends when every word has been right once. Near the end, when fewer than 5 words are
+  left unanswered-right, they cycle among themselves (Quizlet's three-word rounds of stubborn words). The mode switch stays (no
   automatic fade from multiple choice to flashcards).
 - **Later, not now:** a working set like Quizlet Learn's: a pool drawn from for several rounds, a finished word
   replaced by a new one.
