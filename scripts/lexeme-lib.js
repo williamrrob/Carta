@@ -43,9 +43,11 @@ function scan(s) {
   }
   return { head: head.trim(), mods };
 }
-const CODE = /^([a-z]{2,3}(?:-[a-z]{2,4}){0,3}):(.+)$/;
+const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}):(\S.*)$/;   // "goh:skado", "pt-BR:açaí"
 // not a word: empty, punctuation only ("+", "?"), a bare language code ("ine-pro:"), markup
-const junk = (t) => !t || !/\p{L}/u.test(t) || /^\[|^⇒|^>|:\s|:$/.test(t) || /script needed/.test(t);
+const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t);
+// several spellings cited at once ("silver,selver,sulver", "werre//wyrre"): the first stands for them
+const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)/).map((s) => s.trim()).find((s) => !junk(s)); return x || t; };
 
 // one ety term → { c, t, g?, id?, alt?, ety?: "kw<term>…" }
 function etyTerm(s, defLang) {
@@ -53,7 +55,7 @@ function etyTerm(s, defLang) {
   let c = defLang, t = head;
   const m = head.match(CODE);
   if (m) { c = m[1]; t = m[2]; }
-  const o = { c, t: t.trim() };
+  const o = { c, t: uncoded(t.trim(), c) };
   for (const [k, v] of mods) {
     if ((k === "t" || k === "gloss") && !o.g) o.g = v;
     else if (k === "id" && !o.id) o.id = v;
@@ -86,11 +88,14 @@ function kindOf(kw) {
   if (ONE.has(kw)) return "der";
   return null;
 }
-// prefix/suffix templates mark parts implicitly
+// a title that repeats its language code ("fr:sous-vide" cited as French) → the title
+const uncoded = (t, c) => { const m = String(t).match(CODE); return m && c && m[1].split("-")[0] === String(c).split("-")[0] ? m[2] : t; };
+// prefix/suffix templates mark parts implicitly; a reconstructed ending keeps its asterisk in front (*-tis)
+const suffixed = (t) => (/^\*?-/.test(t) ? t : t[0] === "*" ? "*-" + t.slice(1) : "-" + t);
 function markAffixes(name, parts) {
   if (name === "prefix" || name === "pre") return parts.map((p, j) => (j < parts.length - 1 && !/-$/.test(p.t) ? { ...p, t: p.t + "-" } : p));
-  if (name === "suffix" || name === "suf") return parts.map((p, j) => (j > 0 && !/^-/.test(p.t) ? { ...p, t: "-" + p.t } : p));
-  if (name === "confix" || name === "con") return parts.map((p, j) => (j === 0 && !/-$/.test(p.t) ? { ...p, t: p.t + "-" } : j === parts.length - 1 && !/^-/.test(p.t) ? { ...p, t: "-" + p.t } : p));
+  if (name === "suffix" || name === "suf") return parts.map((p, j) => (j > 0 ? { ...p, t: suffixed(p.t) } : p));
+  if (name === "confix" || name === "con") return parts.map((p, j) => (j === 0 && !/-$/.test(p.t) ? { ...p, t: p.t + "-" } : j === parts.length - 1 ? { ...p, t: suffixed(p.t) } : p));
   return parts;
 }
 
@@ -135,9 +140,9 @@ function relations(rec) {
       // classic chain is not read as steps back
       if (tp.j === ".") dead = true;
       if (dead) continue;
-      const c = a[1], term = scan(a[2]).head, disp = a[3] ? scan(a[3]).head : "";
+      const c = a[1], term = uncoded(scan(a[2]).head, c), disp = a[3] ? scan(a[3]).head : "";
       if (!c || junk(term)) continue;
-      const ref = { c, t: term }; if (disp && disp !== term) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
+      const ref = { c, t: term }; if (disp && disp !== term && !junk(disp)) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
       const id2 = scan(a[2]).mods.find((m) => m[0] === "id"); if (id2 && !ref.id) ref.id = id2[1];
       const isAff = /^\*?-|-$/.test(term);
       if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); continue; }
@@ -193,4 +198,4 @@ function cognates(rec) {
   return out;
 }
 
-module.exports = { scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };
+module.exports = { junk, firstSpelling, scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };

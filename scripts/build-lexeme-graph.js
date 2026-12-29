@@ -30,7 +30,7 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const { DatabaseSync } = require("node:sqlite");
-const { relations, doublets, cognates } = require("./lexeme-lib.js");
+const { junk, firstSpelling, relations, doublets, cognates } = require("./lexeme-lib.js");
 const P = require("../etym-parse.js");
 const { derive } = require("./etym-derive.js");
 const ROOT = path.join(__dirname, "..");
@@ -56,8 +56,25 @@ const nameCache = new Map();
 function langName(c) {
   if (FIXED[c]) return FIXED[c];
   let n = nameCache.get(c);
-  if (n === undefined) { const m = votes.get(c); let b = c, k = -1; if (m) for (const [nm, v] of m) if (v > k) { b = nm; k = v; } nameCache.set(c, (n = b)); }
+  if (n === undefined) {
+    // the name most often given for the code; two languages at once ("hi,sa", Hindi and Sanskrit) → the first
+    if (c.includes(",")) { nameCache.set(c, (n = langName(c.split(",")[0].trim()))); return n; }
+    const m = votes.get(c); let k = -1;
+    if (m) for (const [nm, v] of m) if (v > k && /^\p{Lu}/u.test(nm)) { n = nm; k = v; }
+    if (n === undefined) n = c.includes("-") ? langName(c.slice(0, c.lastIndexOf("-"))) : c;   // a regional code nobody names: pt-BR → Portuguese
+    nameCache.set(c, n);
+  }
   return n;
+}
+// a language named in prose → a name the dictionary uses, or null (then that step is left out):
+// "Hindi and Sanskrit" → Hindi, "Late Middle High German" → Middle High German
+let known = null;
+function proseLang(l) {
+  if (!known) { known = new Set(Object.values(FIXED).concat(Object.keys(LANG_ID))); for (const c of votes.keys()) known.add(langName(c)); }
+  if (known.has(l)) return l;
+  const one = l.split(/,|\/|\s(?:and|or)\s/)[0].trim(); if (known.has(one)) return one;
+  for (let w = one.split(" "); w.length > 1;) { w = w.slice(1); if (known.has(w.join(" "))) return w.join(" "); }
+  return null;
 }
 // identity: period and dialect labels that cite the same written form share a node
 const LANG_ID = {
@@ -165,8 +182,8 @@ function proseRelations(i, langNames) {
   const o = P.parse(x.t, x.prose);
   const rel = [];
   const GRAM = /^(?:plural|singular|feminine|masculine|neuter|genitive|dative|accusative|nominative|ablative|oblique|diminutive|infinitive)\s+/i;
-  const ref = (st) => { const r = { ln: st.l || self, t: String(st.t).replace(GRAM, "") }; if (st.g) r.g = st.g; return r; };
-  const real = (st) => st && typeof st.t === "string" && P.fold(st.t).replace(/[*\-–‐\s()]/g, "").length > 0;
+  const ref = (st) => { const r = { ln: st.l ? proseLang(st.l) : self, t: firstSpelling(String(st.t).replace(GRAM, "")) }; if (st.g) r.g = st.g; return r; };
+  const real = (st) => st && typeof st.t === "string" && P.fold(st.t).replace(/[*\-–‐\s()]/g, "").length > 0 && !junk(st.t) && (!st.l || proseLang(st.l) !== null);
   for (const p of o.parts.filter(real)) rel.push({ from: null, to: ref(p), k: "part", src: "prose", inferred: false });
   let cur = null;
   for (const st of o.chain) {
@@ -183,8 +200,8 @@ function proseRelations(i, langNames) {
   const tit = byTitle.get(x.f) || new Map();
   const dv = derive(x.t, x.prose, (t) => tit.has(t), langNames, self);
   if (!dv) return null;
-  for (const p of dv.parts) rel.push({ from: null, to: { ln: p.l || self, t: p.t }, k: "part", src: "prose", inferred: false });
-  if (dv.parent) rel.push({ from: null, to: { ln: dv.parent.l || self, t: dv.parent.t }, k: "der", src: "prose", inferred: false });
+  for (const p of dv.parts) rel.push({ from: null, to: { ln: (p.l && proseLang(p.l)) || self, t: p.t }, k: "part", src: "prose", inferred: false });
+  if (dv.parent) rel.push({ from: null, to: { ln: (dv.parent.l && proseLang(dv.parent.l)) || self, t: dv.parent.t }, k: "der", src: "prose", inferred: false });
   if (rel.length) { fromDerive++; return rel; }
   return null;
 }
@@ -224,9 +241,11 @@ function resolve(ref, ctx, count) {
     if (cands) how = null;
   }
   if (!cands) {
+    const t1 = nfc(firstSpelling(t));
+    if (t1 !== t) return resolve({ ...ref, t: t1, d: ref.d && nfc(firstSpelling(ref.d)) }, ctx, count);
     if (count) stat.bare++;
     const label = ref.ln ? langId(ref.ln) : langId(langName(ref.c));
-    const i = bare(fam, t, label, ref.d ? nfc(ref.d) : null);
+    const i = bare(fam, t, label, ref.d ? nfc(firstSpelling(ref.d)) : null);
     if (ref.g && !N[i].g) N[i].g = ref.g;
     return i;
   }
@@ -362,7 +381,7 @@ function build() {
     const keep = new Uint8Array(items.length);
     for (let k = 0; k < items.length; k++) {
       const it = items[k];
-      if (!it.c || it.c === "unknown" || /^\[|^⇒|^>|:\s|script needed/.test(it.w) || !it.w) continue;
+      if (!it.c || it.c === "unknown" || junk(it.w)) continue;
       if (loaded.has(famOf(it.c))) for (let q = k; q >= 0 && !keep[q]; q = par[q]) keep[q] = 1;
     }
     const nodeOf = new Int32Array(items.length).fill(-2);

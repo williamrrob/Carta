@@ -165,14 +165,27 @@ function flatDesc(list, depth, out) {
     if (d.descendants) flatDesc(d.descendants, d.word ? depth + 1 : depth, out);
   }
 }
+// a sense that only names an inflected form in words, without the dictionary's form-of mark ("second-person plural
+// present passive indicative/imperative of mūtō"): every word before "of" is a grammatical one → the lemma, else null
+const INFL_LANGS = new Set(["en", "fr", "de", "la"]);
+const INFL_WORD = /^(?:and|or|form|forms|tense|gender|case|person|first|second|third|1st|2nd|3rd|first-person|second-person|third-person|nominative|genitive|dative|accusative|ablative|vocative|locative|nom|gen|dat|acc|abl|voc|possessive|singular|plural|masculine|feminine|neuter|neutral|present|past|perfect|imperfect|pluperfect|future|preterite|simple|active|passive|indicative|subjunctive|imperative|infinitive|participle|gerund|gerundive|supine|comparative|superlative|inflection|inflected|definite|indefinite|strong|weak|mixed)$/i;
+const INFL_SURE = /^(?:plural|inflection|genitive|dative|accusative|nominative|ablative|vocative|comparative|superlative|infinitive|participle|supine|(?:first|second|third)-person)$/i;
+function inflectionOf(s) {
+  const g = (s.glosses || [])[(s.glosses || []).length - 1] || "", m = g.match(/^(.{4,90}?)\s+of\s+(\p{L}[\p{L}\p{M}'’-]*)\s*(?:\([^)]*\)|[(“"].*)?[.:]?$/u);
+  if (!m) return null;
+  const ws = m[1].split(/[\s/,]+/).filter(Boolean).map((w) => w.replace(/\.$/, ""));
+  if (/^forms?$/i.test(ws[0])) return null;   // "Forms the past participle of verbs": what an ending does, not a form
+  return ws.every((w) => INFL_WORD.test(w)) && (ws.some((w) => INFL_SURE.test(w)) || ws.length > 1) ? m[2] : null;
+}
 function slim(r) {
-  const senses = r.senses || [];
-  const real = senses.filter((s) => !(s.form_of || (s.tags || []).includes("form-of")));
+  const senses = r.senses || [], said = new Map();
+  if (INFL_LANGS.has(r.lang_code) && !/^-|-$/.test(r.word || "")) for (const s of senses) if (!s.form_of) { const w = inflectionOf(s); if (w && w !== r.word) said.set(s, w); }
+  const real = senses.filter((s) => !(s.form_of || said.has(s) || (s.tags || []).includes("form-of")));
   // FORMS=1: the lemmas this page is an inflected form of (suis → être, suivre), every one
   let fo = null;
   let ft = null;
   if (process.env.FORMS && r.word) {
-    const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); if (s2.size) fo = [...s2];
+    const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); for (const w of said.values()) s2.add(w); if (s2.size) fo = [...s2];
     // the grammatical reading of each form-of sense (dem: der, "dative masculine singular" …), for the grammar terms
     if (SENSE_LANGS.has(r.lang_code)) {
       const seen = new Set();

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "stamp": "node scripts/stamp.js",
-    "test": "node test/static.test.js && node test/reader-map.test.js && node test/sync.test.js && node test/definitions.test.js && node test/grammar.test.js",
+    "test": "node test/static.test.js && node test/reader-map.test.js && node test/sync.test.js && node test/definitions.test.js && node test/grammar.test.js && node test/lexeme.test.js",
     "test:app": "node test/app.test.js",
     "build:sqlite": "node --no-warnings scripts/build-sqlite.js",
     "find": "node --no-warnings scripts/find.js"
