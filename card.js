@@ -134,16 +134,16 @@
   }
 
   // ---- the Latin short forms of English prose: what each stands for, and the rest of the set ---------
-  // [the phrase as the map spells it (| between words it only has singly), its sense]
+  // [the phrase as the map spells it (| between words it only has singly), its sense, the word to open if the phrase is only a form of it]
   const LATIN = {
-    "ad lib": ["ad libitum", "freely, at will"], ca: ["circa", "around, approximately"], cf: ["cōnfer", "compare"], eg: ["exemplī grātiā", "for example"],
+    "ad lib": ["ad libitum", "freely, at will"], ca: ["circa", "around, approximately"], cf: ["cōnfer", "compare", "cōnferō"], eg: ["exemplī grātiā", "for example"],
     "et al": ["et alii", "and others"], etc: ["et cētera", "and the rest"], ibid: ["ibīdem", "in the same place"], ie: ["id est", "that is"], nb: ["notā bene", "note well"],
     "op cit": ["opere citātō", "in the work cited"], ps: ["post scrīptum", "written after"], qv: ["quod|vidē", "which see"], sc: ["scīlicet", "namely"], viz: ["vidēlicet", "namely"], vs: ["versus", "against"],
   };
   const shortFor = (inf) => { const k = inf.isWord && (/^(NB|PS)$/.test(inf.label) ? inf.label.toLowerCase() : inf.label.replace(/\./g, "")); return k && Object.hasOwn(LATIN, k) ? k : ""; };
   function abbreviation(k, go) {
-    const p = el("p", "sense"), [phrase, sense] = LATIN[k], rest = el("details", "etym"), ul = el("ul", "dbl");
-    p.append(text("Short for ")); phrase.split("|").forEach((w, n) => { if (n) p.append(text(" ")); const j = RM().findIn("Latin", w); p.append(j >= 0 ? link(j, go, "old") : el("i", null, w)); }); p.append(text(", “" + sense + "”."));
+    const p = el("p", "sense"), [phrase, sense, base] = LATIN[k], rest = el("details", "etym"), ul = el("ul", "dbl");
+    p.append(text("Short for ")); phrase.split("|").forEach((w, n) => { if (n) p.append(text(" ")); const j = RM().findIn("Latin", base || w); p.append(j >= 0 ? link(j, go, "old") : el("i", null, w)); }); p.append(text(", “" + sense + "”."));
     for (const x in LATIN) { const j = x === k ? -1 : RM().find(x); if (j < 0) continue; const li = el("li"); li.append(link(j, go), el("span", "gl", " " + LATIN[x][0].replace("|", " ") + ", “" + LATIN[x][1] + "”")); ul.append(li); }
     rest.append(el("summary", "sc", "The others"), ul);
     return section("Latin abbreviation", p, rest);
@@ -176,11 +176,14 @@
   // ---- the headword, shared by the card and the callout -------------------------------------
   function say(i, d, rec) {
     const inf = RM().info(i), L = inf.four, ipa = (rec && rec.i) || d.ipa || "";
-    return { ipa: ipa.split(",")[0].trim(), plain: L && L.lc === "en" ? (rec && rec.rs) || respell(ipa) : "" };
+    return { ipa: ipa.split(",")[0].trim(), plain: L && L.lc === "en" ? (rec && rec.rs) || respell(ipa).replace(/^[^-\s]+$/, (x) => x.toLowerCase()) : ""   /* capitals mark the stressed syllable of several */ };
   }
 
+  // the word's record (words/), one per spelling: a word that only shares the spelling (d.o) keeps to its own meaning
+  const record = async (inf, d) => (inf.isWord && !d.o ? K.word(inf.label) : null);
+
   async function build(i, go, o) {
-    const inf = RM().info(i), L = inf.four, d = await RM().details(i), rec = inf.isWord ? await K.word(inf.label) : null;
+    const inf = RM().info(i), L = inf.four, d = await RM().details(i), rec = await record(inf, d);
     const card = el("article", "card"); card.lang = L ? L.lc : "";
     // headword
     const head = el("header", "chead"), top = el("div", "ctop");
@@ -206,7 +209,7 @@
       senses.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
       if (senses.length === 1) ol.classList.add("one");
       mean.append(ol);
-    } else if (d.g && !ab) mean.append(el("p", "sense", d.g));
+    } else if ((d.g || (d.o && d.sd)) && !ab) mean.append(el("p", "sense", d.g || d.sd));
     if (rec && rec.rel && rec.rel.l) { const j = RM().find(rec.rel.l), p = el("p", "run"); p.append(text((rec.rel.t || "from") + " "), j >= 0 ? link(j, go) : text(rec.rel.l)); mean.append(p); }
     if (rec && rec.s && rec.s.length) mean.append(words("Synonyms", rec.s.slice(0, 14), go));
     if (rec && rec.a && rec.a.length) mean.append(words("Opposites", rec.a.slice(0, 8), go));
@@ -255,7 +258,7 @@
 
   // ---- the callout: the word pinned to its dot ------------------------------------------------
   async function callout(i, acts) {
-    const inf = RM().info(i), d = await RM().details(i), rec = inf.isWord ? await K.word(inf.label) : null, s = say(i, d, rec), box = document.createDocumentFragment();
+    const inf = RM().info(i), d = await RM().details(i), rec = await record(inf, d), s = say(i, d, rec), box = document.createDocumentFragment();
     const top = el("div", "ctop"), from = donor(i);
     top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (inf.four ? (from ? " · from " + from : "") : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
     const h = el("div", "co-head"); h.append(el("span", "co-word" + (inf.four ? "" : " old"), inf.label));

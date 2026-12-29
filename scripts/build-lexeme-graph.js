@@ -51,16 +51,18 @@ const FIXED = { en: "English", fr: "French", de: "German", la: "Latin", "la-lat"
   "la-med": "Medieval Latin", "la-vul": "Vulgar Latin", "la-cla": "Classical Latin", "la-ecc": "Ecclesiastical Latin",
   "grc-koi": "Koine Greek", "grc-byz": "Byzantine Greek", grc: "Ancient Greek", frm: "Middle French", fro: "Old French", enm: "Middle English",
   ang: "Old English", "gem-pro": "Proto-Germanic", "ine-pro": "Proto-Indo-European", "gmw-pro": "Proto-West Germanic",
-  "itc-pro": "Proto-Italic", xno: "Anglo-Norman", goh: "Old High German", gmh: "Middle High German", non: "Old Norse", dum: "Middle Dutch" };
+  "itc-pro": "Proto-Italic", xno: "Anglo-Norman", goh: "Old High German", gmh: "Middle High German", non: "Old Norse", dum: "Middle Dutch",
+  ine: "Indo-European", tup: "Tupian", sem: "Semitic", gmw: "West Germanic", ato: "Atong" };   // families the dictionary cites by code alone
 const nameCache = new Map();
 function langName(c) {
+  c = c.replace(/<.*/, "");   // "ine-pro<id:bend>": the code, then which root is meant
   if (FIXED[c]) return FIXED[c];
   let n = nameCache.get(c);
   if (n === undefined) {
     // the name most often given for the code; two languages at once ("hi,sa", Hindi and Sanskrit) → the first
     if (c.includes(",")) { nameCache.set(c, (n = langName(c.split(",")[0].trim()))); return n; }
     const m = votes.get(c); let k = -1;
-    if (m) for (const [nm, v] of m) if (v > k && /^\p{Lu}/u.test(nm)) { n = nm; k = v; }
+    if (m) for (const [nm, v] of m) if (v > k && !/^(?:[\p{Ll}→]|(?:Indo|Proto)$)/u.test(nm)) { n = nm; k = v; }
     if (n === undefined) n = c.includes("-") ? langName(c.slice(0, c.lastIndexOf("-"))) : c;   // a regional code nobody names: pt-BR → Portuguese
     nameCache.set(c, n);
   }
@@ -71,7 +73,7 @@ function langName(c) {
 let known = null;
 function proseLang(l) {
   if (!known) { known = new Set(Object.values(FIXED).concat(Object.keys(LANG_ID))); for (const c of votes.keys()) known.add(langName(c)); }
-  if (known.has(l)) return l;
+  if (known.has(l) || /^(?:Pre|Proto)-\p{Lu}[\p{L}-]+$|^(?:Old Iranian|Anglo-Latin)$/u.test(l)) return l;   // stages without a code of their own
   const one = l.split(/,|\/|\s(?:and|or)\s/)[0].trim(); if (known.has(one)) return one;
   for (let w = one.split(" "); w.length > 1;) { w = w.slice(1); if (known.has(w.join(" "))) return w.join(" "); }
   return null;

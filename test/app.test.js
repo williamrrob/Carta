@@ -58,6 +58,14 @@ T.abbreviations = async (p) => {
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + (p.viewportSize().width > 900 ? "-desktop" : "-phone") + ".png" });
   await p.click('.card details[open] .lk >> text="qv"'); await p.waitForFunction(() => RootMap.label(Carta.at()) === "qv"); await p.evaluate(() => Carta.setSheet("full")); await p.waitForFunction(() => /Short for quod vidē/.test((document.querySelector(".card") || {}).textContent));
 };
+T.homographs = async (p) => {   // the river bank isn't the money bank
+  await p.waitForFunction(() => RootMap.loaded());
+  const [money, river] = await p.evaluate(async () => { const all = RootMap.spelledAlike(RootMap.find("bank")), d = await Promise.all(all.map((i) => RootMap.details(i))); return [all[d.findIndex((x) => /money/.test(x.sd))], all[d.findIndex((x) => /river/.test(x.sd))]]; });
+  for (const [i, yes, no] of [[river, /edge of river/, /financial/], [money, /financial affairs/, /edge of river/]]) {
+    await p.evaluate((i) => Carta.open(i), i); await p.waitForFunction((r) => new RegExp(r).test((document.querySelector("#callout .co-def") || {}).textContent), yes.source);
+    await p.evaluate(() => Carta.setSheet("full")); await p.waitForFunction((r) => new RegExp(r).test((document.querySelector(".card .mean") || {}).textContent), yes.source); assert.doesNotMatch(await p.textContent(".card .mean"), no);
+  }
+};
 T.search = async (p) => {
   await goTo(p, "Search"); await p.fill(".q input", "hospit"); await p.waitForSelector(".list .res");
   await p.waitForFunction(() => /result/.test(document.querySelector(".count").textContent)); const first = await p.textContent(".list .res >> nth=0"); assert(/^hospital(English|ity)/.test(first), "first for hospit: " + first);

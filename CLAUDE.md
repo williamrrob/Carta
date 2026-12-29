@@ -52,13 +52,17 @@ saved progress depends on them.
 | `reader/<fr|de>/gram/` (each form's readings, a lemma's own forms), `reader/grammar/terms.json` (grammar terms; not shown yet) | `build-grammar.py` |
 | `words/`, `usage/`, `eras.json`, `quiz-pool.json` | English entries, usage curves, quiz words |
 
+English words that share a spelling share one record in `words/`. The map build decides which entry it is about;
+the others carry `o: 1` and their own meaning (`sd`) in `graph/n/`, and the card leaves the record out.
+
 `graph/*.bin` other than `sorted4.bin` are what the scripts pass between them; the site doesn't get them.
 
-**Rebuilding the map** (about 35 minutes, 7 GB of memory, ~60 GB of disk; needs kaikki.org):
+**Rebuilding the map** (about 4 minutes on the Mac once the extracts are there, up to 12 GB of memory; the downloads are ~20 GB from kaikki.org):
 
 1. Download the dictionary extracts into `vendor-data/`: English, French, German, Latin and the ancestor
    languages `count-cited-langs.js` names (≥300 citations; 67 of them). Take each file's link from the
-   language's index page.
+   language's index page. On the Mac they are in `~/carta-work/vendor-data/` (December 2026). The Python steps need
+   `pip install wordfreq` and gzipped English, French and German extracts.
 2. `[FORMS=1] node scripts/extract-kaikki.js <dump> <out> <k> <n>` → slim records, slice k of n. FORMS=1 for
    English, French and German also keeps inflected forms.
 3. `npm run build:sqlite`
@@ -67,7 +71,7 @@ saved progress depends on them.
    `graph/` and `reader/` changes**, so the rest must follow.
 6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it).
 7. `python3 scripts/mark-unadapted.py <English dump>` → foreign words English only quotes.
-8. The reader: `python3 scripts/build-reader.py all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
+8. The reader: `python3 scripts/build-reader.py pool-from-served all`, then `all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
    `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes),
    then `build-grammar.py <slim dir> all`, last, since it reads the served files. It needs the FORMS=1 extraction.
 9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/pack-map.js`,

@@ -210,18 +210,32 @@ fs.writeFileSync(path.join(OUT, "info.json"), JSON.stringify({
   build: BUILD,
   n: N, chunk: CHUNK, families: FAMILIES.map((f) => f[0]), langs, eras: langs.map(eraOf),
 }));
-// a headword's first definition; where several entries share a spelling, each point shows its own
+// a headword's first definition; where several entries share a spelling, one of them owns the word's record
+// (words/) and the others show their own meaning (o)
 const firstDef = new Map();
 const spelled = new Map(); for (const k of keys) { const r = recs.get(k); if (r.hw) spelled.set(r.t, (spelled.get(r.t) || 0) + 1); }
 const clip = (g) => (g.length > 90 ? g.slice(0, 88) + "…" : g);
 for (const row of db.prepare("select word, gloss from senses where rowid in (select min(rowid) from senses group by word)").all()) {
   if (row.gloss && !firstDef.has(row.word)) firstDef.set(row.word, clip(row.gloss));
 }
+const owner = new Map();   // spelling → key of the entry the record is about: its meaning is the record's first, or an early one, or shares most words with it
+{
+  const senses = new Map(); for (const row of db.prepare("select word, gloss from senses order by rowid").iterate()) if (spelled.get(row.word) > 1 && row.gloss) { const a = senses.get(row.word); if (a) a.push(row.gloss); else senses.set(row.word, [row.gloss]); }
+  const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), best = new Map();
+  for (const k of keys) {
+    const r = recs.get(k); if (!r.hw || !(spelled.get(r.t) > 1)) continue;
+    const g = plain(r.g), ws = new Set(g.split(" ").filter((w) => w.length > 3)), all = senses.get(r.t) || [];
+    const at = g ? all.findIndex((x) => { const a = plain(x).slice(0, 40), b = g.slice(0, 40); return a.startsWith(b) || b.startsWith(a); }) : -1;
+    const score = at >= 0 ? 1000 - at : all.length ? plain(all[0]).split(" ").filter((w) => ws.has(w)).length : 0, b = best.get(r.t);
+    if (!b || score > b[0] || (score === b[0] && k.localeCompare(b[1], "en", { numeric: true }) < 0)) best.set(r.t, [score, k]);
+  }
+  for (const [t, b] of best) owner.set(t, b[1]);
+}
 const chunks = new Map();
 for (let i = 0; i < N; i++) {
   const r = recs.get(keys[i]);
   const d = {};
-  if (r.hw) { const g = spelled.get(r.t) > 1 && r.g ? clip(r.g) : firstDef.get(r.t); if (g) d.sd = g; }
+  if (r.hw) { const own = owner.has(r.t) && owner.get(r.t) !== keys[i], g = own ? r.g : firstDef.get(r.t); if (g) d.sd = g; if (own) d.o = 1; }
   if (r.g && !r.hw) d.g = r.g;
   if (r.tr && !r.hw) d.tr = r.tr;
   if (r.up) { const u = r.up.filter((x) => idx.has(x[0])).map((x) => (x[3] ? [idx.get(x[0]), x[1], x[2] ? 1 : 0, x[3]] : x[2] ? [idx.get(x[0]), x[1], 1] : [idx.get(x[0]), x[1]])); if (u.length) d.up = u; }

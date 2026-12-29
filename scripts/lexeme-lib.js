@@ -46,8 +46,9 @@ function scan(s) {
 const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}):(\S.*)$/;   // "goh:skado", "pt-BR:açaí"
 // not a word: empty, punctuation only ("+", "?"), a bare language code ("ine-pro:"), markup
 const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t);
-// several spellings cited at once ("silver,selver,sulver", "werre//wyrre"): the first stands for them
-const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)/).map((s) => s.trim()).find((s) => !junk(s)); return x || t; };
+// several spellings cited at once ("silver,selver,sulver", "werre//wyrre", "tri- < trēs"): the first stands for them,
+// without markup left at its end ("dúnn]")
+const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)|\s*[<>]|\[\[/).map((s) => s.trim().replace(/^([^\[]*)\]+$/, "$1")).find((s) => !junk(s)); return x || t; };
 
 // one ety term → { c, t, g?, id?, alt?, ety?: "kw<term>…" }
 function etyTerm(s, defLang) {

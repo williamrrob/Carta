@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 spec = importlib.util.spec_from_file_location("atq", os.path.join(ROOT, "scripts", "add-translated-quotes.py"))
 ATQ = importlib.util.module_from_spec(spec); spec.loader.exec_module(ATQ)
 from reader_resolve import Resolver
+from definitions import clean
 
 D = os.path.join(ROOT, "reader", "de")
 POS = {"Substantiv": "noun", "Adjektiv": "adj", "Verb": "verb", "Adverb": "adv", "Lokaladverb": "adv", "Temporaladverb": "adv",
@@ -141,10 +142,11 @@ def main(dump):
         if L["en"]: g = "; ".join(L["en"]); by_kind["English translation"] += 1
         elif parts and all(gloss_of(p) or p.startswith("-") or p.endswith("-") for p in parts):
             g = " + ".join(p + (" ‘" + gloss_of(p) + "’" if gloss_of(p) else "") for p in parts); by_kind["its parts"] += 1
-        elif L["de"]: g = L["de"][:160]; flags |= 8; by_kind["German definition"] += 1
+        elif L["de"]:   # German quotes → the app's
+            g = re.sub(r"„([^“”„]*)[“”]", r"“\1”", L["de"])[:160]; flags |= 8; by_kind["German definition"] += 1
         else: continue
         mi = map_of(base) if base else -1
-        row = [w, g, L["p"], round(zipf_frequency(w, "de") * 10), "", 0, mi, flags, "", " + ".join(parts) if parts else ""]
+        row = [w, clean(g), L["p"], round(zipf_frequency(w, "de") * 10), "", 0, mi, flags, "", " + ".join(parts) if parts else ""]
         added[w] = len(lex); lex.append(row); new += 1
     titles.update(added)
     print(f"+{new} words ({dict(by_kind)}); {sum(1 for w in added if lex[added[w]][6] >= 0)} placed on their base word's map point")
