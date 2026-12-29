@@ -40,7 +40,8 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 Tapping a mark shows the **callout**: language, donor language if borrowed, word, pronunciation, first
 meaning, line of descent, and two actions, **Open** and **N doublets** (draws the fork on the map). The
 **card** is the same for every language: meanings, *Where it came from* (each step opens that form),
-*What came from it*, doublets, examples, usage over time. Pronunciation is a plain English respelling made by
+*What came from it*, doublets, examples, usage over time. The fifteen Latin short forms (*e.g.*, *cf.*, *etc.*)
+also say what they stand for and list the set; that short table is hand-kept in `card.js`. Pronunciation is a plain English respelling made by
 rule from the dictionary's IPA, with one fixed hint per foreign sound.
 
 ## Learn
