@@ -107,9 +107,11 @@
       if (t !== token) return;
       const exact = [], pre = [];
       for (let k = lower(q); k < sorted.length; k++) { const f = K.fold(RM.label(sorted[k])); if (!f.startsWith(q)) break; (f === q ? exact : pre).push(sorted[k]); }
+      const bare = q.replace(/\./g, "");            // e.g., et al.: the entries have no full stops
+      if (bare && bare !== q) for (let k = lower(bare); k < sorted.length && K.fold(RM.label(sorted[k])) === bare; k++) exact.push(sorted[k]);
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
       const bit = (i) => { const f = RM.info(i).four; return f ? K.LANGS.indexOf(f) : 9; };
-      exact.sort((a, b) => (RM.label(b) === q0) - (RM.label(a) === q0) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
+      const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
       let byForm = [];
       if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", [fr, de] = await Promise.all([formShard("fr", k), formShard("de", k)]); if (t !== token) return; byForm = [...(fr[q] || []), ...(de[q] || [])].filter((i) => !exact.includes(i)); }
       // one line per English spelling (the card tells its histories apart); other languages' namesakes differ in meaning

@@ -1,6 +1,7 @@
 // The word card: one layout for every point on the map, whichever language it is in.
 //
 //   headword · how it sounds · what it means (with synonyms)
+//   Latin abbreviation   for e.g., cf., etc. and the like: the phrase, and the rest of the set
 //   Where it came from   the line of descent, oldest first, one line per step; the dictionary's own
 //                        etymology text folds under it
 //   What came from it    its descendants in the four languages, then the older forms it became
@@ -132,6 +133,22 @@
     return p;
   }
 
+  // ---- the Latin short forms of English prose: what each stands for, and the rest of the set ---------
+  // [the phrase as the map spells it (| between words it only has singly), its sense]
+  const LATIN = {
+    "ad lib": ["ad libitum", "freely, at will"], ca: ["circa", "around, approximately"], cf: ["cōnfer", "compare"], eg: ["exemplī grātiā", "for example"],
+    "et al": ["et alii", "and others"], etc: ["et cētera", "and the rest"], ibid: ["ibīdem", "in the same place"], ie: ["id est", "that is"], nb: ["notā bene", "note well"],
+    "op cit": ["opere citātō", "in the work cited"], ps: ["post scrīptum", "written after"], qv: ["quod|vidē", "which see"], sc: ["scīlicet", "namely"], viz: ["vidēlicet", "namely"], vs: ["versus", "against"],
+  };
+  const shortFor = (inf) => { const k = inf.isWord && (/^(NB|PS)$/.test(inf.label) ? inf.label.toLowerCase() : inf.label.replace(/\./g, "")); return k && Object.hasOwn(LATIN, k) ? k : ""; };
+  function abbreviation(k, go) {
+    const p = el("p", "sense"), [phrase, sense] = LATIN[k], rest = el("details", "etym"), ul = el("ul", "dbl");
+    p.append(text("Short for ")); phrase.split("|").forEach((w, n) => { if (n) p.append(text(" ")); const j = RM().findIn("Latin", w); p.append(j >= 0 ? link(j, go, "old") : el("i", null, w)); }); p.append(text(", “" + sense + "”."));
+    for (const x in LATIN) { const j = x === k ? -1 : RM().find(x); if (j < 0) continue; const li = el("li"); li.append(link(j, go), el("span", "gl", " " + LATIN[x][0].replace("|", " ") + ", “" + LATIN[x][1] + "”")); ul.append(li); }
+    rest.append(el("summary", "sc", "The others"), ul);
+    return section("Latin abbreviation", p, rest);
+  }
+
   function section(cap, ...nodes) { const s = el("section", "sec"); s.append(el("h3", "sc", cap), ...nodes.filter(Boolean)); return s; }
 
   let pairsP = null;
@@ -181,13 +198,15 @@
     if (sound.firstChild) head.append(sound, key);
     card.append(head);
     // meaning
+    const ab = shortFor(inf), senses = ((rec && rec.d) || []).filter((x) => !(ab && /^Abbreviation of Latin /.test(x.g)));   // the section below says it
+    if (ab) card.append(abbreviation(ab, go));
     const mean = el("section", "sec mean");
-    if (rec && rec.d && rec.d.length) {
+    if (senses.length) {
       const ol = el("ol", "senses");
-      rec.d.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
-      if (rec.d.length === 1) ol.classList.add("one");
+      senses.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
+      if (senses.length === 1) ol.classList.add("one");
       mean.append(ol);
-    } else if (d.g) mean.append(el("p", "sense", d.g));
+    } else if (d.g && !ab) mean.append(el("p", "sense", d.g));
     if (rec && rec.rel && rec.rel.l) { const j = RM().find(rec.rel.l), p = el("p", "run"); p.append(text((rec.rel.t || "from") + " "), j >= 0 ? link(j, go) : text(rec.rel.l)); mean.append(p); }
     if (rec && rec.s && rec.s.length) mean.append(words("Synonyms", rec.s.slice(0, 14), go));
     if (rec && rec.a && rec.a.length) mean.append(words("Opposites", rec.a.slice(0, 8), go));

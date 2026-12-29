@@ -51,6 +51,13 @@ T.languages = async (p) => {
   assert(await p.evaluate(() => RootMap.under(RootMap.findIn("Latin", "aqua"))) < before, "hiding English makes aqua smaller"); await p.click('#langs button >> nth=0');
   await p.evaluate(() => Carta.home());
 };
+T.abbreviations = async (p) => {
+  await goTo(p, "Search"); await p.fill(".q input", "e.g."); await p.waitForFunction(() => document.querySelector(".list .res") && /^eg/.test(document.querySelector(".list .res").textContent)); await p.click(".list .res >> nth=0");
+  await p.waitForFunction(() => Carta.sheet() === "callout", null, { timeout: 20000 }); await p.click("#callout .btn.go"); await p.waitForSelector(".card .cword");
+  assert.match(await p.textContent(".card"), /Short for exemplī grātiā, “for example”/); await p.click('.card summary >> text="The others"'); assert.strictEqual(await p.locator(".card details[open] li").count(), 14);
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + (p.viewportSize().width > 900 ? "-desktop" : "-phone") + ".png" });
+  await p.click('.card details[open] .lk >> text="qv"'); await p.waitForFunction(() => RootMap.label(Carta.at()) === "qv"); await p.evaluate(() => Carta.setSheet("full")); await p.waitForFunction(() => /Short for quod vidē/.test((document.querySelector(".card") || {}).textContent));
+};
 T.search = async (p) => {
   await goTo(p, "Search"); await p.fill(".q input", "hospit"); await p.waitForSelector(".list .res");
   await p.waitForFunction(() => /result/.test(document.querySelector(".count").textContent)); const first = await p.textContent(".list .res >> nth=0"); assert(/^hospital(English|ity)/.test(first), "first for hospit: " + first);
@@ -96,7 +103,8 @@ async function clear(p, a, bs) {
 async function run(browser, name, wide) {
   const c = await browser.newContext(wide ? { viewport: { width: 1280, height: 800 } } : { ...devices["iPhone 13"], defaultBrowserType: undefined, deviceScaleFactor: 1 }), p = await c.newPage(), errs = [], out = [];
   p.setDefaultTimeout(12000); await c.route((u) => u.hostname !== "localhost", (r) => { out.push(r.request().url()); r.abort(); });
-  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); }); p.on("response", (r) => { if (r.status() >= 400) errs.push(r.status() + " " + r.url()); });
+  p.on("pageerror", (e) => errs.push(e.message)); const none = (u) => /\/usage\/\w\w\.json/.test(u);   // no usage file: no word with those two first letters was counted
+  p.on("console", (m) => { if (m.type() === "error" && !none(m.location().url)) errs.push(m.text()); }); p.on("response", (r) => { if (r.status() >= 400 && !none(r.url())) errs.push(r.status() + " " + r.url()); });
   await p.goto("http://localhost:" + server.address().port + "/"); await p.evaluate(() => RootMap.ready); await p.waitForTimeout(300);
   try { await T[name](p, wide); assert.deepStrictEqual(errs, [], "errors on the page"); assert.deepStrictEqual(out, [], "requests to other sites"); }
   finally { await c.close(); }
