@@ -49,6 +49,7 @@ saved progress depends on them.
 | `graph/map.pack` (what the map draws), `labels.json`, `info.json`, `n/` (each point's details), `doublets.json` | the map build |
 | `graph/sorted4.bin` (Search), `graph/forms/` (inflected forms), `graph/ex/` (examples) | `build-division-index.js`, `build-examples-index.js` |
 | `reader/<fr|de>/`: `lex.json`, `q/` excerpts by difficulty, `forms/`, `phrases.json`, `works/` | the reader build |
+| `reader/<fr|de>/gram/` (each form's readings, a lemma's own forms), `reader/grammar/terms.json` (grammar terms; not shown yet) | `build-grammar.py` |
 | `words/`, `usage/`, `eras.json`, `quiz-pool.json` | English entries, usage curves, quiz words |
 
 `graph/*.bin` other than `sorted4.bin` are what the scripts pass between them; the site doesn't get them.
@@ -67,7 +68,8 @@ saved progress depends on them.
 6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it).
 7. `python3 scripts/mark-unadapted.py <English dump>` → foreign words English only quotes.
 8. The reader: `python3 scripts/build-reader.py all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
-   `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes).
+   `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes),
+   then `build-grammar.py <slim dir> all`, last, since it reads the served files. It needs the FORMS=1 extraction.
 9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/pack-map.js`,
    `npm run stamp`, `npm test`.
 10. `node scripts/report-lexeme-graph.js <old graph dir>` → counts and checks against the previous map.
@@ -79,6 +81,12 @@ checks they agree.
 pouvoir); pronouns, articles and prepositions win on an exact match; an inflection wins when its lemma is
 frequent (gewesen → sein); else the exact entry. `review/reader-overrides.tsv` settles hand-checked words by
 choosing among entries. In quotation data `w` is `[start, length, id, runner-up?]`; −1 unknown, −2 a name.
+
+**Definitions** (`definitions.py`): the extraction keeps every real sense as `gl` ([gloss, flag]: 1 = a grammatical
+function, 2 = only points at another word). The shown line drops pointers beside a real meaning and puts meanings
+before usage notes. To redo only these: `apply-definitions.py <slim dir> all --apply`, then `npm run stamp`.
+
+`PLAN-GRAMMAR.md`: what is decided for the grammar cards and the quiz rework, which aren't built yet.
 
 `review/`: `ranks.tsv` (word frequency ranks, used by the builds), `reader-overrides.tsv`, `phrase-skip.tsv`,
 `decisions.log` (past word-by-word judgements), `parity-graph-report.txt` (the last map build's report).

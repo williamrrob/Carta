@@ -13,7 +13,9 @@
  *     x?: etymology prose (≤400), id?: [ids other entries cite it by (<id:…>)],
  *     et?: [{ n: template, a: [positional args 1..], t?: gloss, id?, j?: "+"|"&" connector before it }],
  *     ds?: [[depth, langCode, word, flag?]],   its Descendants tree, flattened (flag 1 borrowed, 2 calque)
- *     dv?: [words] }                           its Derived terms list (same language)
+ *     dv?: [words],                            its Derived terms list (same language)
+     gl?: [[gloss, flag]] }                   reader languages (fr, de, la): every real sense in page order,
+                                              flag 1 = auxiliary use, 2 = only points at another word
  * With FORMS=1 in the environment, inflected-form entries are kept too, as { w, l, p, fo: [lemmas] }, and
  * a lemma page that is also a form (été: summer; past participle of être) carries fo beside its senses.
  * Beside the output: <out>.langs.json, language code → name votes.
@@ -31,6 +33,50 @@ const REL = new Set(["inh", "bor", "der", "lbor", "slbor", "ubor", "obor", "uder
   "unc", "unk", "onom", "named-after", "nonlemma", "cog", "cognate", "ncog", "noncog"]);
 const CHAINT = new Set(["inh", "bor", "der", "lbor", "slbor", "ubor", "obor", "uder", "cal", "calque", "clq", "pcal", "sl", "psm"]);
 const QUIET = new Set(["slang", "Internet", "neologism", "nonce-word", "vulgar", "obsolete", "archaic", "rare", "dialectal"]);
+// every sense, for the reader's definitions (scripts/definitions.py builds the shown text from them)
+const SENSE_LANGS = new Set(["fr", "de", "la"]);
+const POINTER_TAGS = new Set(["alt-of", "misconstruction", "misspelling"]);
+const POINTER_RE = /^(?:[\w-]+\s+){0,3}(?:form|spelling|ellipsis|contraction|clipping|abbreviation|misconstruction|misspelling|variant|synonym)\s+of\b/i;
+const AUX_RE = /\b(?:forms|used to form)\b/i;   // describes a grammatical function (modal verbs are tagged auxiliary too, but mean something)
+function senseFlag(s, g) {
+  if ((s.alt_of && s.alt_of.length) || (s.tags || []).some((t) => POINTER_TAGS.has(t)) || POINTER_RE.test(g)) return 2;
+  if (AUX_RE.test(g)) return 1;
+  return 0;
+}
+// FORMS=1, reader languages: grammatical tags, and what a lemma's own entry says about its forms
+const GRAM = new Set(["nominative", "accusative", "dative", "genitive", "vocative", "ablative", "locative", "instrumental",
+  "singular", "plural", "dual", "masculine", "feminine", "neuter", "common",
+  "first-person", "second-person", "third-person", "present", "past", "preterite", "imperfect", "perfect", "pluperfect",
+  "future", "future-perfect", "aorist", "historic", "conditional", "indicative", "subjunctive", "subjunctive-i", "subjunctive-ii",
+  "imperative", "infinitive", "participle", "gerund", "supine", "gerundive", "active", "passive", "deponent", "mediopassive",
+  "comparative", "superlative", "positive", "strong", "weak", "mixed", "definite", "indefinite", "predicative", "attributive",
+  "formal", "informal", "impersonal", "reflexive", "dependent", "independent", "anterior", "simple", "multiword-construction"]);
+const gramTags = (tags) => [...new Set((tags || []).filter((t) => GRAM.has(t)))].sort();
+function lemmaForms(r) {
+  const o = {}, forms = r.forms || [], tagsOf = (f) => f.tags || [];
+  // the lemma's own surface in its own table (Gesetz: nominative/accusative/dative singular)
+  const own = new Set(); for (const f of forms) if (f.form === r.word) { const t = gramTags(tagsOf(f)); if (t.length) own.add(t.join(" ")); }
+  if (own.size) o.st = [...own].slice(0, 24);
+  const sTags = new Set(); for (const s of r.senses || []) for (const t of s.tags || []) sTags.add(t);
+  if (r.pos === "noun") {
+    const g = new Set();
+    for (const h of r.head_templates || []) { const a = h.args || {}; for (const v of [a[1], a.g, a.g2]) for (const x of String(v || "").split(/[,\s]+/)) if (/^[mfn]\b|^[mfn]$|^[mfn][-.]/.test(x)) g.add(x[0]); }
+    for (const t of sTags) if (t === "masculine" || t === "feminine" || t === "neuter") g.add(t[0]);
+    if (g.size) o.gn = [...g].join("");
+    if (sTags.has("plural-only") || sTags.has("plurale-tantum")) o.po = 1;
+    const pl = forms.filter((f) => tagsOf(f).includes("plural") && (tagsOf(f).includes("nominative") || !tagsOf(f).some((t) => /ative$/.test(t))) && !tagsOf(f).includes("diminutive")).map((f) => f.form).filter((x) => x && x !== "-");
+    if (pl.length) o.pl = [...new Set(pl)].slice(0, 2);
+  }
+  if (r.pos === "verb") {
+    for (const h of r.head_templates || []) { const v = String((h.args || {})[1] || "").split("<")[0]; if (/^[^.\s]+\.[^.\s]+$/.test(v)) { o.sp = v; break; } }
+    const vc = ["strong", "weak", "irregular"].filter((t) => sTags.has(t)); if (vc.length) o.vc = vc.join(" ");
+    const first = (pred) => { const f = forms.find((f) => pred(tagsOf(f))); return f && f.form; };
+    const past = first((t) => t.includes("past") && !t.includes("participle") && !t.includes("subjunctive") && !t.includes("table-tags"));
+    const pp = first((t) => t.includes("participle") && t.includes("past"));
+    if (past || pp) o.pp = [past || "", pp || ""];
+  }
+  return o;
+}
 // language code → name votes, written beside the output (<out>.langs.json) for the graph builder
 const votes = new Map();
 function vote(code, name) {
@@ -124,14 +170,42 @@ function slim(r) {
   const real = senses.filter((s) => !(s.form_of || (s.tags || []).includes("form-of")));
   // FORMS=1: the lemmas this page is an inflected form of (suis → être, suivre), every one
   let fo = null;
-  if (process.env.FORMS && r.word) { const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); if (s2.size) fo = [...s2]; }
-  if (!real.length || !r.word) return fo ? { w: r.word, l: r.lang_code, p: r.pos, fo } : null;
+  let ft = null;
+  if (process.env.FORMS && r.word) {
+    const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); if (s2.size) fo = [...s2];
+    // the grammatical reading of each form-of sense (dem: der, "dative masculine singular" …), for the grammar terms
+    if (SENSE_LANGS.has(r.lang_code)) {
+      const seen = new Set();
+      for (const s of senses) for (const f of s.form_of || []) {
+        if (!f.word || f.word === r.word) continue;
+        const t = gramTags(s.tags); if (!t.length) continue;
+        const key = f.word + "|" + t.join(" "); if (!seen.has(key)) { seen.add(key); (ft = ft || []).push([f.word, t.join(" ")]); }
+      }
+    }
+  }
+  if (!real.length || !r.word) return fo ? Object.assign({ w: r.word, l: r.lang_code, p: r.pos, fo }, ft ? { ft } : {}) : null;
   vote(r.lang_code, r.lang);
   const o = { w: r.word, l: r.lang_code, p: r.pos };
   if (fo) o.fo = fo;
+  if (ft) o.ft = ft;
+  if (process.env.FORMS && SENSE_LANGS.has(r.lang_code)) Object.assign(o, lemmaForms(r));
   if (r.etymology_number) o.n = r.etymology_number;
   for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word) { o.h = f.form; break; }
   const g = real[0].glosses && real[0].glosses[real[0].glosses.length - 1]; if (g) o.g = g.length > 120 ? g.slice(0, 118) + "…" : g;
+  if (SENSE_LANGS.has(r.lang_code)) {
+    const gl = [];
+    for (const s of real) {
+      const gs = s.glosses || [], x = gs[gs.length - 1]; if (!x) continue;
+      // an auxiliary use nests its cases under the function (être: "used to form compound tenses…" › "the passive voice"):
+      // the parent says what it does
+      const par = gs.length > 1 ? gs[0] : null, f = senseFlag(s, x) || (par && AUX_RE.test(par) ? 1 : 0);
+      // a parent that is not a heading ("As a copulative verb:") is the meaning, its children refinements
+      // (Gesetz: "law, legal act, bill, statute" › "a bill by the parliamentary legislator…")
+      const useParent = par && (f === 1 || (!/:\s*$/.test(par) && !(s.form_of || []).length));
+      gl.push([(useParent ? par : x).slice(0, 300), f]);
+    }
+    if (gl.length) o.gl = gl.slice(0, 24);
+  }
   // FORMS=1: an entry whose every sense is "alternative spelling of X" names X (christian → Christian)
   if (process.env.FORMS && real.every((s) => s.alt_of && s.alt_of.length)) o.ao = real[0].alt_of[0].word;
   for (const s of r.sounds || []) if (s.ipa) { o.ipa = s.ipa; break; }

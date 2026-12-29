@@ -11,6 +11,92 @@
   const K = window.Kit, { el, button } = K, RM = window.RootMap, SP = K.SP;
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
   const get = (p) => fetch("reader/" + p + "?v=" + K.V.reader).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
+  // ---- grammar (scripts/build-grammar.py, PLAN-GRAMMAR.md): the dictionary's readings of each form in Learn's
+  // texts, and a lemma's own forms (article and plural, separable split, principal parts) ----
+  const GR = {};
+  const shardOf = (s) => { const k = s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")[0] || ""; return k >= "a" && k <= "z" ? k : "_"; };
+  function gram(l) {
+    if (!GR[l]) GR[l] = { base: Promise.all([get(l + "/gram/tags.json"), get(l + "/gram/lemma.json")]).then(([t, m]) => ({ t, m })).catch(() => null), sh: {} };
+    return GR[l];
+  }
+  function readingsOf(l, s, i) {
+    const g = gram(l), k = shardOf(s), sh = g.sh[k] || (g.sh[k] = get(l + "/gram/" + k + ".json").catch(() => ({})));
+    return Promise.all([g.base, sh]).then(([b, m]) => (b ? ((m[s] || {})[i] || []).map((r) => b.t.r[r].map((x) => b.t.t[x])) : []));
+  }
+  const lemmaOf = (l, i) => gram(l).base.then((b) => (b && b.m[i]) || null);
+  const SHOW = { "subjunctive-i": "subjunctive I", "subjunctive-ii": "subjunctive II", historic: "past historic", "first-person": "first", "second-person": "second", "third-person": "third" };
+  const CAT = [["person", /-person$/], ["case", /^(nominative|accusative|dative|genitive|vocative|ablative|locative)$/], ["number", /^(singular|plural)$/],
+    ["gender", /^(masculine|feminine|neuter)$/], ["tense", /^(present|past|preterite|imperfect|perfect|pluperfect|future|historic)$/],
+    ["mood", /^(indicative|subjunctive|subjunctive-i|subjunctive-ii|imperative|conditional)$/], ["form", /^(infinitive|participle|gerund|supine)$/],
+    ["voice", /^(active|passive|reflexive)$/], ["degree", /^(comparative|superlative)$/], ["decl", /^(strong|weak|mixed)$/], ["use", /^(predicative|attributive)$/]];
+  const ORDER = ["first-person", "second-person", "third-person", "nominative", "accusative", "dative", "genitive", "vocative", "ablative", "locative",
+    "singular", "plural", "masculine", "feminine", "neuter", "present", "preterite", "past", "imperfect", "perfect", "pluperfect", "future", "historic",
+    "indicative", "subjunctive", "subjunctive-i", "subjunctive-ii", "conditional", "imperative"];
+  // readings that differ in one respect only are said once ("nominative, accusative or dative singular"); every reading
+  // the dictionary lists is kept: the sentence decides which one it is, the app does not guess
+  function groupReadings(rs) {
+    const R = rs.map((tags) => {
+      const t = new Set(tags);
+      if (t.has("subjunctive-i") || t.has("subjunctive-ii")) t.delete("subjunctive");
+      if (t.has("historic")) t.delete("past");
+      const o = {}; for (const x of t) { const c = CAT.find(([, re]) => re.test(x)); if (c) (o[c[0]] = o[c[0]] || new Set()).add(x); }
+      return o;
+    }).filter((o) => Object.keys(o).length);
+    const same = (x, y) => x && y && x.size === y.size && [...x].every((v) => y.has(v));
+    // a reading another one already contains says nothing more (Türhüter: "plural" beside "nominative plural")
+    const inside = (A, B) => Object.keys(A).every((c) => B[c] && [...A[c]].every((v) => B[c].has(v)));
+    for (let a = R.length - 1; a >= 0; a--) if (R.some((B, b) => b !== a && inside(R[a], B) && !(inside(B, R[a]) && b > a))) R.splice(a, 1);
+    // merge along one respect at a time, case first: each number gets one list of cases
+    for (const cat of ["case", "gender", "person", "mood", "tense", "number", "form", "voice", "degree", "decl", "use"]) {
+      for (let again = true; again;) {
+        again = false;
+        outer: for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) {
+          const A = R[a], B = R[b]; let ok = !!(A[cat] && B[cat]);
+          for (const c of new Set([...Object.keys(A), ...Object.keys(B)])) if (ok && c !== cat && !same(A[c], B[c])) ok = false;
+          if (ok) { for (const v of B[cat]) A[cat].add(v); R.splice(b, 1); again = true; break outer; }
+        }
+      }
+    }
+    const rank = (o) => CAT.map(([c]) => (o[c] ? Math.min(...[...o[c]].map((v) => { const k = ORDER.indexOf(v); return k < 0 ? 99 : k; })) : 99));
+    return R.sort((a, b) => { const x = rank(a), y = rank(b); for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] - y[k]; return 0; });
+  }
+  function formLine(rs) {
+    const box = el("span", "ln-form");
+    groupReadings(rs).forEach((o, k) => {
+      if (k) box.appendChild(document.createTextNode("; or "));
+      let first = true;
+      for (const [c] of CAT) {
+        const vs = o[c]; if (!vs) continue;
+        const list = [...vs].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+        if (!first) box.appendChild(document.createTextNode(list.length > 1 ? ", " : " "));
+        list.forEach((v, j) => {
+          if (j) box.appendChild(document.createTextNode(j === list.length - 1 ? " or " : ", "));
+          box.appendChild(document.createTextNode(SHOW[v] || v));
+        });
+        if (c === "person") box.appendChild(document.createTextNode(" person"));
+        first = false;
+      }
+    });
+    return box;
+  }
+  // a lemma's own forms: das Gesetz · die Gesetze; aussprechen (aus … sprechen) · sprach aus, ausgesprochen
+  const VOWEL = /^[aeiouyàâäéèêëîïôöùûüœæh]/i;
+  function lemmaForms(l, title, m) {
+    if (!m) return null;
+    if (m.sp || m.pp) return { head: m.sp ? title + " (" + m.sp.replace(".", " … ") + ")" : title, sub: (m.pp || []).filter(Boolean).join(", ") };
+    if (!m.g && !m.po) return null;
+    const pl = (m.pl || [])[0];
+    if (l === "de") {
+      if (m.po) return { head: "die " + title, sub: "" };
+      const A = { m: "der", f: "die", n: "das" }, arts = [...new Set(m.g.split("").map((g) => A[g]).filter(Boolean))];
+      return { head: arts.join(" or ") + " " + title, sub: pl ? "die " + pl : "" };
+    }
+    if (m.po) return { head: (VOWEL.test(title) ? "des " : "les ") + title, sub: "" };
+    const v = VOWEL.test(title), A = v ? { m: "un", f: "une" } : { m: "le", f: "la" };
+    const arts = [...new Set(m.g.split("").map((g) => A[g]).filter(Boolean))];
+    return { head: arts.join(" or ") + " " + title, sub: pl ? (v ? "des " : "les ") + pl : "" };
+  }
+
   const pref = (k, d) => { try { const v = localStorage.getItem("carta.read." + k); return v == null ? d : v; } catch (e) { return d; } };
 
   // ---- speech: only when you press Listen or tap a word (voices: kit.js) ----
@@ -492,7 +578,16 @@
   function openInlay(L, i, w) {
     const fig = page.querySelector(".ln-inlay"); if (!fig) return;
     const co = fig.querySelector(".ln-co"); co.innerHTML = "";
-    const cw = el("span", "ln-co-top"); cw.appendChild(el("b", "ln-co-w", L ? L[0] : w.textContent)); co.appendChild(cw);
+    const cw = el("span", "ln-co-top"), hw = el("b", "ln-co-w", L ? L[0] : w.textContent); cw.appendChild(hw); co.appendChild(cw);
+    if (L && i >= 0) {
+      const at = lc, surface = w.textContent;
+      Promise.all([lemmaOf(at, i), readingsOf(at, surface, i)]).then(([m, rs]) => {
+        if (!co.isConnected || lc !== at) return;
+        const f = lemmaForms(at, L[0], m);
+        if (f) { hw.textContent = f.head; if (f.sub) hw.after(el("span", "ln-co-forms", f.sub)); }
+        if (rs.length) { const line = el("span", "ln-co-c ln-co-f"); const s0 = el("i", null, surface); line.append(s0, document.createTextNode(": "), formLine(rs)); const g = co.querySelector(".ln-co-g"); (g || cw).after(line); }
+      });
+    }
     const cp = !L && i === -1 ? compoundOf(w.textContent) : null;
     if (cp) {
       // its parts, each with its sense once the map has it; the map shows the last part
@@ -593,7 +688,14 @@
         const li = el("li", r.res[i] ? "ln-got-row" : "ln-miss-row"); li.lang = lc;
         const other = homsOf(i).map((j) => D[lc].lex[j][1]).filter((g) => g && g !== L[1]);
         const k = cur.w.indexOf(y), sv = sepVerbs(cur)[k], S = sv != null && sv !== i ? D[lc].lex[sv] : null;
-        li.append(el("b", null, L[0]), document.createTextNode(" " + L[1] + other.map((g) => " · or " + g).join("") + (S ? " · here part of " + S[0] + ": " + S[1] : "")));
+        const surface = cur.t.slice(y[0], y[1]), head = el("span", "ln-wbw-h"), lem = el("span", "ln-wbw-l", surface !== L[0] ? L[0] : "");
+        head.append(el("b", null, surface), lem);
+        li.append(head, el("span", "ln-wbw-g", L[1] + other.map((g) => " · or " + g).join("") + (S ? " · here part of " + S[0] + ": " + S[1] : "")));
+        { const at = lc; Promise.all([lemmaOf(at, i), readingsOf(at, surface, i)]).then(([m, rs]) => {
+            if (!li.isConnected) return;
+            const f = lemmaForms(at, L[0], m); if (f) lem.textContent = f.head + (f.sub ? ", " + f.sub : "");
+            if (rs.length) li.appendChild(formLine(rs));
+          }); }
         ul.appendChild(li);
       }
       // the phrases in it, as phrases
@@ -655,7 +757,7 @@
     }
     while (out.length < 4 && pool.length) // three wrong ones beside the right one
       out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    return out.map((g) => (g.length > 70 ? g.slice(0, 68) + "…" : g)).sort(() => Math.random() - 0.5).map((g) => [g, g === (L[1].length > 70 ? L[1].slice(0, 68) + "…" : L[1])]);
+    return out.sort(() => Math.random() - 0.5).map((g) => [g, g === L[1]]);   // long definitions wrap
   }
   function toMap(i) { if (i >= 0) window.CartaDiv.swap(true, () => window.Carta.open(i)); }
   async function quizEn() {

@@ -70,6 +70,7 @@ T.learn = async (p, wide) => {
   await p.click(".ln-ex .ln-sel"); await p.click(".ln-you"); await p.keyboard.type("The man and the woman were in the house with the child");
   if (wide) await p.click(".foot .go"); else await p.tap(".foot .go");
   await p.waitForSelector(".ln-result > *"); assert.strictEqual(await p.textContent(".foot .go"), "Next", "one press on Check checks");
+  if (await p.locator(".ln-wbw").count()) await p.waitForSelector(".ln-wbw .ln-form", { state: "attached" });   // each word's form line
   const n = (await st()).n; await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
   await p.waitForSelector(".ln-ex"); await p.click(".phead .close"); await p.click(".lrow:nth-of-type(3) .big >> nth=1"); await p.waitForSelector(".opt");
   assert.strictEqual(await p.locator(".opt").count(), 4); await p.click(".opt >> nth=0"); assert.strictEqual(await p.locator(".opt.right").count(), 1); await p.click(".quiz .close");
@@ -103,7 +104,7 @@ async function run(browser, name, wide) {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const only = process.argv[2], jobs = Object.keys(T).filter((n) => !only || n === only).flatMap((n) => [[n, false], [n, true]]); let bad = 0;
-  const args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], browser = await chromium.launch({ args });
+  const args = process.platform === "darwin" ? ["--use-angle=metal"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], browser = await chromium.launch({ args });
   await Promise.all([0, 1, 2, 3].map(async () => { for (let j; (j = jobs.shift());) { const at = j[0] + (j[1] ? ", desktop" : ", phone"); try { await run(browser, ...j); console.log("  ok " + at); } catch (e) { bad++; console.log("  FAILED " + at + ": " + String(e.stack || e).split("\n").slice(0, 7).join("\n    ")); } } }));
   await browser.close(); server.close(); console.log(bad ? bad + " failed" : "The app works."); process.exit(bad ? 1 : 0);
 })();

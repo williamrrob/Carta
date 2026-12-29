@@ -62,6 +62,8 @@ words, excerpts, words being learned, and Settings (slang layer, reading speed, 
 
 ## Open
 
+- **Grammar cards and the quiz rework**: decided in `PLAN-GRAMMAR.md`, not built. A word's forms and its form line
+  (*dem*: dative singular, masculine or neuter) already show in Learn's window and under Check.
 - **Match**: a mode for pairing doublets or cognates (proposed, not designed).
 - Latin excerpts; English → Français/Deutsch/Latina translation, checked through the form tables.
 - English cognates in Learn from the graph (they are still carried from an older build).
