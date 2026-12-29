@@ -73,7 +73,8 @@ T.learn = async (p, wide) => {
   let s0 = await st(); const first = await p.textContent(".ln-ex");
   await p.click(".ln-skip"); await p.waitForFunction((t) => { const e = document.querySelector(".ln-ex"); return e && e.textContent !== t; }, first);
   let s1 = await st(); assert.strictEqual(Object.keys(s1.known).length, Object.keys(s0.known).length, "Skip teaches nothing"); assert.strictEqual(Object.keys(s1.seen).length, 1, "but the excerpt won't return");
-  await p.click(".ln-w.ln-new >> nth=0"); await p.waitForSelector(".ln-inlay:not([hidden]) .ln-co-w"); s1 = await st(); assert.strictEqual(Object.keys(s1.learn).length, 1, "a tapped word is one you're learning");
+  // (a new word the dictionary lacks can't be learned: tap on to one it has)
+  for (let k = 0; k < 6; k++) { await p.click(".ln-w.ln-new >> nth=" + k); await p.waitForSelector(".ln-inlay:not([hidden]) .ln-co-w"); s1 = await st(); if (Object.keys(s1.learn).length) break; } assert.strictEqual(Object.keys(s1.learn).length, 1, "a tapped word is one you're learning");
   await p.click(".ln-ex .ln-sel"); await p.click(".ln-you"); await p.keyboard.type("The man and the woman were in the house with the child");
   if (wide) await p.click(".foot .go"); else await p.tap(".foot .go");
   await p.waitForSelector(".ln-result > *"); assert.strictEqual(await p.textContent(".foot .go"), "Next", "one press on Check checks");

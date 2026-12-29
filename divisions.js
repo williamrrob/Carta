@@ -34,7 +34,7 @@
   // the height the row of buttons takes at the bottom, and the strip's while a page is swapped away
   const ROW = 78;
   function floor() {
-    if (cur !== "Explore" && !swapped) return 0;
+    if (!started || (cur !== "Explore" && !swapped)) return 0;   // the window can resize before the page is built
     const safe = parseFloat(getComputedStyle(bar).marginBottom) || 0;
     return ROW + safe + (swapped && !strip.hidden ? strip.offsetHeight + 10 : 0);
   }

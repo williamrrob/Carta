@@ -74,9 +74,12 @@ function load(dir) {
 }
 const O = load(OLD), Nw = load(path.join(ROOT, "graph"));
 const newByWord = new Map();
-for (let i = 0; i < Nw.inf.n; i++) if (Nw.lg[i] === 0) { const w = Nw.lab[i]; let a = newByWord.get(w); if (!a) newByWord.set(w, (a = [])); a.push(i); }
+for (let i = 0; i < Nw.inf.n; i++) if (Nw.inf.langs[Nw.lg[i]] === "English") { const w = Nw.lab[i]; let a = newByWord.get(w); if (!a) newByWord.set(w, (a = [])); a.push(i); }
+// the starting words: the 12,000 commonest English words the old map has
+const starts = []; { const at = new Map(); for (let i = 0; i < O.inf.n; i++) if (O.inf.langs[O.lg[i]] === "English" && (!at.has(O.lab[i]) || O.tr[i] >= 0)) at.set(O.lab[i], i);
+  for (const l of fs.readFileSync(path.join(ROOT, "review", "ranks.tsv"), "utf8").split("\n").slice(1)) { const w = l.slice(0, l.lastIndexOf("\t")); if (at.has(w)) { starts.push(at.get(w)); at.delete(w); } if (starts.length === 12000) break; } }
 let same = 0, worse = [], missing = 0, chainSame = 0;
-for (const i of O.inf.starts) {
+for (const i of starts) {
   const w = O.lab[i];
   const [oy, ol] = O.oldest(i), oc = O.chain(i);
   const c = newByWord.get(w);
@@ -86,7 +89,7 @@ for (const i of O.inf.starts) {
   if (bc >= oc) chainSame++;
   if (by <= oy) same++; else worse.push([w, `${ol} (${oy})`, `${bl} (${by})`, oc, bc]);
 }
-const tot = O.inf.starts.length;
+const tot = starts.length;
 say(`\n3. Of the ${tot} starting words, ${same} (${(100 * same / tot).toFixed(1)}%) reach an ancestor at least as old as before;`);
 say(`   ${chainSame} (${(100 * chainSame / tot).toFixed(1)}%) have a primary line at least as many steps long. ${missing} are missing from the new map.`);
 worse.sort((a, b) => (b[3] - b[4]) - (a[3] - a[4]));

@@ -156,7 +156,7 @@ for (let i = 0; i < N; i++) {
   meta[i * 2] = famIndex(r.l);
   meta[i * 2 + 1] = Math.min(255, Math.round(Math.log2(1 + (r.ne || 0)) * 18) + (r.hw ? 0 : 6));
   langArr[i] = lid(r.l);
-  labels[i] = r.t.replace(/^\*(?=.)/, "");   // the italic and the tint already say a form is reconstructed
+  labels[i] = r.e && r.lc ? r.t : r.t.replace(/^\*(?=.)/, "");   // the italic and the tint already say a form is reconstructed; German *innen is spelled with its star
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
