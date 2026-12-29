@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/*
+ * build-map-index.js — numbers every word of the graph and writes what the map and the word cards
+ * read, except where the points stand (build-map-geometry.js, run next):
+ *
+ *   node --max-old-space-size=6000 scripts/build-map-index.js
+ *
+ * Each point keeps one main parent; its other sources are cross-links.
+ * Input: g/*.json (scripts/build-lexeme-graph.js) + rootwork.sqlite headwords.
+ * Output, in graph/ (pack-map.js packs the .bin files for the app):
+ *   graph/info.json      { build, n, families, langs, eras }  (build: run stamp the
+ *                        reader's lexicon must match, since it stores map indices)
+ *   graph/labels.json    [display term per node]
+ *   graph/meta.bin       Uint8 family, size per node
+ *   graph/quiet.bin      bitset: headwords not drawn until visited (slang/Internet/neologism)
+ *   graph/lang.bin       Uint16 language id per node
+ *   graph/tree.bin       Int32 primary parent (-1 root)
+ *   graph/links.bin      Int32 pairs child,parent (cross-links)
+ *   graph/fold.bin       bitset: folded derivatives/compounds (every parent in the same language);
+ *                        the parents they fold under are `fu` in the node details
+ *   graph/edgekind.bin   Uint8 per edge: first N bytes = node → its primary parent (tree.bin), then one
+ *                        per cross-link pair (links.bin order). Low 3 bits: 0 inherited, 1 borrowed,
+ *                        2 derived, 3 calque, 4 part (compound member/affix), 7 none; +8 from a
+ *                        Descendants tree, +16 inferred (stage bridge, {{root}})
+ *   graph/n/<c>.json     node details for nodes c*1024 … c*1024+1023:
+ *                        { i: { g, tr, up:[[idx,kind,inferred?]], en:[words], ne, dbl:[[word, viaIdx]], cog } }
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { DatabaseSync } = require("node:sqlite");
+const ROOT = path.join(__dirname, "..");
+const GDIR = path.join(ROOT, "g");
+const OUT = path.join(ROOT, "graph");
+const CHUNK = 1024;
+
+// ---- language → family --------------------------------------------------------
+const FAMILIES = [
+  ["English", /^English$/],
+  ["Older English", /^(?:Middle|Old|Early Modern) English$|^Scots$|^Middle Scots$/],
+  ["Germanic", /Germanic|Norse|Saxon|Frisian|German|Dutch|Danish|Swedish|Norwegian|Icelandic|Faroese|Gothic|Frankish|Flemish|Afrikaans|Yiddish|Norn|Limburgish|Luxembourgish/],
+  ["Latin & Romance", /Latin|French|Norman|Italian|Spanish|Portuguese|Catalan|Occitan|Provençal|Galician|Romanian|Sicilian|Neapolitan|Venetan|Lombard|Picard|Walloon|Romance|Italic|Oscan|Umbrian|Sardinian|Ladino|Asturian|Aragonese|Friulian|Corsican|Romansh|Dalmatian|Mozarabic/],
+  ["Greek", /Greek|Hellenic|Mycenaean/],
+  ["Proto-Indo-European", /Indo-European/],
+  ["Celtic", /Celtic|Irish|Welsh|Gaelic|Breton|Cornish|Manx|Gaulish|Brythonic|Brittonic|Goidelic/],
+  ["Slavic & Baltic", /Slavic|Russian|Ukrainian|Belarusian|Polish|Czech|Slovak|Slovene|Serbo-Croatian|Bulgarian|Macedonian|Lithuanian|Latvian|Prussian|Sorbian|Kashubian|Rusyn|Baltic/],
+  ["Indo-Iranian", /Sanskrit|Prakrit|Pali|Hindi|Urdu|Hindustani|Bengali|Punjabi|Gujarati|Marathi|Nepali|Sinhalese|Sindhi|Odia|Assamese|Konkani|Kashmiri|Persian|Avestan|Pashto|Tajik|Kurdish|Dhivehi|Romani|Indo-Iranian|Indo-Aryan|Iranian|Sogdian|Scythian|Ossetian/],
+  ["Other Indo-European", /Armenian|Albanian|Hittite|Tocharian|Luwian|Lydian|Phrygian|Thracian|Illyrian|Anatolian/],
+  ["Semitic & Afroasiatic", /Arabic|Hebrew|Aramaic|Syriac|Akkadian|Phoenician|Punic|Egyptian|Coptic|Amharic|Ge'ez|Semitic|Maltese|Hausa|Somali|Berber|Ugaritic|Mandaic/],
+  ["East & Southeast Asian", /Chinese|Mandarin|Cantonese|Hokkien|Teochew|Hakka|Japanese|Korean|Ainu|Okinawan|Vietnamese|Thai|Lao|Khmer|Burmese|Tibetan|Dzongkha|Manchu|Mongol|Malay|Indonesian|Javanese|Tagalog|Filipino|Cebuano|Ilocano|Malagasy|Austronesian|Polynesian|Hawaiian|Maori|Māori|Samoan|Tongan|Tahitian|Fijian|Manipuri/],
+  ["Uralic, Turkic & Caucasian", /Finnish|Estonian|Hungarian|Uralic|Finnic|Sami|Turkish|Turkic|Tatar|Kazakh|Kyrgyz|Uyghur|Uzbek|Azerbaijani|Chuvash|Bashkir|Georgian|Kartvelian|Basque|Etruscan|Sumerian|Elamite|Hurrian/],
+  ["Dravidian", /Tamil|Telugu|Kannada|Malayalam|Tulu|Dravidian/],
+  ["Americas", /Nahuatl|Quechua|Aymara|Guarani|Tupi|Nheengatu|Taino|Arawak|Carib|Maya|Cree|Ojibwe|Algonquian|Powhatan|Massachusett|Narragansett|Unami|Munsee|Abenaki|Dakota|Lakota|Navajo|Hopi|Inuktitut|Greenlandic|Aleut|Choctaw|Creek|Cherokee|Mohawk|Seneca|Ottawa|Menominee|Lenape|Mi'kmaq|Wampanoag|Mohegan|Halkomelem|Lushootseed|Yupik|Iñupiaq|Inupiaq|Chinook|Lokono/],
+  ["African", /Swahili|Zulu|Xhosa|Yoruba|Igbo|Wolof|Akan|Twi|Kongo|Kimbundu|Tswana|Sotho|Shona|Bantu|Luganda|Kikuyu|Lingala|Ewe|Fula/],
+  ["Australian & Pacific", /Dharug|Wiradjuri|Nyunga|Nyungar|Kaurna|Pitjantjatjara|Warlpiri|Yolŋu|Guugu|Tok Pisin|Bislama|Australian/],
+  ["Other", /./],
+];
+const famIndex = (lang) => { for (let i = 0; i < FAMILIES.length; i++) if (FAMILIES[i][1].test(lang)) return i; return FAMILIES.length - 1; };
+
+// ---- language → approximate year of the stage (for the radius) ---------------
+const ERA = {
+  "Proto-Indo-European": -4000, "Proto-Indo-Iranian": -2500, "Proto-Hellenic": -2000, "Proto-Italic": -1000,
+  "Proto-Celtic": -800, "Proto-Germanic": -300, "Proto-West Germanic": 200, "Proto-Slavic": 500, "Proto-Balto-Slavic": -1000,
+  "Proto-Semitic": -3500, "Proto-Iranian": -1500, "Proto-Brythonic": 300, "Proto-Turkic": -500, "Proto-Bantu": -1000,
+  "Mycenaean Greek": -1400, "Ancient Greek": -450, "Doric Greek": -450, "Koine Greek": -100, "Hellenistic Greek": -100, "Byzantine Greek": 900, "Greek": 1900,
+  "Old Latin": -300, "Latin": -50, "Vulgar Latin": 300, "Late Latin": 400, "Ecclesiastical Latin": 600, "Medieval Latin": 1000,
+  "Early Medieval Latin": 700, "Renaissance Latin": 1500, "New Latin": 1650, "Anglo-Latin": 1200,
+  "Old English": 850, "Middle English": 1300, "Early Modern English": 1600, "English": 2000, "Scots": 1700, "Middle Scots": 1500,
+  "Old French": 1100, "Old Northern French": 1100, "Anglo-Norman": 1150, "Norman": 1300, "Middle French": 1450, "French": 1800,
+  "Old Norse": 1000, "Old High German": 900, "Middle High German": 1200, "German": 1800, "Old Dutch": 900, "Middle Dutch": 1300,
+  "Dutch": 1800, "Old Saxon": 850, "Middle Low German": 1300, "Low German": 1800, "Frankish": 500, "Old Frankish": 500, "Gothic": 350,
+  "Old Frisian": 1200, "West Frisian": 1900,
+  "Sanskrit": -1000, "Prakrit": 0, "Pali": -200, "Avestan": -800, "Old Persian": -500, "Middle Persian": 500, "Classical Persian": 1100, "Persian": 1850,
+  "Arabic": 900, "Classical Syriac": 500, "Hebrew": -300, "Biblical Hebrew": -600, "Aramaic": -300, "Akkadian": -2000, "Sumerian": -2600,
+  "Egyptian": -2000, "Coptic": 300, "Phoenician": -900, "Punic": -300, "Etruscan": -500,
+  "Old Irish": 800, "Middle Irish": 1100, "Old Italian": 1300, "Old Spanish": 1200, "Old Occitan": 1150, "Old Portuguese": 1250,
+  "Old East Slavic": 1100, "Old Church Slavonic": 900, "Middle Chinese": 700, "Old Chinese": -800, "Old Japanese": 750,
+};
+function eraOf(l) {
+  if (ERA[l] !== undefined) return ERA[l];
+  if (/^Proto-/.test(l)) return -1500;
+  if (/^Pre-/.test(l)) return -1500;
+  if (/^(?:Ancient|Classical|Biblical) /.test(l)) return -200;
+  if (/^Old /.test(l)) return 1000;
+  if (/^(?:Middle|Medieval) /.test(l)) return 1350;
+  if (/^Late Middle /.test(l)) return 1450;
+  if (/Latin$/.test(l)) return 800;
+  return 1850; // modern languages, cited at their present form
+}
+
+// ---- load nodes ------------------------------------------------------------------
+const recs = new Map();
+for (const f of fs.readdirSync(GDIR)) {
+  if (!/^[0-9a-f]{2}\.json$/.test(f)) continue;
+  const j = JSON.parse(fs.readFileSync(path.join(GDIR, f), "utf8"));
+  for (const k in j) recs.set(k, j[k]);
+}
+const db = new DatabaseSync(path.join(ROOT, "rootwork.sqlite"), { readOnly: true });
+for (const { word } of db.prepare("select word from words").all()) {
+  const k = "English|" + word;
+  if (!recs.has(k)) recs.set(k, { l: "English", t: word, hw: 1 });
+}
+const keys = [...recs.keys()];
+const idx = new Map(keys.map((k, i) => [k, i]));
+const N = keys.length;
+const langs = []; const langId = new Map();
+const lid = (l) => { if (!langId.has(l)) { langId.set(l, langs.length); langs.push(l); } return langId.get(l); };
+lid("English");
+const year = new Float64Array(N);
+for (let i = 0; i < N; i++) year[i] = eraOf(recs.get(keys[i]).l);
+process.stderr.write(`${N} nodes\n`);
+
+// ---- primary parents ---------------------------------------------------------------
+const KIND_W = { inh: 0, bor: 1, lbor: 1, der: 2, via: 2, cal: 3, cmp: 4, aff: 9 };
+const KCODE = { inh: 0, bor: 1, lbor: 1, der: 2, via: 2, cal: 3, cmp: 4, aff: 4 };
+const ekind = (u) => (KCODE[u[1]] ?? 2) | (u[3] === "d" ? 8 : 0) | (u[3] === "r" || u[3] === "s" ? 16 : 0);
+const parent = new Int32Array(N).fill(-1);
+const treeKind = new Uint8Array(N).fill(7);
+const cross = [], crossKind = [];
+let backwards = 0, affixRoots = 0;
+for (let i = 0; i < N; i++) {
+  // a source is never younger than what came from it: a "parent" from a later stage (an Old
+  // French form above a Proto-Indo-European root) is a mis-joined citation, so it's dropped
+  const all = (recs.get(keys[i]).up || []).filter((u) => idx.has(u[0]));
+  const up = all.filter((u) => year[idx.get(u[0])] <= year[i] + 150);
+  backwards += all.length - up.length;
+  // an affix (-tis, -ālis, com-) is a building block, not a descendant: it heads its own family,
+  // so a shared ending never chains unrelated roots together; its links stay as cross-links
+  const t = recs.get(keys[i]).t || "";
+  if (/^\*?[-‐]|[-‐]$/.test(t.trim())) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
+  if (!up.length) continue;
+  let best = 0;
+  for (let j = 1; j < up.length; j++) if ((KIND_W[up[j][1]] ?? 5) < (KIND_W[up[best][1]] ?? 5)) best = j;
+  parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]);
+  for (let j = 0; j < up.length; j++) if (j !== best) { cross.push(i, idx.get(up[j][0])); crossKind.push(ekind(up[j])); }
+}
+for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a parent (a node whose line
+  // merely runs into a loop keeps its own); within the loop, cut an edge from a Descendants tree or an
+  // inferred one if there is one, else this node's
+  const seen = new Set([i]); let x = parent[i];
+  while (x >= 0) {
+    if (x === i) {
+      let cut = i; for (let y = parent[i]; y !== i; y = parent[y]) if (treeKind[y] & 24) { cut = y; break; }
+      cross.push(cut, parent[cut]); crossKind.push(treeKind[cut]); parent[cut] = -1; treeKind[cut] = 7; break;
+    }
+    if (seen.has(x)) break;
+    seen.add(x); x = parent[x];
+  }
+}
+process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} affixes stand as their own roots\n`);
+// ---- per-node arrays -------------------------------------------------------------------
+const meta = new Uint8Array(N * 2), langArr = new Uint16Array(N);
+const labels = new Array(N);
+for (let i = 0; i < N; i++) {
+  const r = recs.get(keys[i]);
+  meta[i * 2] = famIndex(r.l);
+  meta[i * 2 + 1] = Math.min(255, Math.round(Math.log2(1 + (r.ne || 0)) * 18) + (r.hw ? 0 : 6));
+  langArr[i] = lid(r.l);
+  labels[i] = r.t.replace(/^\*(?=.)/, "");   // the italic and the tint already say a form is reconstructed
+}
+
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(path.join(OUT, "n"), { recursive: true });
+fs.writeFileSync(path.join(OUT, "labels.json"), JSON.stringify(labels));
+fs.writeFileSync(path.join(GDIR, "keys.json"), JSON.stringify(keys));   // index → node key (not served; for reports)
+fs.writeFileSync(path.join(OUT, "meta.bin"), Buffer.from(meta.buffer));
+fs.writeFileSync(path.join(OUT, "lang.bin"), Buffer.from(langArr.buffer));
+fs.writeFileSync(path.join(OUT, "tree.bin"), Buffer.from(parent.buffer));
+fs.writeFileSync(path.join(OUT, "links.bin"), Buffer.from(Int32Array.from(cross).buffer));
+fs.writeFileSync(path.join(OUT, "edgekind.bin"), Buffer.concat([Buffer.from(treeKind.buffer), Buffer.from(Uint8Array.from(crossKind).buffer)]));
+{
+  const fold = new Uint8Array(Math.ceil(N / 8));
+  for (let i = 0; i < N; i++) if (recs.get(keys[i]).fold) fold[i >> 3] |= 1 << (i & 7);
+  fs.writeFileSync(path.join(OUT, "fold.bin"), Buffer.from(fold.buffer));
+}
+// the quiet layer: words with no relations at all, and Internet slang, neologisms, nonce words and
+// slang-only words unless common (flagged dr:0 / q:1 by build-lexeme-graph.js; rank rescues "surfing").
+// They stay on the map (search and links still reach them) but aren't drawn until visited.
+{
+  const quiet = new Uint8Array(Math.ceil(N / 8));
+  let nq = 0;
+  // not drawn (scripts/build-lexeme-graph.js): no relations at all, or the quiet register layer
+  const hasKid = new Uint8Array(N), linked = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (parent[i] >= 0) hasKid[parent[i]] = 1;
+  for (const i of cross) linked[i] = 1;
+  for (let i = 0; i < N; i++) {
+    const r = recs.get(keys[i]);
+    if (r.dr === 0 || (r.hw && !r.up && parent[i] < 0 && !hasKid[i] && !linked[i])) { quiet[i >> 3] |= 1 << (i & 7); nq++; }
+  }
+  // set phrases built from English words ("lump together", "out of breath", "electric eel"):
+  // their history is just their parts, which are already on the map, so as points they're
+  // clutter. Quiet unless they came in whole from another language ("salt of the earth" ←
+  // Greek, "ruin value" ← Ruinenwert) or something descends from them.
+  {
+    for (let i = 0; i < N; i++) {
+      const lc = recs.get(keys[i]).lc;
+      if (!lc || hasKid[i] || !/\S\s+\S/.test(labels[i] || "")) continue;
+      const p = parent[i];
+      if (p >= 0 && langArr[p] !== langArr[i]) continue;
+      if (!(quiet[i >> 3] & (1 << (i & 7)))) { quiet[i >> 3] |= 1 << (i & 7); nq++; }
+    }
+  }
+  fs.writeFileSync(path.join(OUT, "quiet.bin"), Buffer.from(quiet.buffer));
+  process.stderr.write(`${nq} words in the quiet layer\n`);
+}
+// build stamp: the reader's lexicon stores map indices from this run and checks it against this
+const BUILD = Date.now().toString(36);
+fs.writeFileSync(path.join(GDIR, "build.txt"), BUILD);
+fs.writeFileSync(path.join(OUT, "info.json"), JSON.stringify({
+  build: BUILD,
+  n: N, chunk: CHUNK, families: FAMILIES.map((f) => f[0]), langs, eras: langs.map(eraOf),
+}));
+// a headword's first definition; where several entries share a spelling, each point shows its own
+const firstDef = new Map();
+const spelled = new Map(); for (const k of keys) { const r = recs.get(k); if (r.hw) spelled.set(r.t, (spelled.get(r.t) || 0) + 1); }
+const clip = (g) => (g.length > 90 ? g.slice(0, 88) + "…" : g);
+for (const row of db.prepare("select word, gloss from senses where rowid in (select min(rowid) from senses group by word)").all()) {
+  if (row.gloss && !firstDef.has(row.word)) firstDef.set(row.word, clip(row.gloss));
+}
+const chunks = new Map();
+for (let i = 0; i < N; i++) {
+  const r = recs.get(keys[i]);
+  const d = {};
+  if (r.hw) { const g = spelled.get(r.t) > 1 && r.g ? clip(r.g) : firstDef.get(r.t); if (g) d.sd = g; }
+  if (r.g && !r.hw) d.g = r.g;
+  if (r.tr && !r.hw) d.tr = r.tr;
+  if (r.up) { const u = r.up.filter((x) => idx.has(x[0])).map((x) => (x[3] ? [idx.get(x[0]), x[1], x[2] ? 1 : 0, x[3]] : x[2] ? [idx.get(x[0]), x[1], 1] : [idx.get(x[0]), x[1]])); if (u.length) d.up = u; }
+  if (r.fold && r.fold.length) { const fu = r.fold.filter((k) => idx.has(k)).map((k) => idx.get(k)); if (fu.length) d.fu = fu; }
+  if (r.ipa) d.ipa = r.ipa;
+  if (r.lc && !r.hw && r.g) d.g = r.g;
+  if (r.en) { d.en = r.en; d.ne = r.ne; }
+  if (r.dbl) d.dbl = r.dbl.map((x) => (x[1] && idx.has(x[1]) ? [x[0], idx.get(x[1])] : [x[0]]));
+  if (r.cog) d.cog = r.cog;
+  if (!Object.keys(d).length) continue;
+  const c = Math.floor(i / CHUNK);
+  let m = chunks.get(c); if (!m) chunks.set(c, (m = {}));
+  m[i] = d;
+}
+for (const [c, m] of chunks) fs.writeFileSync(path.join(OUT, "n", c + ".json"), JSON.stringify(m));
+// every doublet pair, by index: [a, b, via | -1] (for the doublets lens)
+const pairs = []; const seenP = new Set();
+for (let i = 0; i < N; i++) {
+  const r = recs.get(keys[i]); if (!r.dbl) continue;
+  for (const x of r.dbl) {
+    const j = idx.get("English|" + x[0]); if (j == null) continue;
+    const id = i < j ? i + "," + j : j + "," + i; if (seenP.has(id)) continue; seenP.add(id);
+    pairs.push([i, j, x[1] && idx.has(x[1]) ? idx.get(x[1]) : -1]);
+  }
+}
+fs.writeFileSync(path.join(OUT, "doublets.json"), JSON.stringify(pairs));
+process.stderr.write(`${pairs.length} doublet pairs (${pairs.filter((p) => p[2] >= 0).length} with a split point)\n`);
+let total = 0; const walk = (p) => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); const s = fs.statSync(q); if (s.isDirectory()) walk(q); else total += s.size; } };
+walk(OUT);
+process.stderr.write(`${chunks.size} detail chunks; graph/ = ${(total / 1048576).toFixed(1)} MB\nNext: build-map-geometry.js\n`);

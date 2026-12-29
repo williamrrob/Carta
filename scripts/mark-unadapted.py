@@ -12,7 +12,7 @@ and it is rare in English (wordfreq zipf < 3): kindergarten, lager and angst sta
 
   curl -O https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
   python3 scripts/mark-unadapted.py kaikki.org-dictionary-English.jsonl.gz
-Rewrites graph/n/*.json in place (en, ne, ux). Run after every build-graph-layout.js; bump V in graph.js.
+Rewrites graph/n/*.json in place (en, ne, ux). Run after every build-map-index.js; npm run stamp.
 """
 import glob, gzip, json, os, re, sys
 from wordfreq import zipf_frequency

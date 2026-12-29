@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Indexes the four divisions read, derived from files already served (graph/, reader/);
-// no dumps needed. Re-run after the layout or build-reader.py, then bump V in graph.js.
+// no dumps needed. Re-run after the layout or build-reader.py, then npm run stamp.
 //
 //   graph/sorted4.bin      Uint32: every English, French, German and Latin *word* on the map
 //                          (no affixes, no reconstructions), ordered by fold(label). Search

@@ -19,7 +19,7 @@ word or after the last.
 Fewest gaps, then longest phrase, wins; matches don't overlap.
 
 Served files only (graph/, reader/), so it runs without the dumps. Run after build-reader.py /
-add-translated-quotes.py (they rewrite the q files); then bump V in learn.js.
+add-translated-quotes.py (they rewrite the q files); then npm run stamp.
 
   python3 scripts/build-phrases.py [fr|de|all]
 """

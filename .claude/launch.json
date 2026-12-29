@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "rootwork",
+      "name": "carta",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "3737"],
       "port": 3737

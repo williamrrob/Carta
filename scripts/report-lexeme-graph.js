@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * report-lexeme-graph.js — the numbers HANDOFF.md asks for before any renderer work.
+ * report-lexeme-graph.js — counts and checks after a graph build.
  *   node scripts/report-lexeme-graph.js <old graph dir>   (new = g/ + graph/)
  * Prints plain text; writes g/report.json.
  */

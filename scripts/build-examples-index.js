@@ -4,7 +4,7 @@
 // word), easiest first. Keyed by map index, chunked like graph/n/ (1024 points a file), so a card
 // fetches one small file. Row: [text, author, band, index in band, has English?].
 // Learn fetches the band itself only if you choose to translate one.
-// Re-run after scripts/build-reader.py (it reads the served reader/ files), then bump V in graph.js.
+// Re-run after scripts/build-reader.py (it reads the served reader/ files), then npm run stamp.
 "use strict";
 const fs = require("fs");
 const path = require("path");

@@ -8,10 +8,11 @@
  * subprocess, so an edit costs only the tokens of the command + the one entry —
  * not the megabyte shard. It is the intended interface for editing the dictionary.
  *
- * Entry shape (see README): { d:[{p,g,x?}], e, s:[..], a:[..], r:[..], i, rs, b, cl }
- *   d=definitions (p=part of speech, g=gloss, x=example), e=etymology,
- *   s=synonyms, a=antonyms, r=related, i=IPA, rs=respelling,
- *   b=curated breakdown override (see app.js chooseBreakdown), cl=cluster tags (see below).
+ * Entry shape: { d:[{p,g,x?,dom?}], e, s, a, r, i, rs, au, wp, ss, vars, forms, rel, b }
+ *   d=definitions (p=part of speech, g=gloss, x=example, dom=field), e=etymology, s=synonyms,
+ *   a=antonyms, r=related, i=IPA, rs=respelling, au=recording, wp=its parts, ss=synonym → the sense it
+ *   belongs to, vars=other spellings, forms=inflections, rel=what a spelling variant points to,
+ *   b=a hand-checked breakdown (kept, not shown).
  *
  * Usage:
  *   node scripts/word.js get <word> [field]         # print one entry, or just one field (cheap read)
@@ -28,50 +29,19 @@
  *   node scripts/word.js bulk-set < entries.json    # write MANY new entries in one call: {"word1":{...},"word2":{...}}
  *   node scripts/word.js bulk-field <k> < values.json   # set the SAME field on MANY existing words: {"word1":<v1>,"word2":<v2>}
  *
- * Every write (set/field/append/rmfield/bulk-set/cluster) self-validates the
- * shard it touched, auto-runs the decomp false-positive check, and auto-bumps
- * DATA_V in app.js once on clean exit — no separate validate/check/bump steps
- * needed for the common case.
- *
- * Clusters: a lightweight tag connecting words that share a conceptual space
- * but NOT a root/morpheme (that's what family/<root>.json is for). Stored as
- * the `cl` field, an array of cluster-id strings, on each member word.
- *   node scripts/word.js cluster <clusterId> <word1> <word2> ...   # tag N words in one shot
- *   node scripts/word.js cluster-list <clusterId>                  # find every word tagged with it (scans all shards)
+ * Every write checks the shard it touched. Then run `npm run stamp`, so phones fetch the new version.
  *
  * Tips: pass JSON via a heredoc to avoid shell-quoting pain, e.g.
  *   node scripts/word.js field concord s <<'JSON'
  *   ["accord","agreement","harmony"]
  *   JSON
- *
- * The "add a thematic cluster" pipeline (as of 2026-06-30), and what's scripted:
- *   1. curate candidate words                                    — manual/editorial, stays manual
- *   2. `missing <words...>`                                       [done]
- *   3. draft + write each entry via `set`                         [done] (drafting content stays manual)
- *   4. flags engine false-positive splits (today's congee/exegete bug class)
- *      for review — runs AUTOMATICALLY after every `set`/`field`/`rmfield`
- *      (see checkWritten() below); `node scripts/check-decomp.js <word...>`
- *      or `--all` is still there for ad hoc/bulk checks
- *                                                                  [done, automatic]
- *   5. add a curated `b` override when step 4 flags a real bad parse
- *                                                                  [mechanism done, judgment manual]
- *   6. `cluster <id> <words...>` to tag the group                 [done]
- *   7. `node scripts/bump-version.js [styles|app|engine|data|datav|all]`
- *                                                                  [done — see bump-version.js]
- *   8. `node scripts/normalize-shards.js --check [files...]` validates JSON
- *                                                                  [done]
- *   9. verify live via preview_eval, then commit + push           [manual — needs judgment]
- *
- * Adding a new prefix/root/suffix to data.js (not just a word) is also
- * scripted end to end, including a scoped collision scan of the existing
- * dictionary: see `node scripts/add-root.js`.
  */
 "use strict";
 const fs = require("fs");
 const path = require("path");
 
 const WORDS_DIR = path.join(__dirname, "..", "words");
-const FIELDS = new Set(["d", "e", "s", "a", "r", "i", "rs", "au", "b", "bWhole", "cl", "vars", "forms", "rel", "wp", "ss"]);
+const FIELDS = new Set(["d", "e", "s", "a", "r", "i", "rs", "au", "b", "bWhole", "vars", "forms", "rel", "wp", "ss"]);
 
 function fail(msg) { process.stderr.write("word.js: " + msg + "\n"); process.exit(1); }
 
@@ -91,27 +61,16 @@ function readShard(p) {
 // preserved, so edits produce minimal diffs (only the touched word's line
 // changes; new words are appended).
 const { stringifyShard } = require("./shard-format.js");
-const { bumpDataV } = require("./version-lib.js");
 let didWriteWords = false;
 function writeShard(p, obj) {
   fs.writeFileSync(p, stringifyShard(obj));
   // Self-validate: re-read what was just written so a corrupt shard never sits
-  // silently on disk. Replaces having to remember a separate
-  // `normalize-shards.js --check` call after every word.js-driven edit.
+  // silently on disk.
   try { JSON.parse(fs.readFileSync(p, "utf8")); }
   catch (e) { fail("wrote " + p + " but it failed to re-parse — this should never happen: " + e.message); }
   didWriteWords = true;
 }
-// DATA_V gates every words/*.json fetch (see app.js). Bumping it once per
-// process, on clean exit, means any command that ends up writing a shard
-// auto-invalidates the client cache — no separate bump-version.js call to
-// remember. Multiple writes in one invocation (cluster, bulk-set) still only
-// bump once; failed runs (fail() exits 1) never bump at all.
-process.on("exit", function (code) {
-  if (!didWriteWords || code !== 0) return;
-  const r = bumpDataV();
-  if (r) process.stderr.write("DATA_V (app.js): " + r.from + " -> " + r.to + "\n");
-});
+process.on("exit", (code) => { if (didWriteWords && code === 0) process.stderr.write("now run: npm run stamp\n"); });
 
 // Word-overlap similarity between two gloss texts, used by `append` to flag
 // likely-redundant senses. Jaccard over normalized, stopword-stripped word
@@ -135,42 +94,8 @@ function readStdin() {
   catch (e) { fail("invalid JSON on stdin: " + e.message); }
 }
 
-// Auto-run after every set/field/rmfield: catches the congee/exegete class of
-// bug (a confident-but-wrong engine parse) at write time instead of relying on
-// someone remembering to run check-decomp.js separately afterward. Lazy-loaded
-// since most word.js calls don't touch the dictionary content at all.
-let _decompCheck = null;
-function checkWritten(w, entry) {
-  if (!entry || entry.b) return; // curated override already shields the UI from the engine
-  if (/[\s-]/.test(w)) return; // phrasal headwords skip decomposition entirely
-  if (!_decompCheck) {
-    try {
-      const ROOT = path.join(__dirname, "..");
-      delete require.cache[require.resolve(path.join(ROOT, "data.js"))];
-      global.MORPHEMES = require(path.join(ROOT, "data.js")).MORPHEMES;
-      delete require.cache[require.resolve(path.join(ROOT, "engine.js"))];
-      const engine = require(path.join(ROOT, "engine.js"));
-      const { classify } = require("./decomp-lib.js");
-      _decompCheck = function (word, e) { return classify(word, e, engine.decompose); };
-    } catch (err) {
-      process.stderr.write("word.js: (skipped decomp check — " + err.message + ")\n");
-      _decompCheck = function () { return null; };
-    }
-  }
-  const r = _decompCheck(w, entry);
-  if (r && r.verdict === "SUSPECT") {
-    process.stderr.write("word.js: ⚠ SUSPECT parse for \"" + w + "\": " + r.parts +
-      " — engine split doesn't corroborate against this word's own etymology text. " +
-      "Review with `node scripts/check-decomp.js " + w + "`; if it's really wrong, add a curated override:\n" +
-      "  node scripts/word.js field " + w + " b <<JSON\n  [{\"s\":\"" + w + "\",\"k\":\"word\"}]\n  JSON\n");
-  } else if (r && r.verdict === "UNVERIFIED") {
-    process.stderr.write("word.js: note: \"" + w + "\" parses as " + r.parts +
-      " but has no etymology text to corroborate it against — can't confirm either way.\n");
-  }
-}
-
 const [cmd, word, fieldKey] = process.argv.slice(2);
-if (!cmd) fail("no command. try: get|has|set|field|rmfield|rm|list|missing|cluster|cluster-list");
+if (!cmd) fail("no command. try: get|has|set|field|rmfield|rm|list|missing");
 
 if (cmd === "list") {
   const key = String(word || "").toLowerCase();
@@ -223,7 +148,6 @@ if (cmd === "bulk-set") {
   }
   for (const sp of Object.keys(touched)) writeShard(sp, touched[sp]);
   process.stderr.write("wrote " + words.length + " word(s) across " + Object.keys(touched).length + " shard(s): " + words.join(", ") + "\n");
-  for (const w of words) checkWritten(w, entries[w]);
   process.exit(0);
 }
 
@@ -252,64 +176,6 @@ if (cmd === "bulk-field") {
   }
   for (const sp of Object.keys(touched)) writeShard(sp, touched[sp]);
   process.stderr.write("set ." + fieldKeyArg + " on " + words.length + " word(s) across " + Object.keys(touched).length + " shard(s): " + words.join(", ") + "\n");
-  for (const w of words) checkWritten(w, touched[shardPath(w)][w]);
-  process.exit(0);
-}
-
-if (cmd === "cluster") {
-  const clusterId = word;
-  const members = process.argv.slice(4);
-  if (!clusterId) fail("cluster needs a <clusterId>");
-  if (!members.length) fail("cluster needs at least one word after the clusterId");
-  const missing = [];
-  const touched = {}; // shardPath -> shard obj, so words in the same shard share one read/write
-  for (const w of members) {
-    const sp = shardPath(w);
-    if (!touched[sp]) touched[sp] = readShard(sp);
-    if (!Object.prototype.hasOwnProperty.call(touched[sp], w)) { missing.push(w); continue; }
-    const e = touched[sp][w];
-    const tags = new Set(e.cl || []);
-    tags.add(clusterId);
-    e.cl = [...tags];
-  }
-  if (missing.length) fail("not found, nothing written: " + missing.join(", "));
-  for (const sp of Object.keys(touched)) writeShard(sp, touched[sp]);
-  process.stderr.write("tagged " + members.length + " word(s) with cluster \"" + clusterId + "\": " + members.join(", ") + "\n");
-  process.exit(0);
-}
-
-// `cluster` tags a whole entry — too coarse for a common multi-sense word
-// where only ONE definition belongs to the cluster (e.g. "shadow" has 6
-// senses; only the Jungian one is). sense-cluster tags individual d[] items.
-if (cmd === "sense-cluster") {
-  const clusterId = word;
-  const pairs = process.argv.slice(4); // each "word:senseIndex", e.g. "shadow:5"
-  if (!clusterId) fail("sense-cluster needs a <clusterId>");
-  if (!pairs.length) fail("sense-cluster needs at least one word:index pair after the clusterId");
-  const touched = {};
-  const bad = [];
-  const parsed = [];
-  for (const pair of pairs) {
-    const m = /^(.+):(\d+)$/.exec(pair);
-    if (!m) { bad.push(pair + " (expected word:index, e.g. shadow:5)"); continue; }
-    const w = m[1], idx = Number(m[2]);
-    const sp = shardPath(w);
-    if (!touched[sp]) touched[sp] = readShard(sp);
-    const e = touched[sp][w];
-    if (!e) { bad.push(w + " (not found)"); continue; }
-    if (!e.d || !e.d[idx]) { bad.push(w + ":" + idx + " (no sense at that index — entry has " + ((e.d && e.d.length) || 0) + ")"); continue; }
-    parsed.push({ w: w, idx: idx, sense: e.d[idx] });
-  }
-  if (bad.length) fail("problems, nothing written: " + bad.join("; "));
-  for (const p of parsed) {
-    const tags = new Set(p.sense.cl || []);
-    tags.add(clusterId);
-    p.sense.cl = [...tags];
-  }
-  const touchedWords = new Set(parsed.map(function (p) { return p.w; }));
-  touchedWords.forEach(function (w) { touched[shardPath(w)][w]._at = new Date().toISOString(); });
-  for (const sp of Object.keys(touched)) if (Object.keys(touched[sp]).some(function (w) { return touchedWords.has(w); })) writeShard(sp, touched[sp]);
-  process.stderr.write("sense-tagged " + parsed.length + " sense(s) with cluster \"" + clusterId + "\": " + pairs.join(", ") + "\n");
   process.exit(0);
 }
 
@@ -424,22 +290,8 @@ if (cmd === "draft") {
     sh[w] = entry;
     writeShard(sp, sh);
     process.stderr.write("added " + w + " to " + path.basename(sp) + "\n");
-    checkWritten(w, entry);
   })();
   return;
-}
-
-if (cmd === "cluster-list") {
-  const clusterId = word;
-  if (!clusterId) fail("cluster-list needs a <clusterId>");
-  const hits = [];
-  for (const f of fs.readdirSync(WORDS_DIR).filter((x) => x.endsWith(".json"))) {
-    const obj = readShard(path.join(WORDS_DIR, f));
-    for (const w of Object.keys(obj)) if ((obj[w].cl || []).includes(clusterId)) hits.push(w);
-  }
-  process.stdout.write(hits.join("\n") + (hits.length ? "\n" : ""));
-  process.stderr.write("(" + hits.length + " word(s) tagged \"" + clusterId + "\")\n");
-  process.exit(0);
 }
 
 if (!word) fail(cmd + " needs a <word>");
@@ -472,7 +324,6 @@ switch (cmd) {
     shard[word] = entry;
     writeShard(p, shard);
     process.stderr.write((exists ? "updated " : "added ") + word + " in " + path.basename(p) + "\n");
-    checkWritten(word, shard[word]);
     break;
   }
 
@@ -484,7 +335,6 @@ switch (cmd) {
     shard[word]._at = new Date().toISOString();
     writeShard(p, shard);
     process.stderr.write("set ." + fieldKey + " on " + word + "\n");
-    checkWritten(word, shard[word]);
     break;
   }
 
@@ -525,7 +375,6 @@ switch (cmd) {
     shard[word]._at = new Date().toISOString();
     writeShard(p, shard);
     process.stderr.write("appended to ." + fieldKey + " on " + word + " (" + shard[word][fieldKey].length + " item(s) now)\n");
-    checkWritten(word, shard[word]);
     break;
   }
 
@@ -536,7 +385,6 @@ switch (cmd) {
     shard[word]._at = new Date().toISOString();
     writeShard(p, shard);
     process.stderr.write("removed ." + fieldKey + " from " + word + "\n");
-    checkWritten(word, shard[word]);
     break;
   }
 

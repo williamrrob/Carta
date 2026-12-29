@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * count-cited-langs.js — which ancestor languages do the slim records cite, and how often?
- * Decides which extra kaikki dumps to fetch (HANDOFF step 1).
+ * Decides which extra kaikki dumps to fetch.
  *
  *   node scripts/count-cited-langs.js <slim dir> [min=300]
  * Counts every language code named by a relation (classic templates' source language, prefixes

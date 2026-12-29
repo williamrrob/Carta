@@ -5,12 +5,20 @@ on:
   pull_request:
 
 jobs:
-  test:
+  data:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Run integration tests
-        run: npm test
+          node-version: "22"
+      - run: npm test
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run test:app

@@ -1,26 +1,9 @@
 node_modules/
 package-lock.json
 .claude/settings.local.json
-rootwork.sqlite
-rootwork.sqlite-*
-embeddings.sqlite
-embeddings.sqlite-*
-*-dryrun.txt
-*-applied.txt
-dictionary.json
-thesaurus.json
-pronunciation.json
-scripts/MorphoLEX_en.xlsx
-
-# derived review ledgers (regenerable: shards + review/decisions.log + review/ranks.tsv)
-review/*.jsonl
-# editor-session safety copies
-family/backups/
-llm-decomp-verify*.jsonl
 .DS_Store
+__pycache__/
+# regenerable: dictionary dumps, graph build intermediates, the query database
 vendor-data/
-
-review/nonce-verdicts.jsonl
-
-# graph build intermediates (regenerable: scripts/build-etym-graph.js)
 g/
+rootwork.sqlite*

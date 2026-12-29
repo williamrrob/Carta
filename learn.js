@@ -8,30 +8,14 @@
 // you go (iOS closes home-screen apps in the background).
 (function () {
   "use strict";
+  const K = window.Kit, { el, button } = K, RM = window.RootMap, SP = K.SP;
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
-  const V = "12"; // reader/ files (bump when reader/ is rebuilt)
-  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const button = (cls, txt, label) => { const b = el("button", cls, txt); b.type = "button"; if (label) b.setAttribute("aria-label", label); return b; };
-  const get = (p) => fetch("reader/" + p + "?v=" + V).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
-  const RM = () => window.RootMap;
+  const get = (p) => fetch("reader/" + p + "?v=" + K.V.reader).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
   const pref = (k, d) => { try { const v = localStorage.getItem("carta.read." + k); return v == null ? d : v; } catch (e) { return d; } };
 
-  // ---- speech: the device's own voices, touched only when you press Listen (iOS: waking the
-  // speech engine pauses the music you're playing) ----
-  const SP = window.speechSynthesis || null;
+  // ---- speech: only when you press Listen or tap a word (voices: kit.js) ----
   const BCP = { fr: "fr-FR", de: "de-DE" };
   const RATES = [1, 0.8, 0.6];
-  function voiceFor(lc) {
-    if (!SP) return null;
-    const vs = SP.getVoices().filter((v) => v.lang && v.lang.replace("_", "-").toLowerCase().startsWith(lc));
-    if (!vs.length) return null;
-    // the Mac lists a row of novelty and synthesizer voices under every language (Eddy, Flo, Grandma…,
-    // Bells, Zarvox…): they come last. The language's own named voices and the system default come first.
-    const NOVEL = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph)\b/i;
-    const OWN = { de: /^(Anna|Petra|Markus|Viktor|Yannick|Helena|Martin)\b/i, fr: /^(Thomas|Amélie|Amelie|Audrey|Aurélie|Aurelie|Marie|Jacques|Daniel)\b/i };
-    const best = (v) => (NOVEL.test(v.name) ? -8 : 0) + (v.lang.replace("_", "-") === BCP[lc] ? 4 : 0) + (/premium|enhanced|natural|neural|siri/i.test(v.name) ? 2 : 0) + (OWN[lc].test(v.name) ? 2 : 0) + (v.default ? 1 : 0) + (v.localService ? 1 : 0);
-    return vs.sort((a, b) => best(b) - best(a))[0];
-  }
   let reading = false, utter = null, watch = 0;
   function stopSpeech() { clearTimeout(watch); if (SP && reading) SP.cancel(); reading = false; utter = null; if (page) page.querySelectorAll(".ln-reading").forEach((x) => x.classList.remove("ln-reading")); const b = page && page.querySelector(".ln-listen"); if (b) b.textContent = "Listen"; }
   // Safari (Mac above all) loses speech in three ways, each handled here: speak() straight after
@@ -40,7 +24,7 @@
   // listed voices are not installed and play silence (so if nothing has started after a moment,
   // say it again with the system's own voice for the language).
   function say(plain) {
-    const v = plain ? null : voiceFor(lc), u = new SpeechSynthesisUtterance(cur.t);
+    const v = plain ? null : K.voiceFor(lc), u = new SpeechSynthesisUtterance(cur.t);
     u.lang = v ? v.lang : BCP[lc]; if (v) u.voice = v;
     u.rate = RATES[+pref("rate", "0") || 0] * 0.95;
     const spans = [...page.querySelectorAll(".ln-ex .ln-w")];
@@ -57,18 +41,7 @@
     if (!plain) watch = setTimeout(() => { if (utter === u && !started) retry(); }, 1800);
   }
   // a tapped word, said once, slowly (inside the tap, so iOS allows it)
-  let wordU = null;
-  function sayWord(text) {
-    if (!SP || !text) return;
-    if (reading) stopSpeech();
-    const v = voiceFor(lc), u = new SpeechSynthesisUtterance(text);
-    u.lang = v ? v.lang : BCP[lc]; if (v) u.voice = v;
-    u.rate = 0.5;
-    wordU = u;   // held, or Safari collects it before it sounds
-    u.onend = u.onerror = () => { if (wordU === u) wordU = null; };
-    const go = () => { if (wordU === u) { if (SP.paused) SP.resume(); SP.speak(u); } };
-    if (SP.speaking || SP.pending) { SP.cancel(); setTimeout(go, 120); } else go();
-  }
+  function sayWord(text) { if (reading) stopSpeech(); K.sayWord(text, lc, 0.5); }
   function listen() {
     if (!SP || !cur) return;
     if (reading) { stopSpeech(); return; }
@@ -244,25 +217,21 @@
     view = "landing"; remember(); closeInlay(); stopSpeech();
     page.classList.remove("ln-holed");
     scroll.innerHTML = "";
-    const box = el("div", "ln-block ln-landing");
-    const head = el("header", "dv-head"); head.appendChild(el("span", "sc", "Learn")); box.appendChild(head);
+    const box = el("div", "block ln-landing");
+    box.appendChild(window.CartaDiv.header("Learn"));
     const row = (name, sub, acts) => {
-      const r = el("section", "ln-row");
-      const t = el("div", "ln-row-top"); t.append(el("span", "ln-row-name", name), el("i", "ln-row-sub", sub || "")); r.appendChild(t);
-      const a = el("div", "ln-row-acts"); acts.forEach((x) => a.appendChild(x)); r.appendChild(a);
+      const r = el("section", "lrow");
+      const t = el("div", "lrow-top"); t.append(el("span", "lrow-name", name), el("i", "lrow-sub", sub || "")); r.appendChild(t);
+      const a = el("div", "lrow-acts"); acts.forEach((x) => a.appendChild(x)); r.appendChild(a);
       box.appendChild(r);
     };
-    const big = (label, sub, fn, off) => {
-      const b = button("ln-big"); b.append(el("span", null, label), el("i", null, sub || "")); if (off) b.disabled = true; else b.addEventListener("click", fn); return b;
-    };
-    const nEn = window.Carta && Carta.savedEn ? Carta.savedEn().length : 0;
-    row("English", "", [big("Quiz", nEn ? nEn + (nEn === 1 ? " word" : " words") : "today's words", () => { if (window.Carta && Carta.quiz) Carta.quiz(); })]);
+    const big = (label, sub, fn, off) => { const b = button("big", null, off ? null : fn); b.append(el("span", null, label)); if (sub) b.append(el("i", null, sub)); b.disabled = !!off; return b; };
+    const nw = (n) => n + (n === 1 ? " word" : " words"), nEn = K.saved.en().length;
+    row("English", "", [big("Quiz", nEn ? nw(nEn) + " saved" : "ten half-forgotten words", quizEn)]);
     for (const l of ["fr", "de"]) {
       const s = loadState(l), n = s ? Object.keys(s.learn || {}).length : 0;
-      const acts = [
-        big("Translate", s && s.cur && !s.cur.wk ? "continue" : "", () => translate(l)),
-        big("Quiz", n ? n + (n === 1 ? " word" : " words") : "", () => quiz(l), !n),
-      ];
+      const acts = [big("Translate", s && s.cur && !s.cur.wk ? "continue" : s ? "a new excerpt" : "start here", () => translate(l)),
+        big("Quiz", n ? nw(n) : "once you’ve met some words", () => quiz(l), !n)];
       for (const W of WORKS[l] || []) acts.push(big(W.name, s && s.work && s.work.slug === W.slug ? "continue" : "stories, in order", () => shelf(l, W)));
       row(LANG[l].own, s ? "Level " + levelOf(l, s) : "", acts);
     }
@@ -274,22 +243,22 @@
   async function shelf(l, W) {
     view = "shelf"; lc = l; remember(); closeInlay(); stopSpeech();
     page.classList.remove("ln-holed");
-    scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Loading…</p></div>';
+    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
     let list;
     try { await load(l); list = await works(l, W.slug); } catch (e) { list = []; }
     st = loadState(l);
     scroll.innerHTML = "";
-    const box = el("div", "ln-block ln-landing");
-    const h = el("header", "dv-head ln-head"); h.appendChild(el("span", "sc", W.name));
-    const x = button("ln-close", "×", "Close"); x.addEventListener("click", landing); h.appendChild(x);
+    const box = el("div", "block ln-landing");
+    const h = el("header", "phead"); h.appendChild(el("h1", "sc", W.name));
+    h.appendChild(button("close", "×", landing, "Close"));
     box.appendChild(h);
-    if (!list.length) { box.appendChild(el("p", "ln-note", "Couldn’t load the stories.")); scroll.appendChild(box); return; }
-    box.appendChild(el("p", "ln-note", W.author + ", a paragraph at a time, shortest stories first."));
+    if (!list.length) { box.appendChild(el("p", "note", "Couldn’t load the stories.")); scroll.appendChild(box); return; }
+    box.appendChild(el("p", "note", W.author + ", a paragraph at a time, shortest stories first."));
     const wp = (st && st.wp) || {};
     for (const w of list) {
       const k = wp[W.slug + "/" + w.id] || 0, n = w.ps.length;
       const sub = k >= n ? "read" : k ? (k + 1) + " of " + n : n === 1 ? "one paragraph" : n + " paragraphs";
-      const b = button("ln-big"); b.append(el("span", null, w.t), el("i", null, sub));
+      const b = button("big"); b.append(el("span", null, w.t), el("i", null, sub));
       b.addEventListener("click", () => readWork(l, W, w.id, k >= n));
       box.appendChild(b);
     }
@@ -313,41 +282,41 @@
   // ---- placement: how much do you have (first time in a language) ----
   function placement() {
     scroll.innerHTML = "";
-    const box = el("div", "ln-block");
+    const box = el("div", "block");
     box.appendChild(header(false));
     box.appendChild(el("h2", "ln-h", "How much " + LANG[lc].name + " do you have?"));
-    box.appendChild(el("p", "ln-note", "Excerpts are picked so only one to three words are new. Write what each says in English; tap a word to see where it comes from."));
+    box.appendChild(el("p", "note", "Excerpts are picked so only one to three words are new. Write what each says in English; tap a word to see where it comes from."));
     for (const [, label, z, sub] of LEVELS[lc]) {
-      const b = button("ln-big ln-level"); b.append(el("span", null, label), el("i", null, sub));
+      const b = button("big ln-level"); b.append(el("span", null, label), el("i", null, sub));
       // a reset level keeps your words; only the stretch starts again
-      b.addEventListener("click", () => { st = st ? Object.assign(st, { z, z0: z, hist: [], reset: 0 }) : { v: 2, z, known: {}, learn: {}, seen: {}, author: null, n: 0 }; save(); next(false); });
+      b.addEventListener("click", () => { st = st ? Object.assign(st, { z, z0: z, hist: [], reset: 0 }) : { v: 2, z, known: {}, learn: {}, seen: {}, author: null, n: 0 }; save(); next(); });
       box.appendChild(b);
     }
     scroll.appendChild(box);
   }
   function header(withListen) {
-    const h = el("header", "dv-head ln-head");
-    h.appendChild(el("span", "sc", LANG[lc].own));
-    /* shown even before the voice list arrives (Safari fills it late): the language alone is enough to speak */ if (withListen && SP) { const b = button("ln-listen sc", "Listen"); b.addEventListener("click", listen); h.appendChild(b); }
-    const x = button("ln-close", "×", "Close"); x.addEventListener("click", landing); h.appendChild(x);
+    const h = el("header", "phead");
+    h.appendChild(el("h1", "sc", LANG[lc].own));
+    /* shown even before the voice list arrives (Safari fills it late): the language alone is enough to speak */ if (withListen && SP) { const b = button("ln-listen sc", "Listen", listen); h.appendChild(b); }
+    h.appendChild(button("close", "×", landing, "Close"));
     return h;
   }
 
   // ---- translate ----
   async function translate(l, inWork) {
     view = "tr"; lc = l; remember();
-    scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Loading…</p></div>';
-    try { await load(lc); } catch (e) { scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Couldn’t load the excerpts.</p></div>'; return; }
+    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
+    try { await load(lc); } catch (e) { scroll.innerHTML = '<div class="block"><p class="note">Couldn’t load the excerpts.</p></div>'; return; }
     st = loadState(lc);
     if (!st || st.reset) return placement();
     if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) st.cur = null; save(); }
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
     checked = null; tapped = null;
-    if (st.cur && st.cur.t && !/^\s*Translation\s*:/.test(st.cur.t)) { cur = st.cur; render(); } else next(false);
+    if (st.cur && st.cur.t && !/^\s*Translation\s*:/.test(st.cur.t)) { cur = st.cur; render(); } else next();
   }
   async function next(commit) {
-    if (commit && cur) {
+    if (commit === "read" && cur) {
       const now = Date.now();
       for (const y of cur.w) {
         const i = idOf(y); if (i < 0) continue;
@@ -356,10 +325,11 @@
         else if (!known(i)) st.known[w] = 1;
       }
       st.days = st.days || {}; st.days[today()] = (st.days[today()] || 0) + 1;
-      st.seen[keyOf(cur)] = 1; st.n++;
-      save();   // before the wait below: a sync landing meanwhile reads what's stored
+      st.n++;
     }
-    scroll.innerHTML = '<div class="ln-block">' + '<p class="ln-note">Finding an excerpt…</p></div>';
+    // skipped: it won't come round again, but nothing is learned from it: no word counts as read
+    if (commit && cur) { st.seen[keyOf(cur)] = 1; save(); }   // saved before the wait below: a sync landing meanwhile reads what's stored
+    scroll.innerHTML = '<div class="block">' + '<p class="note">Finding an excerpt…</p></div>';
     // an example queued from a word card comes first
     let q = null;
     if (st.work) {   // reading a work: its next paragraph (Skip and Next both move on)
@@ -374,7 +344,7 @@
     cur = q; tappedHere = new Set(); checked = null; tapped = null;
     if (q && !q.conv) { q.w = q.w.map((x) => [x[0], x[0] + x[1], x[2], x[3]]); q.conv = 1; }
     st.cur = q; st.draft = ""; st.checked = null; save();
-    if (!q) { scroll.innerHTML = ""; const b = el("div", "ln-block"); b.append(header(false), el("p", "ln-note", "Nothing left at this level.")); scroll.appendChild(b); return; }
+    if (!q) { scroll.innerHTML = ""; const b = el("div", "block"); b.append(header(false), el("p", "note", "Nothing left at this level.")); scroll.appendChild(b); return; }
     render();
   }
 
@@ -383,7 +353,7 @@
     page.classList.add("ln-holed");
     scroll.innerHTML = "";
     const q = cur;
-    const top = el("div", "ln-block ln-top");
+    const top = el("div", "block ln-top");
     top.appendChild(header(true));
     const p = el("p", "ln-ex"); p.lang = lc;
     let at = 0;
@@ -401,10 +371,10 @@
     // the window onto the map: empty space in the page, with the map behind it
     const fig = el("figure", "ln-inlay"); fig.hidden = true;
     fig.innerHTML = '<div class="ln-co"></div>';
-    const full = button("ln-full", "⤢", "Full screen"); full.addEventListener("click", () => toSwap());
-    const know = button("ln-know sc", "I know this"); know.addEventListener("click", () => iKnow());
+    const full = button("ln-full", "⤢", () => toSwap(), "Full screen");
+    const know = button("ln-know sc", "I know this", () => iKnow());
     fig.append(full, know);
-    const bottom = el("div", "ln-block ln-bottom");
+    const bottom = el("div", "block ln-bottom");
     const wrap = el("div", "ln-you-wrap");
     const ta = el("textarea", "ln-you"); ta.rows = 1; ta.lang = "en"; ta.placeholder = "Your English…";
     ta.setAttribute("aria-label", "Your English"); ta.setAttribute("autocapitalize", "sentences"); ta.spellcheck = true;
@@ -421,7 +391,12 @@
     wrap.appendChild(ta);
     bottom.appendChild(wrap);
     bottom.appendChild(el("div", "ln-result"));
-    const f = el("div", "ln-foot"); bottom.appendChild(f);
+    // a press on Check or Skip must not close the keyboard first: the page would grow back and the
+    // button slide out from under the finger before the click lands
+    const f = el("div", "foot"); bottom.appendChild(f);
+    f.addEventListener("pointerdown", (e) => { if (document.activeElement === ta) e.preventDefault(); });
+    f.addEventListener("mousedown", (e) => { if (document.activeElement === ta) e.preventDefault(); });
+    f.addEventListener("touchend", (e) => { const b = e.target.closest("button"); if (b && !b.disabled && document.activeElement === ta) { e.preventDefault(); b.click(); } });
     scroll.append(top, fig, bottom);
     if (st.checked) doCheck(true); else foot();
   }
@@ -442,17 +417,17 @@
     go(); requestAnimationFrame(go); setTimeout(go, 120); setTimeout(go, 350); setTimeout(go, 700);
   }
   function foot() {
-    const f = page.querySelector(".ln-foot"); if (!f) return;
+    const f = page.querySelector(".foot"); if (!f) return;
     f.innerHTML = "";
     if (checked) {
       const leg = el("span", "ln-legend");
       leg.innerHTML = '<span class="ln-k ln-k-got">blue</span> you translated it · <span class="ln-k ln-k-miss">red</span> you missed it; you’ll see it again';
-      const n = button("ln-go", "Next"); n.addEventListener("click", () => { stopSpeech(); next(true); });
+      const n = button("btn go", "Next"); n.addEventListener("click", () => { stopSpeech(); next("read"); });
       f.append(leg, n);
     } else {
       const ta = page.querySelector(".ln-you");
-      const sk = button("ln-skip sc", "Skip"); sk.addEventListener("click", () => { stopSpeech(); next(true); });
-      const c = button("ln-go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
+      const sk = button("ln-skip sc", "Skip"); sk.addEventListener("click", () => { stopSpeech(); next("skip"); });
+      const c = button("btn go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
       f.append(sk, c);
     }
   }
@@ -491,16 +466,16 @@
     return { t: t.slice(a, b).trim(), s: w.textContent, a: cur.a || "" };
   }
   function mapIndex(L) {
-    if (!L || !RM() || !RM().loaded()) return -1;
-    let n = L[6] >= 0 && RM().build && RM().build() === D[lc].idx.build ? L[6] : RM().findIn(LANG[lc].name, L[0]);
-    if (n < 0 && L[4]) n = RM().find(L[4]);
+    if (!L || !RM.loaded()) return -1;
+    let n = L[6] >= 0 && RM.build() === D[lc].idx.build ? L[6] : RM.findIn(LANG[lc].name, L[0]);
+    if (n < 0 && L[4]) n = RM.find(L[4]);
     return n;
   }
   // a German compound the dictionary lacks (Weinhandlung): two map words, the last a noun.
   // Same rule as compound_parts in scripts/reader_resolve.py. Returns [first, last] map indexes.
   const LINK = ["", "s", "es", "n", "en", "e", "er"];
   function compoundOf(word) {
-    const rm = RM(); if (lc !== "de" || !rm || !rm.loaded()) return null;
+    const rm = RM; if (lc !== "de" || !rm.loaded()) return null;
     const find = (t) => rm.findIn(LANG.de.name, t);
     for (let k = 3; k < word.length - 3; k++) {
       const h = word.slice(0, k), t = word.slice(k), T = t[0].toUpperCase() + t.slice(1), last = find(T);
@@ -521,10 +496,10 @@
     const cp = !L && i === -1 ? compoundOf(w.textContent) : null;
     if (cp) {
       // its parts, each with its sense once the map has it; the map shows the last part
-      const g = el("span", "ln-co-g", RM().label(cp[0]) + " + " + RM().label(cp[1])); co.appendChild(g);
-      Promise.all(cp.map((j) => RM().details(j))).then((ds) => {
+      const g = el("span", "ln-co-g", RM.label(cp[0]) + " + " + RM.label(cp[1])); co.appendChild(g);
+      Promise.all(cp.map((j) => RM.details(j))).then((ds) => {
         if (!g.isConnected) return;
-        g.textContent = cp.map((j, k) => RM().label(j) + (ds[k] && ds[k].g ? " ‘" + ds[k].g.split(/[;,]/)[0].trim() + "’" : "")).join(" + ");
+        g.textContent = cp.map((j, k) => RM.label(j) + (ds[k] && ds[k].g ? " ‘" + ds[k].g.split(/[;,]/)[0].trim() + "’" : "")).join(" + ");
       });
     } else co.appendChild(el("span", "ln-co-g", L ? L[1] || "—" : i === -2 ? "A name." : "Not in the dictionary yet."));
     if (L && L[4]) co.appendChild(el("i", "ln-co-c", (L[5] ? "≈ English " : "cousin of English ") + L[4]));
@@ -548,10 +523,10 @@
     const wr = w.getBoundingClientRect(), sr = scroll.getBoundingClientRect();
     if (wr.top < sr.top + 8 || fig.getBoundingClientRect().bottom > sr.bottom) scroll.scrollTop += Math.min(fig.getBoundingClientRect().bottom - sr.bottom + 12, wr.top - sr.top - 60);
     tapped.n = n;
-    if (n >= 0 && !cp && !(L && L[7] & 4)) RM().details(n).then((d) => { if (d && d.ipa && co.isConnected && tapped && tapped.n === n) cw.appendChild(el("span", "ln-co-say", d.ipa.replace(/^\/|\/$/g, ""))); });
+    if (n >= 0 && !cp && !(L && L[7] & 4)) RM.details(n).then((d) => { if (d && d.ipa && co.isConnected && tapped && tapped.n === n) cw.appendChild(el("span", "ln-co-say", d.ipa.replace(/^\/|\/$/g, ""))); });
     window.CartaDiv.placeMap();
     if (n >= 0) {
-      const rm = RM();
+      const rm = RM;
       rm.focus(n, { fly: false });
       const line = [n].concat(rm.lineage(n).slice(0, 5));
       // other words of this excerpt from the same family stay marked
@@ -567,7 +542,7 @@
     if (fig) fig.hidden = true;
     page.classList.remove("ln-inlay-open");
     page.querySelectorAll(".ln-w.ln-sel, .ln-w.ln-phsel").forEach((x) => x.classList.remove("ln-sel", "ln-phsel"));
-    if (inlayOpen) { inlayOpen = false; if (RM() && RM().setMarks) RM().setMarks(null); window.CartaDiv.placeMap(); }
+    if (inlayOpen) { inlayOpen = false; RM.setMarks(null); window.CartaDiv.placeMap(); }
   }
   function iKnow() {
     if (!tapped) return;
@@ -581,12 +556,7 @@
     if (!tapped || tapped.n < 0) return;
     const n = tapped.n;
     closeInlay();
-    // the word's own point opens, its card shows, and the map centres on it (not on its whole line)
-    window.CartaDiv.swap(true, () => {
-      const inf = RM().info(n);
-      Promise.resolve(inf && inf.isWord ? Carta.run(inf.label) : Carta.openNode(n, true))
-        .then(() => { const rm = RM(); if (rm && rm.focus) rm.focus(n, { fly: true, dur: 600 }); });
-    });
+    window.CartaDiv.swap(true, () => window.Carta.open(n));
   }
 
   // ---- check ----
@@ -653,11 +623,11 @@
   }
 
   // ---- quiz: the words you keep missing, in the sentence where you met them ----
-  let qz = null;
+  let quizWord = "";
   async function quiz(l) {
     view = "quiz"; lc = l; remember(); closeInlay(); stopSpeech();
     page.classList.remove("ln-holed");
-    scroll.innerHTML = '<div class="ln-block"><p class="ln-note">Loading…</p></div>';
+    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
     try { await load(lc); } catch (e) { return; }
     st = loadState(lc); if (!st) return landing();
     const byKey = new Map(); D[lc].lex.forEach((L, i) => { if (L && !byKey.has(wk(L))) byKey.set(wk(L), i); });
@@ -665,10 +635,15 @@
     const words = Object.keys(st.learn).map((k) => [k, lrn(k)]).filter(([k]) => byKey.has(k))
       .sort((a, b) => (isDue(b[1]) - isDue(a[1])) || (b[1].n - a[1].n) || (a[1].due - b[1].due)).slice(0, 5);
     if (!words.length) return landing();
-    qz = { items: words.map(([k, x]) => ({ k, x, i: byKey.get(k) })), at: 0, right: 0 };
-    ask();
+    const items = words.map(([k, x]) => { const i = byKey.get(k), L = D[lc].lex[i]; return { word: L[0], lc, ctx: x.ctx, k, i }; });
+    window.CartaQuiz.run(scroll, { cap: LANG[lc].own + " · Quiz", items, choices: (it) => choices(it.i), close: landing, onWord: (it) => { quizWord = it.word; toMap(mapIndex(D[lc].lex[it.i])); },
+      answer(it, ok) {
+        const now = Date.now(), x = lrn(it.k); if (!x) return;
+        if (!ok) { lapse(x); x.due = now + INT[0]; } else if (x.due <= now) held(it.k, x, now); else { x.e = Math.min(1.6, (x.e || 1) + 0.04); x.m = now; }
+        save();
+      } });
   }
-  function choices(i) {
+  function choices(i) {   // the right meaning and three of the same kind of word, about as common
     const lex = D[lc].lex, L = lex[i], pos = (L[2] || "").split(",")[0], out = [L[1]];
     const pool = [];
     for (let t = 0; t < 6000 && pool.length < 40; t++) {
@@ -682,59 +657,21 @@
       out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     return out.map((g) => (g.length > 70 ? g.slice(0, 68) + "…" : g)).sort(() => Math.random() - 0.5).map((g) => [g, g === (L[1].length > 70 ? L[1].slice(0, 68) + "…" : L[1])]);
   }
-  function ask() {
-    scroll.innerHTML = "";
-    const it = qz.items[qz.at];
-    const box = el("div", "ln-block ln-quiz");
-    const h = el("header", "dv-head");
-    h.appendChild(el("span", "sc", LANG[lc].own + " · Quiz · " + (qz.at + 1) + " of " + qz.items.length));
-    const x = button("ln-close", "×", "Close"); x.addEventListener("click", landing); h.appendChild(x);
-    box.appendChild(h);
-    const L = D[lc].lex[it.i];
-    box.appendChild(el("b", "ln-qw", L[0]));
-    if (it.x.ctx && it.x.ctx.t) {
-      const p = el("p", "ln-qctx"); p.lang = lc;
-      const t = it.x.ctx.t, s = t.indexOf(it.x.ctx.s);
-      if (s >= 0) { p.append(document.createTextNode(t.slice(0, s)), el("b", null, it.x.ctx.s), document.createTextNode(t.slice(s + it.x.ctx.s.length))); } else p.textContent = t;
-      if (it.x.ctx.a) p.appendChild(document.createTextNode(" — " + it.x.ctx.a));
-      box.appendChild(p);
-    }
-    const opts = el("div", "ln-opts");
-    for (const [g, right] of choices(it.i)) {
-      const b = button("ln-opt", g);
-      b.addEventListener("click", () => {
-        if (opts.dataset.done) return; opts.dataset.done = 1;
-        const now = Date.now();
-        if (right) { qz.right++; if (it.x.due <= now) held(it.k, it.x, now); else { it.x.e = Math.min(1.6, (it.x.e || 1) + 0.04); it.x.m = now; } }
-        else { lapse(it.x); it.x.due = now + INT[0]; }
-        save();
-        opts.querySelectorAll(".ln-opt").forEach((o) => { if (o.textContent === b.textContent) o.classList.add(right ? "ln-right" : "ln-wrong"); });
-        if (!right) [...opts.children].find((o) => o.dataset.r === "1").classList.add("ln-right");
-        const go = button("ln-go", qz.at + 1 < qz.items.length ? "Next" : "Done");
-        go.addEventListener("click", () => { qz.at++; if (qz.at < qz.items.length) ask(); else qdone(); });
-        box.appendChild(el("div", "ln-foot")).appendChild(go);
-      });
-      if (right) b.dataset.r = "1";
-      opts.appendChild(b);
-    }
-    box.appendChild(opts);
-    scroll.appendChild(box);
-  }
-  function qdone() {
-    scroll.innerHTML = "";
-    const box = el("div", "ln-block ln-quiz");
-    const h = el("header", "dv-head"); h.appendChild(el("span", "sc", LANG[lc].own + " · Quiz")); box.appendChild(h);
-    box.appendChild(el("b", "ln-qw", qz.right + " of " + qz.items.length));
-    box.appendChild(el("p", "ln-note", "The ones you missed come back sooner, in new excerpts too."));
-    const f = el("div", "ln-foot"), d = button("ln-go", "Done"); d.addEventListener("click", landing); f.appendChild(d); box.appendChild(f);
-    scroll.appendChild(box);
+  function toMap(i) { if (i >= 0) window.CartaDiv.swap(true, () => window.Carta.open(i)); }
+  async function quizEn() {
+    view = "quiz"; lc = null; closeInlay(); stopSpeech(); page.classList.remove("ln-holed");
+    scroll.innerHTML = '<div class="block"><p class="note">Finding ten words…</p></div>';
+    const items = await window.CartaQuiz.english(); if (view !== "quiz" || lc) return;
+    if (!items.length) { scroll.firstChild.firstChild.textContent = "Couldn’t load the words."; return; }
+    window.CartaQuiz.run(scroll, { cap: "English · Quiz", items, choices: (it) => it.opts, close: landing, onWord: (it) => { quizWord = it.word; toMap(RM.find(it.word)); }, missed: "A word you save comes back until it holds.",
+      answer: (it, ok) => { if (K.saved.has(it.word, "English")) window.CartaQuiz.answered(it.word, ok); } });
   }
 
   // ---- the division ----
   window.CartaDiv.define("Learn", {
     mount(p) {
       page = p; page.classList.add("ln-page");
-      scroll = el("div", "dv-scroll ln-scroll"); page.appendChild(scroll);
+      scroll = el("div", "scroll ln-scroll"); page.appendChild(scroll);
       // the window follows the page when it scrolls or the keyboard changes the layout
       const follow = () => { if (inlayOpen) window.CartaDiv.placeMap(); };
       scroll.addEventListener("scroll", follow, { passive: true });
@@ -742,10 +679,10 @@
       scroll.addEventListener("wheel", () => { handAt = Date.now(); }, { passive: true });
       // the map window answers the trackpad like the map itself (slide moves, pinch zooms)
       page.addEventListener("wheel", (e) => {
-        if (!inlayOpen || !RM() || !RM().wheel || e.target.closest(".ln-co, .ln-full, .ln-know")) return;
+        if (!inlayOpen || !RM.wheel || e.target.closest(".ln-co, .ln-full, .ln-know")) return;
         const f = page.querySelector(".ln-inlay"), r = f && f.getBoundingClientRect();
         if (!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-        e.preventDefault(); RM().wheel(e);
+        e.preventDefault(); RM.wheel(e);
       }, { passive: false });
       if (window.visualViewport) window.visualViewport.addEventListener("resize", follow);
       // iOS slides the whole window when the keyboard comes up; put it back, but not while a finger is on the page
@@ -768,6 +705,7 @@
     },
     strip() {
       const b = el("span", "ln-strip");
+      if (view === "quiz") return { cap: "Learn · Quiz", body: el("span", null, quizWord) };
       if (cur && tapped) {
         const s = +tapped.w.dataset.s, e = +tapped.w.dataset.e, t = cur.t;
         const a = Math.max(0, t.lastIndexOf(" ", Math.max(0, s - 50))), z = t.indexOf(" ", Math.min(t.length, e + 30));
@@ -786,10 +724,8 @@
     if (lc && st) { const s = loadState(lc); if (s) st = s; }
     if (page && view === "landing" && !page.hidden) landing();
   });
-  // older entry points (map menu) land here now
-  window.CartaReader = { open(l) { window.CartaDiv.go("Learn"); translate(l); }, close() {} };
   window.CartaLearn = {
-    LANG, loadState, wk,
+    loadState,
     words(l) { const s = loadState(l); return s ? s.learn : {}; },
     lex(l) { return load(l).then(() => D[l].lex); },
     // "I know this" taken back: the word goes back on your pile

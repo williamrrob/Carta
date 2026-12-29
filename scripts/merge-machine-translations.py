@@ -8,7 +8,7 @@ line per excerpt: {"id": "<lc>:<sha1(text)[:16]>", "en": "…"}. The id is the e
 merge holds even after the excerpt files are rebuilt; an excerpt that already has `en` is left alone.
 
   python3 scripts/merge-machine-translations.py <out.jsonl> [more.jsonl …]
-Then bump V in learn.js.
+Then npm run stamp.
 """
 import glob, hashlib, json, os, sys
 

@@ -1,41 +1,29 @@
-/* Rootwork service worker — stale-while-revalidate so the home-screen (PWA)
- * app renders INSTANTLY from cache (no black launch flash / network wait) yet
- * still self-updates: each request is served from cache immediately while a
- * fresh copy is fetched in the background and stored for next launch. Since
- * CSS/JS/data are ?v=-versioned, their new URLs miss the cache and fetch fresh
- * right away; only the unversioned shell (index.html) lags one launch, the
- * standard PWA cadence. Bump CACHE to force a clean re-fetch. */
+/* Carta's service worker: the installed app opens at once from its cache and works offline.
+   Files that carry a version (?v=…) never change under that address: they are served from the cache
+   and, when a new version arrives, the old one is dropped. The front page and other unversioned files
+   are served from the cache while a fresh copy is fetched for next time. */
 "use strict";
-const CACHE = "rootwork-v6";
+const CACHE = "carta-1";
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 
-self.addEventListener("install", function () {
-  self.skipWaiting(); // activate this SW immediately, don't wait for old tabs
-});
-
-self.addEventListener("activate", function (e) {
-  e.waitUntil(
-    caches.keys()
-      .then(function (keys) { return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); })
-      .then(function () { return self.clients.claim(); })
-  );
-});
-
-self.addEventListener("fetch", function (e) {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  // only handle our own origin; let cross-origin (Wikipedia, commons audio) pass
-  if (url.origin !== self.location.origin) return;
-
-  e.respondWith(
-    caches.open(CACHE).then(function (cache) {
-      return cache.match(req).then(function (cached) {
-        const network = fetch(req)
-          .then(function (res) { if (res && res.ok) cache.put(req, res.clone()); return res; })
-          .catch(function () { return cached; });
-        // serve cache instantly if we have it; otherwise wait for the network
-        return cached || network;
-      });
-    })
-  );
+async function versioned(req) {
+  const cache = await caches.open(CACHE), hit = await cache.match(req); if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) {
+    const old = (await cache.keys(req, { ignoreSearch: true })).filter((r) => r.url !== req.url);
+    try { await cache.put(req, res.clone()); await Promise.all(old.map((r) => cache.delete(r))); } catch (err) { /* storage full: serve it all the same */ }
+  }
+  return res;
+}
+async function plain(req, e) {
+  const cache = await caches.open(CACHE), hit = await cache.match(req);
+  const net = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()).catch(() => {}); return res; });
+  if (!hit) return net;
+  e.waitUntil(net.catch(() => {})); return hit;
+}
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== self.location.origin || url.searchParams.has("check")) return;
+  e.respondWith(url.searchParams.has("v") ? versioned(e.request) : plain(e.request, e));
 });

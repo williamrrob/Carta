@@ -2,7 +2,7 @@
 """
 build-reader.py — the French / German reader's data. The reader and the map share ONE set of
 dictionary entries: scripts/build-lexeme-graph.js writes g/lex-<lc>.jsonl (every French/German entry,
-with its map key) and g/forms-<lc>.json (inflected form → lemmas); scripts/build-graph-layout.js
+with its map key) and g/forms-<lc>.json (inflected form → lemmas); scripts/build-map-index.js
 writes g/keys.json (map index → key) and the build stamp. Words are resolved by
 scripts/reader_resolve.py (homographs, inflections, old spellings, contractions, names).
 

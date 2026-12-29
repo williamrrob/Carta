@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /*
- * build-lexeme-graph.js — the four-language graph (PARITY.md), built in one pass from slim
+ * build-lexeme-graph.js — the four-language graph, built in one pass from slim
  * dictionary records (scripts/extract-kaikki.js) of English, French, German, Latin and the
  * ancestor languages they cite (Proto-Indo-European, Old French, …).
  *
  *   node --max-old-space-size=6000 scripts/build-lexeme-graph.js <slim dir>
  *
  * Node = one (language, page title, etymology number); entries differing only in part of
- * speech merge. A citation resolves to a node in this order (HANDOFF.md):
+ * speech merge. A citation resolves to a node in this order:
  *   1 exact page title in that language · 2 that language's own title rule (Latin/Old English
  *   drop macrons, breves, dots; Ancient Greek drops macrons and breves; reconstructions drop the
  *   leading *) · 3 otherwise a bare node · homographs: by <id:…>, else the entry whose
@@ -18,7 +18,7 @@
  * an entry that lists it among its Derived terms (src "v"); {{root}} only where the root isn't
  * already reached.
  *
- * Output: g/<hh>.json shards for scripts/build-graph-layout.js, key "<Language>|<title>[#n]":
+ * Output: g/<hh>.json shards for scripts/build-map-index.js, key "<Language>|<title>[#n]":
  *   { l, t, g?, ipa?, hw?:1 (English headword with a words/ entry), lc?: en|fr|de|la, e?:1 (has
  *     an entry), up:[[key, kind, inferred?, src?]] (kind inh bor lbor der cal cmp aff; src
  *     "d" Descendants tree, "r" {{root}}, "s" stage bridge, "v" Derived terms list), fold?:[keys] (every parent in the same
@@ -59,7 +59,7 @@ function langName(c) {
   if (n === undefined) { const m = votes.get(c); let b = c, k = -1; if (m) for (const [nm, v] of m) if (v > k) { b = nm; k = v; } nameCache.set(c, (n = b)); }
   return n;
 }
-// identity: period and dialect labels that cite the same written form share a node (from build-etym-graph.js)
+// identity: period and dialect labels that cite the same written form share a node
 const LANG_ID = {
   "Classical Latin": "Latin",
   "Anglian Old English": "Old English", "West Saxon Old English": "Old English", "Late Old English": "Old English",
@@ -476,7 +476,7 @@ async function main() {
   build();
   log(`resolution: ${JSON.stringify(stat)}`);
   if (process.env.AMB) { const a = [...ambS].sort((x, y) => y[1] - x[1]); log("top ambiguous: " + a.slice(0, 40).map((x) => x[0] + " " + x[1]).join(" · ")); const byF = new Map(); for (const [k, v] of a) { const f = k.split("|")[0]; byF.set(f, (byF.get(f) || 0) + v); } log("by language: " + JSON.stringify([...byF])); process.exit(0); }
-  // stage bridging (as build-etym-graph.js): a parentless bare form that exists one stage earlier
+  // stage bridging: a parentless bare form that exists one stage earlier
   const STAGES = { "French": ["Middle French", "Old French"], "Middle French": ["Old French"], "English": ["Middle English", "Old English"],
     "Middle English": ["Old English"], "German": ["Middle High German", "Old High German"], "Middle High German": ["Old High German"],
     "Dutch": ["Middle Dutch", "Old Dutch"], "Middle Dutch": ["Old Dutch"] };
@@ -539,7 +539,7 @@ async function main() {
     if (x.f === "English" && headwords.has(hwName(x))) rec.hw = 1;
     if (lc) rec.lc = lc;
     if (x.e) rec.e = 1;
-    if (x.g && !rec.hw) rec.g = x.g;
+    if (x.g) rec.g = x.g;
     if (x.ipa) rec.ipa = x.ipa;
     const m = own.get(i);
     const ups = m ? [...m].filter(([p]) => keep[p]) : [];

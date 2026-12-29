@@ -20,7 +20,7 @@ What it does to reader/de/ (served files; the map's graph/ is untouched):
   forms/     + inflected forms of every lemma (Weichlinge, Entschlüsse → Entschluss) not served yet.
   q/, works/ every word left unknown (-1) or taken for a name (-2) is resolved again.
 Rows are appended, so every existing id stays valid. Afterwards: scripts/build-phrases.py de,
-node scripts/build-examples-index.js, node scripts/build-division-index.js, bump V in learn.js.
+node scripts/build-examples-index.js, node scripts/build-division-index.js, npm run stamp.
 A full rebuild (build-reader.py) doesn't know these rows yet: run this again after one.
 """
 import collections, glob, gzip, json, os, re, sys, unicodedata, importlib.util

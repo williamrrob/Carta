@@ -2,7 +2,7 @@
 /*
  * apply-kaikki-etym.js — write the structured Wiktionary data
  * (vendor-data/kaikki-etym.jsonl, from import-kaikki-etym.js) onto the word
- * shards, through scripts/word.js bulk-field (which validates and bumps DATA_V):
+ * shards, through scripts/word.js bulk-field (which validates):
  *
  *   e   the full etymology, only where the stored one was clipped ("…") or
  *       carries a flattened etymon-tree blob

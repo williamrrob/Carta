@@ -17,8 +17,8 @@ quotation with too many unknowns is dropped, exactly as in the full build.
       (https://kaikki.org/dictionary/<Lang>/kaikki.org-dictionary-<Lang>.jsonl)
 
 Rewrites reader/<lc>/q/ (re-banded by difficulty) and index.json (bands, authors, counts).
-lex.json and forms/ are untouched. Afterwards: node scripts/build-examples-index.js, bump V in
-learn.js. A later full build-reader.py run supersedes this (its pool should then keep these too).
+lex.json and forms/ are untouched. Afterwards: node scripts/build-examples-index.js and npm run
+stamp. A later full build-reader.py run supersedes this (its pool should then keep these too).
 """
 import collections, gzip, importlib.util, json, os, re, sys, tempfile
 

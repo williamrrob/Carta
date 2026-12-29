@@ -11,7 +11,7 @@ dictionary (reader/<lc>/lex.json + forms/), so taps land on the same map points.
   python3 scripts/build-works.py [de]
 Writes reader/<lc>/works/<author>.json: [{id, t: title, ps: [excerpt, …]}], each excerpt in the
 q/ format ({t, a, r, w}). Then run scripts/build-phrases.py (it sets phrases in these too) and
-bump V in learn.js.
+npm run stamp.
 """
 import json, os, re, sys, importlib.util
 

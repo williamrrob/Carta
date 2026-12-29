@@ -34,7 +34,9 @@ jobs:
           # the whole site, minus what only development needs (no file list to fall out of date)
           mkdir _site
           rsync -a --exclude .git --exclude .github --exclude .githooks --exclude node_modules \
-            --exclude scripts --exclude test --exclude review --exclude vendor-data --exclude g \
+            --exclude .claude --exclude .gitignore --exclude '*.md' --exclude package.json \
+            --exclude /scripts --exclude /test --exclude /review --exclude /works --exclude /vendor-data --exclude /g \
+            --include /graph/sorted4.bin --exclude '/graph/*.bin' \
             ./ _site/
           touch _site/.nojekyll
           du -sh _site

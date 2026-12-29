@@ -2,242 +2,87 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <script>
-    /* Keyboard handling. Rather than resize/reposition the app to the visual
-       viewport (fragile on iOS: stale/absent resize events, offset-scroll, and
-       body-texture bleed when the app doesn't cover the screen), the app stays
-       fixed at full size and only a --kb custom property — the software
-       keyboard's height — lifts the bottom dock above the keyboard. See the
-       matching CSS in styles.css (.app, .dock, .dock-fade, .content). */
-    (function () {
-      var vv = window.visualViewport;
-      var root = document.documentElement;
-      /* The app stays full-screen at all times (.app is position:fixed; inset:0),
-         so it always covers the paper-texture body background — nothing floats and
-         no grain ever shows past the UI. The ONLY thing the keyboard changes is
-         --kb, the keyboard's height (how much shorter the VISUAL viewport is than
-         the layout viewport). The bottom dock (and the content's bottom padding)
-         lift by --kb so the search bar rides just above the keyboard. Because the
-         app itself never moves or resizes, none of the visualViewport timing/stale
-         quirks can misposition it — worst case the dock lift is briefly off. */
-      /* Installed to the home screen, iOS can report a viewport shorter than the
-         screen (the app then stops ~90pt above the bottom edge). There the app
-         owns the whole screen, so size it from the screen itself. Only there: an
-         installed app on a Mac (or an iPad in a split view) is a window smaller
-         than the screen, and sizing it from the screen pushed the orb, the nav row
-         and the bottom of every page out of the window. So: iOS only, the window as
-         wide as the screen, and the shortfall no bigger than iOS's bars. */
-      var standalone = !!(navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
-      if (standalone) root.classList.add("standalone");
-      var iosApp = navigator.standalone === true && navigator.maxTouchPoints > 0;
-      function appH() {
-        var h = window.innerHeight;
-        if (iosApp && window.screen && screen.height) {
-          var land = window.innerWidth > window.innerHeight;
-          var sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-          var sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-          if (sh > h && sh - h <= 160 && Math.abs(sw - window.innerWidth) <= 2) h = sh;
-        }
-        return h;
-      }
-      function update() {
-        var d = vv ? Math.max(0, window.innerHeight - vv.height) : 0;
-        var kb = d > 120 ? d : 0; // small differences are toolbars and rounding, not a keyboard
-        root.style.setProperty("--kb", kb + "px");
-        /* how far the real screen runs past what iOS reports: every bottom-anchored
-           fixed layer reaches down by this much (looks.css, "standalone gap") */
-        root.style.setProperty("--vgap", Math.max(0, appH() - window.innerHeight) + "px");
-      }
-      update();
-      window.addEventListener("resize", update);
-      window.addEventListener("orientationchange", update);
-      window.addEventListener("pageshow", update);
-      if (vv) { vv.addEventListener("resize", update); vv.addEventListener("scroll", update); }
-      /* iOS doesn't always fire a viewport resize when the keyboard closes —
-         recompute across the focus transition to catch it. */
-      function recheck() { update(); setTimeout(update, 100); setTimeout(update, 350); setTimeout(update, 600); }
-      document.addEventListener("focusin", recheck);
-      document.addEventListener("focusout", recheck);
-    })();
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Carta</title>
+  <meta name="description" content="A map of where words come from, in English, French, German and Latin." />
   <meta name="theme-color" content="#f1e8d3" />
-  <script>
-    /* the chosen look is applied before first paint, so the page never flashes another one */
-    (function () { var l = "planisphere"; try { l = localStorage.getItem("rootwork.look") || l; } catch (e) {}
-      /* the four divisions are built in Priestley first; it is the only look until the others are redone */
-      window.CARTA_ONLY_LOOK = "priestley"; l = window.CARTA_ONLY_LOOK;
-      document.documentElement.setAttribute("data-look", l); })();
-  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Carta" />
-  <meta name="carta-build" content="2026-11-14.2" />
+  <!-- the versions below are written by `npm run stamp` from the files' contents; don't edit them by hand -->
+  <meta name="carta-build" content="213058ef83" />
+  <script>window.CARTA_V = { "words": "c2656e1475", "graph": "324a182a44", "reader": "3acbb2b45a" };</script>
   <link rel="apple-touch-icon" href="icon2-180.png" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <title>Carta — visual etymology</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&amp;family=Libre+Caslon+Display&amp;family=IM+Fell+English:ital@0;1&amp;family=IM+Fell+English+SC&amp;family=Overpass:ital,wght@0,400;0,600;0,700;1,600&amp;family=Overpass+Mono:wght@400;600&amp;family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&amp;family=Playfair+Display:ital,wght@0,400;0,700;1,400&amp;family=Playfair+Display+SC:wght@400;700&amp;family=Tinos:ital,wght@0,400;0,700;1,400&amp;family=Arimo:wght@400;700&amp;family=Cousine&amp;display=swap" />
-  <link rel="stylesheet" href="styles.css?v=150" />
-  <link rel="stylesheet" href="looks.css?v=23" />
-  <link rel="stylesheet" href="divisions.css?v=17" />
+  <link rel="stylesheet" href="style.css?v=6edd81a0ac" />
+  <script>
+    /* Two measurements the stylesheet needs. The app itself never moves or resizes.
+       --kb: the keyboard's height (Learn's page ends above it).
+       --vgap: installed on an iPhone's home screen, iOS can report a viewport shorter than the
+       screen; layers that must cover the whole screen reach down by the difference. Only there: an
+       installed app on a Mac or an iPad in split view is a window, not the screen. */
+    (function () {
+      var vv = window.visualViewport, root = document.documentElement;
+      if (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)) root.classList.add("standalone");
+      var iosApp = navigator.standalone === true && navigator.maxTouchPoints > 0;
+      function gap() {
+        if (!iosApp || !screen.height) return 0;
+        var land = innerWidth > innerHeight, sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height), sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+        var d = sh - innerHeight; return d > 0 && d <= 160 && Math.abs(sw - innerWidth) <= 2 ? d : 0;
+      }
+      function update() {
+        var d = vv && vv.scale < 1.05 ? innerHeight - vv.height : 0;   /* zoomed in by hand is not a keyboard */
+        root.style.setProperty("--kb", (d > 120 ? d : 0) + "px"); root.style.setProperty("--vgap", gap() + "px");
+      }
+      /* iOS doesn't always report the keyboard closing: look again as the focus moves */
+      function recheck() { update(); [100, 350, 600].forEach(function (t) { setTimeout(update, t); }); }
+      update();
+      ["resize", "orientationchange", "pageshow"].forEach(function (e) { addEventListener(e, update); });
+      if (vv) { vv.addEventListener("resize", update); vv.addEventListener("scroll", update); }
+      document.addEventListener("focusin", recheck); document.addEventListener("focusout", recheck);
+    })();
+  </script>
 </head>
 <body>
-  <div class="map" id="map" aria-label="Map of English etymology"></div>
-  <div class="edge edge-top" aria-hidden="true"></div><div class="edge edge-bot" aria-hidden="true"></div>
-  <div class="app">
-    <div class="ns-title" id="nsTitle" aria-hidden="true">Netscape - [Carta]</div>
-    <header class="topbar">
-      <span class="topbar-gap"></span>
-      <button id="savedWordsBtn" class="icon-toggle" type="button" aria-label="Saved words" hidden>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M6.5 3.5a1.5 1.5 0 0 0-1.5 1.5v15.2l7-4.5 7 4.5V5a1.5 1.5 0 0 0-1.5-1.5z"
-                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        </svg>
-        <span id="quizCount" class="quiz-count" hidden></span>
-      </button>
-      <button id="refreshBtn" class="icon-toggle" type="button" aria-label="Check for updates" hidden>
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-          <path d="M20 11.5A8 8 0 1 0 18.4 16.6M20 4.5V10h-5.5"
-                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </button>
-      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle light / dark" hidden>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-          <path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>
-        </svg>
-      </button>
-      <button class="icon-toggle map-key-btn" id="mapKeyBtn" type="button" aria-label="Menu">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <div class="map-key" id="mapKey" hidden></div>
-    </header>
-
-    <div class="minihead" id="miniHead"></div>
-    <button id="quizPeekBack" class="quiz-peek-back" type="button">
-      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-        <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Back to quiz
-    </button>
-
-    <div class="wander-note" id="wanderNote" role="status" hidden></div>
-    <div class="trace-cap" id="traceCap" role="status" aria-live="polite"></div>
-    <svg class="leader" id="leader" aria-hidden="true"><line id="leaderLine" x1="0" y1="0" x2="0" y2="0"/><circle id="leaderDot" r="3"/></svg>
-    <div class="callout" id="callout" hidden></div>
-    <main class="content" id="content">
-      <div class="hint" id="hint">
-        <div class="alpha" id="alpha" hidden aria-hidden="true"></div>
-      </div>
-
-      <button class="sheet-grip" id="sheetGrip" type="button" aria-label="Expand or collapse"><span></span></button>
-      <section class="entry" id="entry" aria-live="polite"></section>
-      <div class="note" id="note" hidden></div>
-      <div class="ipa-key" id="ipaKey" hidden></div>
-      <div class="cards" id="cards"></div>
-    </main>
-
-    <section class="browse" id="browse" hidden aria-label="Browse words"></section>
-    <section class="tree" id="tree" hidden aria-label="Word family tree"></section>
-    <section class="quiz" id="quiz" hidden aria-label="Vocabulary quiz"></section>
-
-    <div class="dock-fade" aria-hidden="true"></div>
-    <div class="acts" id="acts" hidden role="menu" aria-label="Actions"></div>
-    <button class="orb" id="orb" type="button" aria-label="Actions" aria-haspopup="menu"></button>
-    <div class="ns-status" id="nsStatus" aria-hidden="true"><span class="ns-well ns-key"><svg viewBox="0 0 14 12" width="14" height="12"><circle cx="4" cy="6" r="3" fill="none" stroke="#808080" stroke-width="1.5"/><path d="M7 6 H11 M10 6 V9 M8.5 3 L9.5 9" stroke="#808080" stroke-width="1.5"/></svg></span><span class="ns-well ns-msg" id="nsMsg">Document: Done</span><span class="ns-well ns-prog"></span></div>
-    <footer class="dock">
-      <div class="recent" id="recent" hidden aria-label="Recent searches"></div>
-      <ul class="suggest" id="suggest" hidden aria-label="Suggestions"></ul>
-      <div class="dock-row">
-        <div class="nav-pair">
-          <button id="navHome" class="nav-btn" type="button" aria-label="Step out">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <circle cx="12" cy="12" r="2.4" fill="currentColor"/>
-              <circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".75"/>
-              <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".45"/>
-            </svg>
-          </button>
-          <button id="navBack" class="nav-btn" type="button" aria-label="Back" disabled>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-          <button id="navFwd" class="nav-btn" type="button" aria-label="Forward" disabled>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </div>
-        <form id="searchForm" class="search" autocomplete="off">
-          <div class="qshow" id="qShow" aria-hidden="true"></div>
-          <div class="qcap" id="qCap" aria-live="polite"></div>
-          <input
-            id="wordInput"
-            class="search-input"
-            type="text"
-            enterkeyhint="search"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            placeholder="Type a word…"
-            aria-label="Word to analyze"
-          />
-          <button type="submit" class="search-btn" aria-label="Search">
-            <svg class="sb-find" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-            <svg class="sb-go" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-              <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor"
-                    stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </form>
-      </div>
-    </footer>
-  </div>
-
+  <div class="map" id="map" role="img" aria-label="Map of words and where they came from. To read a word without the map, use Search."><p class="map-msg">Drawing the chart…</p><p class="map-msg no">The map couldn’t load. Check your connection and open Carta again.</p></div>
+  <main class="app" data-div="Explore" data-sheet="none">
+    <nav class="langs" id="langs" aria-label="Languages shown"></nav>
+    <button class="rose" id="rose" type="button" aria-label="How to read the map"><svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true" fill="none" stroke="#2b2119"><circle cx="27" cy="28" r="21" fill="#f1e8d3"/><circle cx="27" cy="28" r="17.5" stroke-width=".5"/><path d="M27 8 L31 28 L27 48 L23 28 Z" fill="#2b2119" stroke="none"/><path d="M7 28 L27 24 L47 28 L27 32 Z" stroke-width=".8"/></svg></button>
+    <div class="trace-cap" id="traceCap" role="status"></div>
+    <svg class="leader" id="leader" aria-hidden="true"><line /><circle r="3" /></svg>
+    <section class="callout" id="callout" aria-label="The word you are on" aria-live="polite" hidden></section>
+    <section class="sheet" id="sheet" aria-label="Word card" hidden>
+      <button class="grip" id="grip" type="button" aria-label="Taller or shorter"><span></span></button>
+      <button class="close" id="cardClose" type="button" aria-label="Close the card">×</button>
+      <div class="card-scroll" id="card"></div>
+    </section>
+    <div class="nav" id="nav" role="group" aria-label="Move about the map"></div>
+    <div class="menu" id="menu" role="menu" aria-label="Go to" hidden></div>
+    <button class="hand" id="hand" type="button" aria-label="Go to Explore, Learn, Search or Saved" aria-haspopup="menu" aria-expanded="false">☞</button>
+  </main>
   <script>
-    /* register the service worker so the installed home-screen app self-updates */
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", function () {
-        navigator.serviceWorker.register("sw.js").catch(function () {});
-      });
-    }
-    /* Check for updates: ask the server (past every cache) which build is live. Same build →
-       resolves "current" and nothing changes. Newer build → clear caches + SW and reload.
-       Offline → "offline". The menu shows the answer, so a tap never looks like it did nothing. */
-    function cartaBuild(html) { var m = /<meta name="carta-build" content="([^"]+)"/.exec(html || ""); return m ? m[1] : ""; }
-    var CARTA_BUILD = cartaBuild(document.documentElement.outerHTML);
+    if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    /* Check for updates: ask the server, past every cache, which build is live. Files carry their
+       version in their address, so a newer build only needs its new front page. */
     window.cartaCheckUpdate = function () {
-      return fetch("./?check=" + Date.now(), { cache: "no-store" })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-        .then(function (html) {
-          var live = cartaBuild(html);
-          if (!live || live === CARTA_BUILD) return "current";
-          cartaReload(); return "updating";
-        })
-        .catch(function () { return "offline"; });
+      var build = function (html) { return (/<meta name="carta-build" content="([^"]+)"/.exec(html) || [])[1]; };
+      return fetch("./?check=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (html) {
+        var live = build(html); if (!live || live === document.querySelector('meta[name="carta-build"]').content) return "current";
+        var put = function (c) { var res = function () { return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }); }; return Promise.all([c.put("./", res()), c.put("./index.html", res())]); };
+        (window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.open(k).then(put); })); }) : Promise.resolve()).catch(function () {}).then(function () { location.reload(); });
+        return "updating";
+      }).catch(function () { return "offline"; });
     };
-    function cartaReload() {
-        Promise.resolve()
-          .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : null; })
-          .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : null; })
-          .catch(function () {})
-          .then(function () { location.reload(); });
-    }
-    window.addEventListener("load", function () {
-      var rb = document.getElementById("refreshBtn");
-      if (rb) rb.addEventListener("click", function () { window.cartaCheckUpdate(); });
-    });
   </script>
-  <script defer src="data.js?v=62"></script>
-  <script defer src="engine.js?v=61"></script>
-  <script defer src="etym-parse.js?v=4"></script>
-  <script defer src="graph.js?v=27"></script>
-  <script defer src="app.js?v=188"></script>
-  <script defer src="divisions.js?v=10"></script>
-  <script defer src="learn.js?v=26"></script>
-  <script defer src="sync.js?v=2"></script>
+  <script defer src="kit.js?v=607c310265"></script>
+  <script defer src="etym-parse.js?v=15a4d3f631"></script>
+  <script defer src="graph.js?v=5f9262424b"></script>
+  <script defer src="card.js?v=8df0ef46ce"></script>
+  <script defer src="app.js?v=a0d27a9150"></script>
+  <script defer src="divisions.js?v=7c515820d3"></script>
+  <script defer src="quiz.js?v=5b2895d1ed"></script>
+  <script defer src="learn.js?v=b12182b42a"></script>
+  <script defer src="sync.js?v=d2eafd7a77"></script>
 </body>
 </html>

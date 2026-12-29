@@ -1,102 +1,48 @@
 /*
- * graph.js — the map. Every entry in the dictionary and every ancestor form
- * named in its Wiktionary etymology is one point; the app is this map, and an
- * entry is what you see when you stand on one point of it.
+ * graph.js: the map. Every dictionary entry in English, French, German and Latin, and every older
+ * form their etymologies name, is one point; the app is this map.
  *
- * Geometry (scripts/build-graph-layout.js):
- *   radius from a family's center = time (log years-before-present)
+ * Geometry (scripts/build-map-geometry.js):
+ *   radius from a family's centre = time (log years before present)
  *   around the circle / between families = relation (branch, cross-links)
- *   dot size = how many English words descend from the point
+ *   dot size = how many words of the languages shown descend from the point
+ *   mark = language (disc English, ring French, square German, triangle Latin; tinted disc = an older form)
+ *   colour = the branch a line of descent came through; dashed line = borrowed
  *
- * window.RootMap API (used by app.js):
- *   init(el, {onTap(idx), onReady()})     build canvases inside el
- *   ready                                 promise, resolves when data is loaded
- *   find(word) → idx | -1                 English headword lookup
- *   focus(idx, {fly})                     light the node's lineage, dim the rest
- *   clearFocus(); overview()
- *   setInsets({top, bottom})              keep the focused node clear of UI
- *   setLens(name) "descent" | "sense" | "parts" | "doublets"
- *   setSense(idx, [idx…])                 sense links to draw for the sense lens
- *   info(idx) → {label, lang, family, color, year, parent, isWord}
- *   lineage(idx) → [idx…]                 primary line of descent, nearest first
- *   details(idx) → Promise<{g,tr,up,en,ne,dbl,cog}>
- *   families, colorOf(fam)
+ * The look is one ink on laid paper with hand-washed families: Joseph Priestley, A New Chart of
+ * History, 1769.
+ *
+ * window.RootMap: see the "public" section at the foot.
  */
 (function () {
   "use strict";
-  const V = "10";
+  const V = window.Kit.V.graph;
   const DPR = Math.min(2, window.devicePixelRatio || 1);
 
-  // ---- palettes (index = family in info.families) -----------------------------
-  const DARK = ["#ece0cc", "#bfae8e", "#6fa9d6", "#e0795f", "#a08ad8", "#f0c75e", "#5fbf8f", "#d98bb5", "#e6a15a",
-    "#8fb8a6", "#cdb85c", "#5ec4c9", "#a9c46a", "#d4836e", "#7fa3e0", "#c78f5a", "#9ad0a8", "#8c8478"];
-  const LIGHT = ["#3a2f20", "#7a6648", "#2f6ea8", "#b0482c", "#6a4fb0", "#a5780e", "#2e8a5c", "#a6457a", "#b0631d",
-    "#4f7f6c", "#8a7a1c", "#1f8a90", "#5f7f22", "#9a4a36", "#3c62b0", "#8a5a2a", "#4f8f62", "#6b645a"];
+  // ---- ink and washes (index = family in info.families) ----------------------------------
+  const PAL = ["#a8925c", "#97876a", "#86a9d2", "#dc8b78", "#ab93d3", "#e2bd48", "#8dba7c", "#cf86b2", "#e39a45",
+    "#b59b5e", "#6fb9ab", "#cbc552", "#6cbfd6", "#8a5a44", "#8f9fe0", "#a8442e", "#5ea574", "#b3aa9b"];
   const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
-  // ---- looks: each is drawn from one real source, and every mark on the map follows it --------
-  // rgb strings are "r,g,b"; pal is the per-family colour (index = info.families)
-  const PASTEL = ["#f1e8d3", "#e2c27a", "#9cb8d6", "#e3a291", "#c4b0de", "#ead07a", "#a9c79a", "#e0a9c4", "#e9b27e",
-    "#b2cbbf", "#d9cc8a", "#9fd0d2", "#c6d699", "#e0aa98", "#a9bde6", "#d8b08a", "#b9dcc0", "#c9c3b9"];
-  const HANDCOL = ["#2a2016", "#d2ad4b", "#7f9ab3", "#c0705f", "#9a86b8", "#d2ad4b", "#7f9a5a", "#c47c96", "#d6955a",
-    "#86a598", "#bfae5a", "#6fa8a8", "#9fb06a", "#c08a70", "#7f95c4", "#b88a5a", "#8fb29a", "#9a9286"];
-  const WEBSAFE = ["#ffffff", "#ffcc66", "#66ccff", "#ff9966", "#cc99ff", "#ffff66", "#66ff99", "#ff99cc", "#ff9933",
-    "#99cccc", "#cccc66", "#33ffff", "#ccff66", "#ff6666", "#9999ff", "#cc9966", "#99ffcc", "#cccccc"];
-  const LOOKS = {
-    // Joseph Priestley, A New Chart of History (1769): engraved in one ink, hand-washed families
-    priestley: { dark: false, ink: "43,33,25", halo: "rgba(241,232,211,0.92)", pal: PASTEL, shape: 1, outline: "43,33,25",
-      lineRGB: "43,33,25", lineA: 0.55, litRGB: "43,33,25", ringRGB: "43,33,25", ringA: 0.34, years: "scale",
-      font: "'Libre Caslon Text', Caslon, Georgia, serif", wordColor: null, ancInk: true, you: "93,130,172", here: "93,130,172",
-      focusMark: "double", wash: true, regionCaps: true },
-    // Abraham Ortelius, Typus Orbis Terrarum (1570): stippled sea, hand-coloured boundaries, spaced capitals
-    ortelius: { dark: false, paper: "#ecdfbf", ink: "42,32,22", halo: "rgba(236,223,191,0.94)", pal: HANDCOL, shape: 1, outline: "42,32,22",
-      dotColor: (i) => (G.lang[i] === 0 ? [0.165, 0.125, 0.086] : [0.925, 0.875, 0.75]),
-      lineRGB: "42,32,22", lineA: 0.6, litRGB: "42,32,22", ringRGB: "42,32,22", ringA: 0.45, ringDouble: true, years: "roman",
-      font: "'IM Fell English', Georgia, serif", ancInk: true, you: "192,112,95", here: "192,112,95",
-      focusMark: "circle", stipple: true, lands: true, headCaps: true, regionCaps: true },
-    // a 1930s Clydebank shipyard blueprint: white line on Prussian blue, chain lines, red pencil
-    blueprint: { dark: true, ink: "238,244,251", halo: "rgba(20,69,127,0.92)", pal: null, shape: 1, outline: "238,244,251",
-      dotColor: (i) => (G.lang[i] === 0 ? [0.93, 0.955, 0.985] : [0.078, 0.27, 0.5]),
-      lineRGB: "238,244,251", lineA: 0.55, litRGB: "238,244,251", ringRGB: "238,244,251", ringA: 0.5, ringDash: [14, 3, 2, 3], years: "dim",
-      font: "'Overpass', 'Arial Narrow', sans-serif", weight: 600, caps: true, ancInk: true, you: "255,107,79", here: "255,107,79", hereDash: [6, 4],
-      focusMark: "cloud", regionCaps: true },
-    // Philip's Planisphere (George Philip & Son): a printed star disc under a gilt morocco overlay
-    planisphere: { dark: false, ink: "30,26,22", halo: "rgba(235,227,205,0.94)", pal: null, shape: 2, outline: "30,26,22",
-      dotColor: () => [0.118, 0.102, 0.086],
-      lineRGB: "30,26,22", lineA: 0.4, litRGB: "184,50,42", ringRGB: "30,26,22", ringA: 0.3, years: "left",
-      font: "'Old Standard TT', 'Times New Roman', serif", ancInk: true, litAncRGB: "184,50,42", you: "184,50,42", here: "184,50,42", hereDash: [2, 3],
-      focusMark: "circle", plate: true, rivet: true },
-    // Netscape Navigator 1.1 (1995): a linked image map on a starfield; links, visited links, <BLINK>
-    netscape: { dark: true, ink: "255,255,255", halo: "rgba(0,0,0,0.9)", pal: WEBSAFE, shape: 3, outline: "0,0,0",
-      lineRGB: "51,153,204", lineA: 0.9, litRGB: "255,255,0", ringRGB: "51,102,153", ringA: 1, years: "left", yearFont: "'Cousine', 'Courier New', monospace",
-      font: "'Tinos', 'Times New Roman', serif", wordColor: (i) => (visited.has(i) ? "255,153,255" : "0,255,255"), ancRGB: "255,153,51", underline: true,
-      you: "255,255,0", here: "255,255,0", hereDash: [4, 2], focusMark: "square", blink: true },
-  };
-  let LOOK = LOOKS.planisphere;
-  const visited = new Set();
+  const PALRGB = PAL.map(hex);
+  const INK = "43,33,25", PAPER = "241,232,211", HALO = "rgba(241,232,211,0.92)", YOU = "93,130,172";
+  const INK3 = INK.split(",").map((v) => v / 255), PAPER3 = PAPER.split(",").map((v) => v / 255);
+  const FACE = "'Libre Caslon Text', Caslon, Georgia, serif";
+  const RINGED = 0.34;                       // strength of a family's era rings
   const rgbOf = (c) => Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255);
-  const hexToRgbStr = (h) => parseInt(h.slice(1, 3), 16) + "," + parseInt(h.slice(3, 5), 16) + "," + parseInt(h.slice(5, 7), 16);
-  function isDark() {
-    if (LOOK) return LOOK.dark;
-    const t = document.documentElement.getAttribute("data-theme");
-    if (t === "dark") return true;
-    if (t === "light") return false;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  }
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const RM = {};
   let G = null;           // data
-  let gl, glc, lab, ctx, und;  // canvases (und: the look's ground, under the GL layer)
+  let gl, glc, lab, ctx, und;  // canvases (und: the washes, under the GL layer)
   let W = 0, H = 0;
   const cam = { x: 0, y: 0, s: 0.1 };
-  const insets = { top: 0, bottom: 0 };   // the band the map frames into (effective)
-  const appInsets = { top: 0, bottom: 0 }; // what the explore chrome asked for
+  const NONE = { top: 0, bottom: 0, left: 0, right: 0 };
+  const insets = { ...NONE };      // the part of the map that is covered right now: names and taps keep out of it
+  const aim = { ...NONE };         // where that is heading: flights are framed for it, insets ease towards it
+  const appInsets = { ...NONE };   // what Explore's callout and card cover
   let viewport = null;  // a division's window onto the map ({top, bottom} px): overrides appInsets, clips drawing
   let focus = null;       // { idx, lit:Set, path:[…], kids:[…], extra:[…] }
-  let lens = "descent";
-  let senseLinks = null;  // { from, to:[…] }
   let dirty = true, anim = null;
-  let globalGeo = null, globalPairs = null;
-  let ping = -1;
   let marks = null; // search matches lit where they live
   let glide = null; // momentum after a flick: { vx, vy (screen px/ms), t }
   let onInteract = null;
@@ -109,23 +55,37 @@
   let readyResolve; RM.ready = new Promise((r) => (readyResolve = r));
 
   // ---- data -------------------------------------------------------------------------
+  // graph/map.pack: everything the map draws from, in one compressed file (scripts/pack-map.js wrote it)
+  async function unpack(res) {
+    if (!res.ok) throw new Error("map.pack " + res.status);
+    const buf = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const size = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))), N = head.n, P = {};
+    let at = 4 + size; for (const [k, n] of head.parts) { P[k] = new Uint8Array(buf, at, n); at += n; }
+    const wide = (b, T) => { const a = new T(b.length / T.BYTES_PER_ELEMENT), o = new Uint8Array(a.buffer), w = T.BYTES_PER_ELEMENT, n = a.length; for (let k = 0; k < w; k++) for (let i = 0, p = k * n; i < n; i++) o[i * w + k] = b[p + i]; return a; };
+    const step = (b) => { const a = wide(b, Int32Array); for (let i = 0; i < a.length; i++) a[i] = (a[i] >>> 1) ^ -(a[i] & 1); return a; };
+    const tree = wide(P.tree, Int32Array), x = step(P.x), y = step(P.y), xy = new Float32Array(N * 2), done = new Uint8Array(N), path = [];
+    for (let i = 0; i < N; i++) {         // positions are steps from the parent's: settle each line of descent from its top
+      let j = i; while (!done[j]) { path.push(j); if (tree[j] < 0) break; j = tree[j]; }
+      while (path.length) { const k = path.pop(), p = tree[k]; if (p >= 0) { x[k] += x[p]; y[k] += y[p]; } xy[k * 2] = x[k] / 64; xy[k * 2 + 1] = y[k] / 64; done[k] = 1; }
+    }
+    const child = step(P.child), par = wide(P.parent, Int32Array), links = new Int32Array(head.links * 2);
+    for (let k = 0, c = 0; k < head.links; k++) { c += child[k]; links[k * 2] = c; links[k * 2 + 1] = par[k]; }
+    return { xy, tree, links, kind: P.kind, lang: wide(P.lang, Uint16Array), meta: P.meta, quiet: P.quiet, drawn: P.drawn, mask: P.mask };
+  }
   async function load() {
     const get = (p) => fetch("graph/" + p + "?v=" + V);
-    const [info, labels, xy, meta, lang, tree, links, quiet] = await Promise.all([
-      get("info.json").then((r) => r.json()), get("labels.json").then((r) => r.json()),
-      get("xy.bin").then((r) => r.arrayBuffer()), get("meta.bin").then((r) => r.arrayBuffer()),
-      get("lang.bin").then((r) => r.arrayBuffer()), get("tree.bin").then((r) => r.arrayBuffer()),
-      get("links.bin").then((r) => r.arrayBuffer()),
-      get("quiet.bin").then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
+    const [info, labels, M] = await Promise.all([
+      get("info.json").then((r) => r.json()), get("labels.json").then((r) => r.json()), get("map.pack").then(unpack),
     ]);
     const N = info.n;
-    G = { info, N, labels, xy: new Float32Array(xy), meta: new Uint8Array(meta), lang: new Uint16Array(lang), parent: new Int32Array(tree), links: new Int32Array(links) };
-    // quiet layer (slang / Internet / neologisms): kept, findable, not drawn until visited
-    const qb = quiet ? new Uint8Array(quiet) : null;
-    G.quiet = (i) => (qb ? (qb[i >> 3] >> (i & 7)) & 1 : 0);
-    // English headword index (exact, then lowercase)
-    G.word = new Map(); G.wordLC = new Map();
-    for (let i = 0; i < N; i++) if (G.lang[i] === 0) { G.word.set(labels[i], i); const lc = labels[i].toLowerCase(); if (!G.wordLC.has(lc)) G.wordLC.set(lc, i); }
+    G = { info, N, labels, xy: M.xy, meta: M.meta, lang: M.lang, parent: M.tree, links: M.links, kind: M.kind, mask: M.mask };
+    // drawn, or waiting until you stand on it (scripts/build-map-geometry.js): derivatives appear with
+    // their base word; slang and Internet words are drawn when the setting asks for them
+    const qb = M.quiet, db = M.drawn;
+    G.quiet = (i) => !((db[i >> 3] >> (i & 7)) & 1 || (OPT.showQuiet && (qb[i >> 3] >> (i & 7)) & 1 && G.parent[i] >= 0));
+    // the four languages: bit and mark per language id
+    G.bit = info.langs.map(langBit);
+    G.mark = info.langs.map((n, k) => ({ 1: 0, 2: 1, 4: 2, 8: 3 })[G.bit[k]] ?? 4);
     // children (primary) and cross adjacency, CSR
     const cnt = new Int32Array(N + 1);
     for (let i = 0; i < N; i++) if (G.parent[i] >= 0) cnt[G.parent[i] + 1]++;
@@ -147,27 +107,27 @@
       (G.crossUp.get(c) || G.crossUp.set(c, []).get(c)).push(p);
       (G.crossDown.get(p) || G.crossDown.set(p, []).get(p)).push(c);
     }
-    // Emphasis. A point's size is how many words descend from it, and by that count the affixes win
-    // everything: -al, -ion, un-, re- each sit in thousands of words (241 of the 400 largest points
-    // were suffixes). They belong on the map, under the roots: an affix draws and ranks at a
-    // fraction of its count. An affix is told by its spelling: a leading hyphen (-tion, *-yós) in any
-    // language; a trailing one (re-, μικρο-, Proto-Germanic *ga-) wherever the dictionary cites whole
-    // words, which leaves out Proto-Indo-European and the other reconstructions that cite bare roots
-    // the same way (*steh₂-). Their few prefixes (*n̥-) still read as roots: telling them apart needs
-    // the part of speech, which the served graph doesn't carry. Affix names are also lettered fainter.
-    // RM.size / info().size still give the true count.
-    const AFFIX = 0.28;
-    G.emph = new Uint8Array(N); G.affix = new Uint8Array(N);
+    // children before parents, for counting; and the branch each line of descent came through: an
+    // English word takes the colour of the language it came from, not of English
+    { const deg = new Int32Array(N), topo = new Int32Array(N); let n = 0;
+      for (let i = 0; i < N; i++) if (G.parent[i] >= 0) deg[G.parent[i]]++;
+      for (let i = 0; i < N; i++) if (!deg[i]) topo[n++] = i;
+      for (let k = 0; k < n; k++) { const p = G.parent[topo[k]]; if (p >= 0 && !--deg[p]) topo[n++] = p; }
+      G.topo = topo.subarray(0, n);
+      G.branch = new Uint8Array(N);
+      for (let k = n - 1; k >= 0; k--) { const i = topo[k], f = G.meta[i * 2], p = G.parent[i]; G.branch[i] = f < 2 && p >= 0 ? G.branch[p] : f; }
+    }
+    // An affix is told by its spelling: a leading hyphen (-tion, *-yós) in any language; a trailing one
+    // (re-, Proto-Germanic *ga-) wherever the dictionary cites whole words, which leaves out
+    // Proto-Indo-European and the other reconstructions that cite bare roots the same way (*steh₂-).
+    // Affixes sit in thousands of words, so they draw at a fraction of their count, under the roots.
+    G.affix = new Uint8Array(N);
     const proto = info.langs.map((n) => /^Proto-/.test(n) && !/^Proto-(Germanic|West Germanic|Norse|Italic|Celtic|Brythonic|Slavic|Balto-Slavic|Hellenic)$/.test(n));
     for (let i = 0; i < N; i++) {
       const t = labels[i], a = t.charCodeAt(0) === 42 ? 1 : 0;   // past a reconstruction's *
-      const aff = t.length - a > 1 && (t.charCodeAt(a) === 45 || (t.charCodeAt(t.length - 1) === 45 && !proto[G.lang[i]]));
-      G.affix[i] = aff ? 1 : 0;
-      G.emph[i] = aff ? Math.round(G.meta[i * 2 + 1] * AFFIX) : G.meta[i * 2 + 1];
+      if (t.length - a > 1 && (t.charCodeAt(a) === 45 || (t.charCodeAt(t.length - 1) === 45 && !proto[G.lang[i]]))) G.affix[i] = 1;
     }
-    // size order (labels when zoomed out)
-    const order = new Int32Array(N); for (let i = 0; i < N; i++) order[i] = i;
-    G.bySize = Array.from(order).sort((a, b) => G.emph[b] - G.emph[a]);
+    countSizes();
     // spatial grid
     const [x0, y0, x1, y1] = info.bounds;
     const C = 4; G.cell = C; G.gx0 = x0; G.gy0 = y0;
@@ -181,47 +141,62 @@
     G.cellStart = cc; G.cellItems = items;
     G.trees = info.trees.map((t) => ({ root: t[0], x: t[1], y: t[2], scale: t[3], R: t[4] }));
     G.treeOf = new Map(G.trees.map((t) => [t.root, t]));
-    G.treeOfRoot = new Map(G.trees.map((t) => [t.root, t]));
+    G.regions = info.regions.slice().sort((a, b) => b.r - a.r);
     G.chunks = new Map();
     return G;
   }
 
+  const langBit = (n) => (n === "English" ? 1 : n === "French" ? 2 : n === "German" ? 4 : /(^|\s)Latin$/.test(n) ? 8 : 0);
+  // a point's size: the words of the languages shown that descend from it (log scale, 0–255)
+  function countSizes() {
+    const N = G.N, n = new Uint32Array(N), show = ~hideBits & 15;
+    for (const i of G.topo) { const p = G.parent[i]; if (p >= 0) n[p] += n[i] + (G.bit[G.lang[i]] & show ? 1 : 0); }
+    G.under = n; G.emph = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (n[i]) G.emph[i] = Math.min(255, Math.round(Math.log2(1 + n[i]) * 18 * (G.affix[i] ? 0.28 : 1)));
+    const big = []; for (let i = 0; i < N; i++) if (G.emph[i] >= 90) big.push(i);
+    G.bySize = big.sort((a, b) => G.emph[b] - G.emph[a]);
+  }
+
   // ---- GL ---------------------------------------------------------------------------
   const VS_PT = `
-    attribute vec2 p; attribute float sz; attribute vec3 c; attribute vec4 m;
+    attribute vec2 p; attribute float sz; attribute vec3 c; attribute float mk; attribute vec4 m;
     uniform vec2 ctr; uniform float s; uniform vec2 res; uniform float k; uniform float dpr; uniform vec4 show; uniform float useMask;
-    varying vec3 vc;
+    varying vec3 vc; varying float vk;
     void main(){
       vec2 q = (p - ctr) * s;
       gl_Position = vec4(q.x / (res.x*0.5), -q.y / (res.y*0.5), 0.0, 1.0);
       gl_PointSize = sz < 0.0 ? 0.0 : clamp((1.0 + sz / 40.0) * k, 1.0, 34.0) * dpr;
-      if (sz < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // quiet layer: off-screen
+      if (sz < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // not drawn: off-screen
       if (useMask > 0.5 && dot(m, vec4(1.0)) > 0.0 && dot(m, show) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a hidden language's line
-      vc = c;
+      vc = c; vk = mk;
     }`;
+  // the marks: 0 disc, 1 ring, 2 square, 3 triangle, 4 tinted disc with an ink edge. Zoomed out
+  // (ink = 0) every mark is a grain of its branch's colour; up close (ink = 1) words are in ink.
   const FS_PT = `
-    precision mediump float; varying vec3 vc; uniform float a; uniform float shape; uniform vec3 oc;
+    precision mediump float; varying vec3 vc; varying float vk; uniform float a; uniform vec3 oc; uniform vec3 pc; uniform float ink;
     void main(){
-      vec2 d = gl_PointCoord - 0.5; float r = length(d); float e; vec3 col = vc;
-      if (shape < 0.5) { e = smoothstep(0.5, 0.36, r); }
-      else if (shape < 1.5) { e = smoothstep(0.5, 0.42, r); col = mix(vc, oc, smoothstep(0.27, 0.36, r)); }
-      else if (shape < 2.5) { vec2 q = abs(d); float m = max(q.x, q.y); float ray = min(q.x, q.y);
-        e = (ray < 0.05 + 0.3 * (0.5 - m) && m < 0.5) ? 1.0 : 0.0; e = max(e, smoothstep(0.18, 0.12, r)); }
-      else { e = 1.0; }
+      vec2 d = gl_PointCoord - 0.5; float r = length(d); float e; vec3 col;
+      if (vk < 0.5) { e = smoothstep(0.42, 0.34, r); col = oc; }
+      else if (vk < 1.5) { e = smoothstep(0.5, 0.42, r); col = mix(pc, oc, smoothstep(0.24, 0.32, r)); }
+      else if (vk < 2.5) { e = max(abs(d.x), abs(d.y)) < 0.34 ? 1.0 : 0.0; col = oc; }
+      else if (vk < 3.5) { e = (d.y < 0.38 && d.y > -0.44 && abs(d.x) < 0.5 * (d.y + 0.44) / 0.82) ? 1.0 : 0.0; col = oc; }
+      else { e = smoothstep(0.5, 0.42, r); col = mix(vc, oc, smoothstep(0.27, 0.36, r)); }
+      e = mix(smoothstep(0.5, 0.36, r), e, ink); col = mix(vc, col, ink);
       if (e <= 0.0) discard;
       gl_FragColor = vec4(col * e * a, e * a);
     }`;
   const VS_LN = `
-    attribute vec2 p; attribute vec3 c; attribute vec4 m;
+    attribute vec2 p; attribute float d; attribute vec4 m;
     uniform vec2 ctr; uniform float s; uniform vec2 res; uniform vec4 show; uniform float useMask;
-    varying vec3 vc;
+    varying float vd;
     void main(){
       vec2 q = (p - ctr) * s;
       gl_Position = vec4(q.x / (res.x*0.5), -q.y / (res.y*0.5), 0.0, 1.0);
       if (useMask > 0.5 && dot(m, vec4(1.0)) > 0.0 && dot(m, show) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      vc = c;
+      vd = d * s;
     }`;
-  const FS_LN = `precision mediump float; varying vec3 vc; uniform float a; void main(){ gl_FragColor = vec4(vc * a, a); }`;
+  // vd runs along a borrowed line in px (0 along the others): dashes
+  const FS_LN = `precision mediump float; varying float vd; uniform float a; uniform vec3 oc; void main(){ if (mod(vd, 7.0) > 4.0) discard; gl_FragColor = vec4(oc * a, a); }`;
 
   function prog(vs, fs) {
     const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
@@ -235,65 +210,69 @@
     return { p, u, a };
   }
   let P_PT, P_LN, B = {};
-  function buf(data) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
+  function buf(data, old) { const b = old || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
+  const borrowed = (i) => (G.kind[i] & 7) === 1;
+  const span = (a, b) => Math.hypot(G.xy[a * 2] - G.xy[b * 2], G.xy[a * 2 + 1] - G.xy[b * 2 + 1]);
 
   function buildBuffers() {
-    const N = G.N, pal = (LOOK.pal || (isDark() ? DARK : LIGHT)).map(hex);
-    G.pal = pal;
-    const col = new Float32Array(N * 3), sz = new Float32Array(N);
-    const dustStart = G.info.dust ? G.info.dust.inner : Infinity;
-    for (let i = 0; i < N; i++) {
-      const c = LOOK.dotColor ? LOOK.dotColor(i) : pal[G.meta[i * 2]];
-      // headwords with no recorded ancestry ("dust") sit quietly in the outer band
-      const r = Math.hypot(G.xy[i * 2], G.xy[i * 2 + 1]);
-      const dim = r >= dustStart - 1 ? 0.45 : 1;
-      col[i * 3] = c[0] * dim; col[i * 3 + 1] = c[1] * dim; col[i * 3 + 2] = c[2] * dim;
-      sz[i] = OPT.showQuiet || !G.quiet(i) ? G.emph[i] : -1;
-    }
-    G.col = col;
-    B.pos = buf(G.xy); B.col = buf(col); B.sz = buf(sz);
+    const N = G.N, col = new Uint8Array(N * 3), mk = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { const c = PALRGB[G.branch[i]]; for (let t = 0; t < 3; t++) col[i * 3 + t] = c[t] * 255; mk[i] = G.mark[G.lang[i]]; }
+    B.pos = buf(G.xy, B.pos); B.col = buf(col, B.col); B.mk = buf(mk, B.mk);
+    sizeBuffer();
     // tree edges
-    const hid = (i) => !OPT.showQuiet && G.quiet(i);
-    let m = 0; for (let i = 0; i < N; i++) if (G.parent[i] >= 0 && !hid(i)) m++;
-    const lp = new Float32Array(m * 4), lc = new Float32Array(m * 6);
+    let m = 0; for (let i = 0; i < N; i++) if (G.parent[i] >= 0 && !G.quiet(i)) m++;
+    const lp = new Float32Array(m * 4), ld = new Float32Array(m * 2);
     let j = 0;
     for (let i = 0; i < N; i++) {
-      const p = G.parent[i]; if (p < 0 || hid(i)) continue;
+      const p = G.parent[i]; if (p < 0 || G.quiet(i)) continue;
       lp[j * 4] = G.xy[i * 2]; lp[j * 4 + 1] = G.xy[i * 2 + 1]; lp[j * 4 + 2] = G.xy[p * 2]; lp[j * 4 + 3] = G.xy[p * 2 + 1];
-      const lr = LOOK.lineRGB ? LOOK.lineRGB.split(",").map((v) => v / 255) : [col[i * 3], col[i * 3 + 1], col[i * 3 + 2]];
-      for (let t = 0; t < 2; t++) { lc[j * 6 + t * 3] = lr[0]; lc[j * 6 + t * 3 + 1] = lr[1]; lc[j * 6 + t * 3 + 2] = lr[2]; }
+      if (borrowed(i)) ld[j * 2 + 1] = span(i, p);
       j++;
     }
-    B.lpos = buf(lp); B.lcol = buf(lc); B.lcount = m * 2;
+    B.lpos = buf(lp, B.lpos); B.ld = buf(ld, B.ld); B.lcount = m * 2;
     maskBuffers();
     dirty = true;
   }
+  function sizeBuffer() {
+    const sz = new Int16Array(G.N);
+    for (let i = 0; i < G.N; i++) sz[i] = G.quiet(i) ? -1 : G.emph[i];
+    B.sz = buf(sz, B.sz);
+  }
 
-  // language mask (graph/langmask.bin, fetched the first time a language is hidden): 4 bytes a point
+  // language mask (built the first time a language is hidden): 4 bytes a point
   // (English, French, German, Latin; 255 = on that language's line), and the same for each edge's ends
   function maskBuffers() {
-    if (!G.mask || !gl) return;
+    if (!hideBits || !gl) return; B.masked = true;
     const N = G.N, pm = new Uint8Array(N * 4);
     for (let i = 0; i < N; i++) { const b = G.mask[i]; for (let t = 0; t < 4; t++) pm[i * 4 + t] = b & (1 << t) ? 255 : 0; }
-    const hid = (i) => !OPT.showQuiet && G.quiet(i);
     const lm = new Uint8Array(B.lcount * 4); let j = 0;
-    for (let i = 0; i < N; i++) { if (G.parent[i] < 0 || hid(i)) continue; for (let v = 0; v < 2; v++) lm.set(pm.subarray(i * 4, i * 4 + 4), (j * 2 + v) * 4); j++; }
-    B.pm = buf(pm); B.lm = buf(lm);
+    for (let i = 0; i < N; i++) { if (G.parent[i] < 0 || G.quiet(i)) continue; for (let v = 0; v < 2; v++) lm.set(pm.subarray(i * 4, i * 4 + 4), (j * 2 + v) * 4); j++; }
+    B.pm = buf(pm, B.pm); B.lm = buf(lm, B.lm);
   }
-  const shown = (i) => !hideBits || !G.mask || !G.mask[i] || (G.mask[i] & ~hideBits & 15);
-  function dotRGB(i) { return LOOK.dotColor ? LOOK.dotColor(i) : G.pal[G.meta[i * 2]]; }
-  function segRGB(i) { return LOOK.lineRGB ? LOOK.lineRGB.split(",").map((v) => v / 255) : G.pal[G.meta[i * 2]]; }
-  // dynamic overlay geometry (focus lineage / lens) rebuilt on change
-  function dynLines(segs) { // segs: [[a,b,r,g,b]...] by node index
-    const p = new Float32Array(segs.length * 4), c = new Float32Array(segs.length * 6);
+  const shown = (i) => !hideBits || !G.mask[i] || (G.mask[i] & ~hideBits & 15);
+  // overlay geometry: line segments [[a, b, dashed?]…] by point index
+  function lineGeo(segs) {
+    const p = new Float32Array(segs.length * 4), d = new Float32Array(segs.length * 2);
     segs.forEach((s, i) => {
       p[i * 4] = G.xy[s[0] * 2]; p[i * 4 + 1] = G.xy[s[0] * 2 + 1]; p[i * 4 + 2] = G.xy[s[1] * 2]; p[i * 4 + 3] = G.xy[s[1] * 2 + 1];
-      for (let t = 0; t < 2; t++) { c[i * 6 + t * 3] = s[2]; c[i * 6 + t * 3 + 1] = s[3]; c[i * 6 + t * 3 + 2] = s[4]; }
+      if (s[2]) d[i * 2 + 1] = span(s[0], s[1]);
     });
-    return { p, c, n: segs.length * 2 };
+    return { p, d };
+  }
+  // what is lit: the line of descent (strong), everything else it touches (weak), and their points
+  function litGeo(strong, weak, pts, head) {
+    const L = lineGeo(strong.concat(weak)), n = pts.length;
+    const pp = new Float32Array(n * 2), pc = new Uint8Array(n * 3), ps = new Int16Array(n), pk = new Uint8Array(n);
+    pts.forEach((i, k) => { pp[k * 2] = G.xy[i * 2]; pp[k * 2 + 1] = G.xy[i * 2 + 1]; const c = PALRGB[G.branch[i]]; for (let t = 0; t < 3; t++) pc[k * 3 + t] = c[t] * 255; ps[k] = G.emph[i] + (i === head ? 60 : 0); pk[k] = G.mark[G.lang[i]]; });
+    return { lp: buf(L.p), ld: buf(L.d), ns: strong.length * 2, n: (strong.length + weak.length) * 2, pp: buf(pp), pc: buf(pc), ps: buf(ps), pk: buf(pk), np: n };
+  }
+  // one lit thing at a time: the old one's buffers go when a new one replaces it
+  function light(f) {
+    if (focus && focus.geo && !ctxLost) for (const k of ["lp", "ld", "pp", "pc", "ps", "pk"]) gl.deleteBuffer(focus.geo[k]);
+    focus = f; dirty = true;
   }
 
-  // the mask attribute only for the whole-map draws; overlays (the lit line, lenses) always show
+  // the mask attribute only for the whole-map draws; what is lit always shows
   function useMask(P, b) {
     const on = !!(b && hideBits);
     if (P.u.useMask) gl.uniform1f(P.u.useMask, on ? 1 : 0);
@@ -313,58 +292,43 @@
       gl.scissor(0, Math.floor(insets.bottom * DPR), glc.width, Math.max(0, Math.ceil((H - insets.bottom - insets.top) * DPR)));
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const ctr = [cam.x - (0) / cam.s, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
-    const dim = focus ? 0.55 : 1;
+    const ctr = [cam.x + (insets.right - insets.left) / 2 / cam.s, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
+    const attr = (P, name, b, n, type, norm) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(P.a[name]); gl.vertexAttribPointer(P.a[name], n, type || gl.FLOAT, !!norm, 0, 0); };
     // edges
-    gl.useProgram(P_LN.p);
-    gl.uniform2f(P_LN.u.ctr, ctr[0], ctr[1]); gl.uniform1f(P_LN.u.s, cam.s); gl.uniform2f(P_LN.u.res, W, H);
-    const ea = Math.min(LOOK.lineA != null ? LOOK.lineA : 0.42, Math.max(0.05, 0.03 + cam.s * 0.05)) * dim;
-    gl.uniform1f(P_LN.u.a, ea);
-    gl.bindBuffer(gl.ARRAY_BUFFER, B.lpos); gl.enableVertexAttribArray(P_LN.a.p); gl.vertexAttribPointer(P_LN.a.p, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, B.lcol); gl.enableVertexAttribArray(P_LN.a.c); gl.vertexAttribPointer(P_LN.a.c, 3, gl.FLOAT, false, 0, 0);
+    const lines = (P) => { gl.useProgram(P.p); gl.uniform2f(P.u.ctr, ctr[0], ctr[1]); gl.uniform1f(P.u.s, cam.s); gl.uniform2f(P.u.res, W, H); gl.uniform3f(P.u.oc, ...INK3); };
+    lines(P_LN);
+    gl.uniform1f(P_LN.u.a, Math.min(0.55, Math.max(0.05, 0.03 + cam.s * 0.05)) * (focus ? 0.55 : 1));
+    attr(P_LN, "p", B.lpos, 2); attr(P_LN, "d", B.ld, 1);
     useMask(P_LN, B.lm);
     gl.drawArrays(gl.LINES, 0, B.lcount);
     useMask(P_LN, null);
     // points
-    gl.useProgram(P_PT.p);
-    gl.uniform2f(P_PT.u.ctr, ctr[0], ctr[1]); gl.uniform1f(P_PT.u.s, cam.s); gl.uniform2f(P_PT.u.res, W, H);
+    lines(P_PT);
+    gl.uniform3f(P_PT.u.pc, ...PAPER3);
+    gl.uniform1f(P_PT.u.ink, Math.max(0, Math.min(1, (cam.s - 1) / 2)));
     gl.uniform1f(P_PT.u.k, Math.max(0.9, Math.min(7, cam.s * 0.3))); gl.uniform1f(P_PT.u.dpr, DPR);
-    gl.uniform1f(P_PT.u.shape, LOOK.shape || 0); const oc = (LOOK.outline || "0,0,0").split(",").map((v) => v / 255); gl.uniform3f(P_PT.u.oc, oc[0], oc[1], oc[2]);
-    // at reading distance unlabeled dots recede; the label pass redraws named dots at full strength
+    // at reading distance unlabelled dots recede; the label pass redraws named dots at full strength
     gl.uniform1f(P_PT.u.a, (focus ? 0.6 : 1) * (cam.s >= READ_ZOOM ? 0.32 : 1));
-    gl.bindBuffer(gl.ARRAY_BUFFER, B.pos); gl.enableVertexAttribArray(P_PT.a.p); gl.vertexAttribPointer(P_PT.a.p, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, B.col); gl.enableVertexAttribArray(P_PT.a.c); gl.vertexAttribPointer(P_PT.a.c, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, B.sz); gl.enableVertexAttribArray(P_PT.a.sz); gl.vertexAttribPointer(P_PT.a.sz, 1, gl.FLOAT, false, 0, 0);
+    const points = (pos, col, sz, mk) => { attr(P_PT, "p", pos, 2); attr(P_PT, "c", col, 3, gl.UNSIGNED_BYTE, true); attr(P_PT, "sz", sz, 1, gl.SHORT); attr(P_PT, "mk", mk, 1, gl.UNSIGNED_BYTE); };
+    points(B.pos, B.col, B.sz, B.mk);
     useMask(P_PT, B.pm);
     gl.drawArrays(gl.POINTS, 0, G.N);
     useMask(P_PT, null);
-    // lens overlay across the whole map (e.g. every doublet pair)
-    if (globalGeo) {
-      gl.useProgram(P_LN.p);
-      gl.uniform2f(P_LN.u.ctr, ctr[0], ctr[1]);
-      gl.uniform1f(P_LN.u.a, focus ? 0.35 : 0.8);
-      gl.bindBuffer(gl.ARRAY_BUFFER, globalGeo.bp); gl.vertexAttribPointer(P_LN.a.p, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, globalGeo.bc); gl.vertexAttribPointer(P_LN.a.c, 3, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.LINES, 0, globalGeo.n);
-    }
-    // focus overlay: bright lines (drawn 3× slightly offset for weight) + lit points
-    if (focus && focus.geo) {
-      gl.useProgram(P_LN.p);
+    // what is lit: the line of descent at full strength (drawn thrice, slightly offset, for weight), the rest light
+    if (focus) {
+      const g = focus.geo;
+      lines(P_LN);
+      attr(P_LN, "p", g.lp, 2); attr(P_LN, "d", g.ld, 1);
+      gl.uniform1f(P_LN.u.a, 0.28);
+      if (g.n > g.ns) gl.drawArrays(gl.LINES, g.ns, g.n - g.ns);
       gl.uniform1f(P_LN.u.a, 0.95);
-      gl.bindBuffer(gl.ARRAY_BUFFER, focus.geo.bp); gl.vertexAttribPointer(P_LN.a.p, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, focus.geo.bc); gl.vertexAttribPointer(P_LN.a.c, 3, gl.FLOAT, false, 0, 0);
-      for (const off of [[0, 0], [0.7, 0], [0, 0.7]]) {
-        gl.uniform2f(P_LN.u.ctr, ctr[0] + off[0] / cam.s, ctr[1] + off[1] / cam.s);
-        gl.drawArrays(gl.LINES, 0, focus.geo.n);
-      }
+      if (g.ns) for (const off of [[0, 0], [0.7, 0], [0, 0.7]]) { gl.uniform2f(P_LN.u.ctr, ctr[0] + off[0] / cam.s, ctr[1] + off[1] / cam.s); gl.drawArrays(gl.LINES, 0, g.ns); }
       gl.useProgram(P_PT.p);
-      gl.uniform2f(P_PT.u.ctr, ctr[0], ctr[1]);
+      gl.uniform1f(P_PT.u.ink, 1);
       gl.uniform1f(P_PT.u.a, cam.s >= READ_ZOOM ? 0.35 : 1);
       gl.uniform1f(P_PT.u.k, Math.max(2.4, Math.min(8, cam.s * 0.34)));
-      gl.bindBuffer(gl.ARRAY_BUFFER, focus.geo.pp); gl.vertexAttribPointer(P_PT.a.p, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, focus.geo.pc); gl.vertexAttribPointer(P_PT.a.c, 3, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, focus.geo.ps); gl.vertexAttribPointer(P_PT.a.sz, 1, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.POINTS, 0, focus.geo.np);
+      points(g.pp, g.pc, g.ps, g.pk);
+      gl.drawArrays(gl.POINTS, 0, g.np);
     }
     drawUnder(ctr);
     // Lettering is the expensive part of a frame (placing ~140 names without collisions).
@@ -374,8 +338,7 @@
     const now = performance.now();
     const moving = !!(anim || glide) || now - lastInput < 140;
     const k = labCam ? cam.s / labCam.s : 1;
-    const plateOn = LOOK.plate && plateA > 0.02;
-    if (moving && labCam && !plateOn && k > 0.8 && k < 1.25 && labCam.n < 24) {
+    if (moving && labCam && k > 0.8 && k < 1.25 && labCam.n < 24) {
       const tx = (labCam.ctr[0] - ctr[0]) * cam.s, ty = (labCam.ctr[1] - ctr[1]) * cam.s;
       lab.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
       labStale = true; labCam.n++;
@@ -389,133 +352,39 @@
   let labCam = null, labStale = false, lastInput = 0;
 
   // ---- labels (no overlaps: a screen-space occupancy grid) -----------------------
-  const FONT = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
   function eraLabel(y) { return y <= 0 ? (y === 0 ? "AD 1" : -y + " BC") : y >= 2000 ? "today" : String(y); }
-  const ROMAN = (n) => { const t = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]; let s = ""; for (const [v, r] of t) while (n >= v) { s += r; n -= v; } return s; };
-  function yearText(y) {
-    if (LOOK.years === "roman") return y >= 2000 ? "Hodie" : y <= 0 ? (y === 0 ? "Anno Domini" : ROMAN(-y) + " ante Christum") : "Anno " + ROMAN(y) + ".";
-    if (LOOK.caps) return eraLabel(y).toUpperCase();
-    return eraLabel(y);
-  }
-  const vForU = (t) => t.toUpperCase().replace(/U/g, "V");
   const T = (y) => -Math.log(2400 - Math.min(y, 2000));
-  // text that follows a circle (map lettering along a ring), ending at angle a1
-  function arcText(text, cx, cy, r, a1, font, fill) {
-    ctx.save(); ctx.font = font; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    let a = a1; const chars = [...text].reverse();
-    for (const ch of chars) {
-      const w = ctx.measureText(ch).width; a -= w / 2 / r;
-      ctx.save(); ctx.translate(cx + r * Math.cos(a), cy + r * Math.sin(a)); ctx.rotate(a + Math.PI / 2);
-      ctx.lineWidth = 3; ctx.strokeStyle = LOOK.halo; ctx.strokeText(ch, 0, 0); ctx.fillStyle = fill; ctx.fillText(ch, 0, 0);
-      ctx.restore(); a -= w / 2 / r;
-    }
-    ctx.restore();
+  // a point's mark, lettered on the canvas (twin of the GL marks)
+  function drawDot(x, y, r, i, alpha) {
+    const k = G.mark[G.lang[i]], ink = `rgba(${INK},${alpha})`;
+    ctx.fillStyle = k === 4 ? `rgba(${rgbOf(PALRGB[G.branch[i]])},${alpha})` : k === 1 ? `rgba(${PAPER},${alpha})` : ink;
+    ctx.beginPath();
+    if (k === 2) ctx.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+    else if (k === 3) { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); }
+    else ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (k === 1 || k === 4) { ctx.strokeStyle = ink; ctx.lineWidth = k === 1 ? 1.2 : 0.8; ctx.stroke(); }
   }
-  // a dot in the look's shape (canvas twin of the GL point shader)
-  function drawDot(x, y, r, rgb, alpha) {
-    const sh = LOOK.shape || 0;
-    ctx.fillStyle = `rgba(${rgb},${alpha})`;
-    if (sh === 3) { ctx.fillRect(x - r, y - r, 2 * r, 2 * r); return; }
-    if (sh === 2) {
-      ctx.beginPath(); const R = r * 1.5, q = r * 0.32;
-      ctx.moveTo(x, y - R); ctx.lineTo(x + q, y - q); ctx.lineTo(x + R, y); ctx.lineTo(x + q, y + q); ctx.lineTo(x, y + R); ctx.lineTo(x - q, y + q); ctx.lineTo(x - R, y); ctx.lineTo(x - q, y - q); ctx.closePath(); ctx.fill(); return;
-    }
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    if (sh === 1) { ctx.strokeStyle = `rgba(${LOOK.outline},${alpha})`; ctx.lineWidth = 0.8; ctx.stroke(); }
-  }
-  // revision cloud (red pencil)
-  function cloud(x, y, r, color) {
-    const n = Math.max(8, Math.round(r / 2.6)); ctx.beginPath();
-    for (let i = 0; i < n; i++) { const a0 = (i / n) * 2 * Math.PI, a1 = ((i + 1) / n) * 2 * Math.PI, am = (a0 + a1) / 2;
-      ctx.arc(x + r * Math.cos(am), y + r * Math.sin(am), r * Math.PI / n, am - Math.PI / 2 - 0.5, am + Math.PI / 2 + 0.5); }
-    ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.stroke();
-  }
-  function youMark(x, y, size, kind) {
-    const you = LOOK.you;
-    ctx.save(); ctx.setLineDash([]);
-    if (kind === "cloud") cloud(x, y, size + 4, `rgba(${you},0.95)`);
-    else if (kind === "square") { ctx.strokeStyle = `rgba(${you},1)`; ctx.lineWidth = 1; ctx.strokeRect(x - size, y - size, size * 2, size * 2); }
-    else if (kind === "double") { ctx.strokeStyle = `rgba(${LOOK.ink},0.95)`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.stroke(); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(x, y, size + 3, 0, 7); ctx.stroke(); }
-    else { ctx.strokeStyle = `rgba(${you},0.95)`; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.stroke(); }
-    ctx.restore();
-  }
-  // under the GL layer: the look's ground (Ortelius's stippled sea and coloured lands, Priestley's washes)
+  // under the GL layer: a watercolour wash laid over each family's territory
   function drawUnder(ctr) {
-    if (!und) return;
     const uc = und.getContext("2d");
     uc.setTransform(DPR, 0, 0, DPR, 0, 0); uc.clearRect(0, 0, W, H);
-    if (!LOOK.stipple && !LOOK.wash) return;
-    const sx = (x) => (x - ctr[0]) * cam.s + W / 2, sy = (y) => (y - ctr[1]) * cam.s + H / 2;
-    if (LOOK.stipple) {
-      if (!drawUnder.pat) { const pc = document.createElement("canvas"); pc.width = pc.height = 14; const p = pc.getContext("2d"); p.fillStyle = `rgba(${LOOK.ink},0.42)`; p.beginPath(); p.arc(3, 3, 1, 0, 7); p.fill(); p.beginPath(); p.arc(10, 9.5, 0.9, 0, 7); p.fill(); drawUnder.pat = uc.createPattern(pc, "repeat"); }
-      uc.fillStyle = drawUnder.pat; uc.fillRect(0, 0, W, H);
-    }
     let n = 0;
     for (const t of G.trees) {
       const R = t.R * cam.s; if (R < 14) continue;
-      const cx = sx(t.x), cy = sy(t.y);
+      const cx = (t.x - ctr[0]) * cam.s + W / 2, cy = (t.y - ctr[1]) * cam.s + H / 2;
       if (cx + R < 0 || cx - R > W || cy + R < 0 || cy - R > H) continue;
       if (++n > 400) break;
-      const c = G.pal[G.meta[t.root * 2]], rgb = rgbOf(c);
-      if (LOOK.stipple) { // a land: paper over the sea, a hand-coloured band inside a dotted shore
-        uc.fillStyle = LOOK.paper || "#ecdfbf";
-        uc.beginPath(); uc.arc(cx, cy, R, 0, 7); uc.fill();
-        uc.strokeStyle = `rgba(${rgb},0.5)`; uc.lineWidth = Math.min(9, R * 0.08); uc.beginPath(); uc.arc(cx, cy, R - uc.lineWidth / 2, 0, 7); uc.stroke();
-        uc.setLineDash([1, 2.5]); uc.strokeStyle = `rgba(${LOOK.ink},0.7)`; uc.lineWidth = 0.9; uc.beginPath(); uc.arc(cx, cy, R, 0, 7); uc.stroke(); uc.setLineDash([]);
-      } else { // a watercolour wash laid over the family's territory
-        const g = uc.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.04);
-        g.addColorStop(0, `rgba(${rgb},0.24)`); g.addColorStop(0.85, `rgba(${rgb},0.18)`); g.addColorStop(1, `rgba(${rgb},0)`);
-        uc.fillStyle = g; uc.beginPath(); uc.arc(cx, cy, R * 1.04, 0, 7); uc.fill();
-      }
+      const rgb = rgbOf(PALRGB[G.meta[t.root * 2]]), g = uc.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.04);
+      g.addColorStop(0, `rgba(${rgb},0.24)`); g.addColorStop(0.85, `rgba(${rgb},0.18)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      uc.fillStyle = g; uc.beginPath(); uc.arc(cx, cy, R * 1.04, 0, 7); uc.fill();
     }
-  }
-  // the planisphere's overlay: leather everywhere but an oval window, gilt-tooled, with the
-  // neighbouring families named round the rim where they lie
-  let plate = null, plateA = 0, plateWant = 0;
-  function drawPlate(sx, sy) {
-    if (!LOOK.plate || !plate) return;
-    plateA += (plateWant - plateA) * 0.22; if (Math.abs(plateWant - plateA) > 0.01) dirty = true; else plateA = plateWant;
-    if (plateA < 0.02) return;
-    const { x, y, rx, ry } = plate;
-    ctx.save(); ctx.globalAlpha = plateA;
-    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#1c2541"; ctx.fill("evenodd");
-    const gilt = "rgba(209,173,91,1)";
-    ctx.strokeStyle = "#0e1426"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, rx + 1, ry + 1, 0, 0, 7); ctx.stroke();
-    ctx.strokeStyle = gilt; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y, rx + 6, ry + 6, 0, 0, 7); ctx.stroke();
-    ctx.lineWidth = 0.5; ctx.beginPath(); ctx.ellipse(x, y, rx + 10, ry + 10, 0, 0, 7); ctx.stroke();
-    const ft = (plate.top || 0) + 9, fb = H - (plate.bottom || 0) - 9;
-    ctx.lineWidth = 1.2; ctx.strokeRect(9, ft, W - 18, fb - ft); ctx.lineWidth = 0.5; ctx.strokeRect(13, ft + 4, W - 26, fb - ft - 8);
-    // what lies beyond the window: the nearest other families, named in gilt on their side
-    if (focus) {
-      const t = G.treeOf.get(focus.root);
-      if (t) {
-        const near = [];
-        for (const u of G.trees) { if (u === t) continue; const d = Math.hypot(u.x - t.x, u.y - t.y); near.push([d, u]); }
-        near.sort((a, b) => a[0] - b[0]);
-        const used = [];
-        ctx.font = "11px 'Playfair Display SC', 'Playfair Display', Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        for (const [, u] of near) {
-          if (used.length >= 3) break;
-          const a = Math.atan2(u.y - t.y, u.x - t.x);
-          if (used.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.9)) continue;
-          used.push(a);
-          const nx = x + (rx + 24) * Math.cos(a), ny = y + (ry + 24) * Math.sin(a);
-          if (nx < 30 || nx > W - 30 || ny < 30 || ny > H - 30) continue;
-          ctx.fillStyle = gilt; ctx.beginPath(); ctx.arc(x + (rx + 12) * Math.cos(a), y + (ry + 12) * Math.sin(a), 2, 0, 7); ctx.fill();
-          ctx.fillText(G.labels[u.root], nx, ny);
-        }
-      }
-    }
-    ctx.restore();
   }
   function drawLabels(ctr) {
-    const dark = isDark(), L = LOOK;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const sx = (x) => (x - ctr[0]) * cam.s + W / 2, sy = (y) => (y - ctr[1]) * cam.s + H / 2;
-    const ink = L.ink;
-    const fam = L.font || FONT, wgt = L.weight || 500;
+    const ink = INK, fam = FACE;
     const occ = new Map(); const CELL = 16;
     const free = (x0, y0, x1, y1) => {
       for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++)
@@ -532,13 +401,11 @@
           const k = gx * 4096 + gy; let Lc = occ.get(k); if (!Lc) occ.set(k, (Lc = [])); Lc.push(r);
         }
     };
-    // with the plate down, only what shows through the window is lettered
-    const inWindow = (x, y) => !(L.plate && plate && plateA > 0.5) || ((x - plate.x) / plate.rx) ** 2 + ((y - plate.y) / plate.ry) ** 2 < 0.92;
     // block UI-covered strips so labels never hide under the sheet / bar
-    take(-1000, -1000, W + 1000, insets.top); take(-1000, H - insets.bottom, W + 1000, H + 1000);
+    take(-1000, -1000, W + 1000, insets.top); take(-1000, H - insets.bottom, W + 1000, H + 1000); take(-1000, -1000, insets.left, H + 1000);
     if (focus) { const fx = sx(G.xy[focus.idx * 2]), fy = sy(G.xy[focus.idx * 2 + 1]); take(fx - 12, fy - 12, fx + 12, fy + 12); }
-    // your walk this session: faint dashes between the points you've stood on (Netscape shows it as visited links instead)
-    if (trail && trail.length > 1 && !L.wordColor) {
+    // your walk this session: faint dashes between the points you've stood on
+    if (trail && trail.length > 1) {
       ctx.save();
       ctx.setLineDash([3, 5]); ctx.lineWidth = 1.2;
       ctx.strokeStyle = `rgba(${ink},0.32)`;
@@ -550,18 +417,17 @@
     // the family you're in: its centre, and the ring through the node you're on
     let hereR = -1, homeT = null;
     if (focus) homeT = G.treeOf.get(focus.root) || null;
-    if (focus && OPT.hereRing && homeT) {
+    if (focus && homeT) {
       const t = homeT, i = focus.idx, cx = sx(t.x), cy = sy(t.y), x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]);
       const r = Math.hypot(x - cx, y - cy);
       if (r > 10) {
         hereR = r;
         ctx.save();
-        ctx.strokeStyle = `rgba(${L.here},0.75)`; ctx.lineWidth = 1.4; ctx.setLineDash(L.hereDash || []);
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = `rgba(${YOU},0.75)`; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
         const lang = G.info.langs[G.lang[i]], yr = G.info.eras[G.lang[i]];
-        let txt = lang + " · " + (yr >= 1990 ? "today" : "c. " + eraLabel(yr));
-        if (L.caps || L.regionCaps) txt = txt.toUpperCase();
-        ctx.font = `600 ${L.regionCaps ? 10 : 11}px ${fam}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        const txt = (lang + " · " + (yr >= 1990 ? "today" : "c. " + eraLabel(yr))).toUpperCase();
+        ctx.font = `600 10px ${fam}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
         const tw = ctx.measureText(txt).width;
         const a0 = Math.atan2(y - cy, x - cx), spots = [];
         for (let k = 0; k <= 12; k++) for (const sg of k ? [1, -1] : [1]) {
@@ -569,10 +435,10 @@
           spots.push([px - tw / 2, py + (Math.sin(ang) > 0 ? 13 : -3)]);
         }
         for (const [tx, ty] of spots) {
-          if (tx < 6 || tx + tw > W - 6 || !inWindow(tx + tw / 2, ty) || !free(tx - 3, ty - 12, tx + tw + 3, ty + 1)) continue;
+          if (tx < 6 || tx + tw > W - 6 || !free(tx - 3, ty - 12, tx + tw + 3, ty + 1)) continue;
           take(tx - 3, ty - 12, tx + tw + 3, ty + 1);
-          ctx.lineWidth = 3; ctx.strokeStyle = L.halo; ctx.lineJoin = "round";
-          ctx.strokeText(txt, tx, ty); ctx.fillStyle = `rgba(${L.here},1)`; ctx.fillText(txt, tx, ty); break;
+          ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.lineJoin = "round";
+          ctx.strokeText(txt, tx, ty); ctx.fillStyle = `rgba(${YOU},1)`; ctx.fillText(txt, tx, ty); break;
         }
         ctx.restore();
       }
@@ -592,81 +458,52 @@
       }
       let home = focus ? focus.root : -1;
       if (home < 0 || !vis.some((v) => v[0].root === home)) {
-        let best = Infinity; const mx = W / 2, my = insets.top + (H - insets.top - insets.bottom) / 2;
+        let best = Infinity; const mx = insets.left + (W - insets.left - insets.right) / 2, my = insets.top + (H - insets.top - insets.bottom) / 2;
         for (const [t, R, cx, cy] of vis) { const d = Math.hypot(cx - mx, cy - my) / R; if (d < best) { best = d; home = t.root; } }
       }
-      const ringRGB = L.ringRGB || ink;
       for (const [t, R, cx, cy] of vis) {
         const ry = G.info.eras[G.lang[t.root]];
         const strong = t.root === home;
-        const rings = [];
         for (const y of ERAS) {
           if (y <= ry + 50) continue;
           const r = t.scale * (T(y) - T(ry)) * cam.s; if (r < 18) continue;
-          rings.push([y, r]);
-          ctx.save();
-          ctx.strokeStyle = `rgba(${ringRGB},${(L.ringA || 0.16) * (strong ? 1 : 0.45)})`; ctx.lineWidth = L.ringDouble ? 0.5 : 0.9;
-          ctx.setLineDash(L.ringDash || []);
+          ctx.strokeStyle = `rgba(${ink},${RINGED * (strong ? 1 : 0.45)})`; ctx.lineWidth = 0.9;
           ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-          if (L.ringDouble) { ctx.beginPath(); ctx.arc(cx, cy, r + 2.5, 0, Math.PI * 2); ctx.stroke(); }
-          ctx.restore();
         }
-        if (!strong) continue;
-        const near = (r) => hereR > 0 && Math.abs(r - hereR) < 16;
-        if (L.years === "roman") { // lettered along the ring, like the plate's tropics
-          for (const [y, r] of rings) if (!near(r) && y < 2000) arcText(yearText(y), cx, cy, r + 5, -Math.PI / 2 - 0.12, `italic 11px ${fam}`, `rgba(${ink},0.85)`);
-        } else if (L.years === "dim") { // an ordinate dimension measured out from the root
-          const a = Math.PI * 0.99, ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, far = rings.length ? rings[rings.length - 1][1] : 0;
-          ctx.save(); ctx.strokeStyle = `rgba(${ink},0.8)`; ctx.fillStyle = `rgba(${ink},0.9)`; ctx.lineWidth = 0.7;
-          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + far * ux, cy + far * uy); ctx.stroke();
-          ctx.font = `9px 'Overpass Mono', monospace`; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-          for (const [y, r] of rings) {
-            const x = cx + r * ux, yy = cy + r * uy;
-            ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x - 7 * ux + 2.5 * nx, yy - 7 * uy + 2.5 * ny); ctx.lineTo(x - 7 * ux - 2.5 * nx, yy - 7 * uy - 2.5 * ny); ctx.closePath(); ctx.fill();
-            const tx = x + 7 * nx, ty = yy - 9;
-            if (free(tx - 34, ty - 6, tx + 2, ty + 6)) { take(tx - 34, ty - 6, tx + 2, ty + 6); ctx.fillText(yearText(y), tx, ty); }
-          }
-          ctx.restore();
-        } else if (L.years === "scale" && focus) { // a graduated rule along the line of descent, every century
+        if (strong && focus) { // a graduated rule along the line of descent, every century
           const i = focus.idx, nx0 = sx(G.xy[i * 2]), ny0 = sy(G.xy[i * 2 + 1]);
           const a = Math.atan2(ny0 - cy, nx0 - cx), ux = Math.cos(a), uy = Math.sin(a), px = -uy, py = ux;
           ctx.save(); ctx.strokeStyle = `rgba(${ink},0.9)`; ctx.fillStyle = `rgba(${ink},1)`; ctx.font = `10px ${fam}`; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+          const lit = focus.order.slice(0, 40).map((j) => [sx(G.xy[j * 2]), sy(G.xy[j * 2 + 1])]);   // a date never sits under a lit mark
           for (let y = Math.ceil((ry + 50) / 100) * 100; y <= 2000; y += 100) {
             const r = t.scale * (T(y) - T(ry)) * cam.s; if (r < 8) continue;
             const big = y % 500 === 0, x = cx + r * ux, yy = cy + r * uy, len = big ? 7 : 4;
             ctx.lineWidth = big ? 0.9 : 0.5; ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + len * px, yy + len * py); ctx.stroke();
-            if (big && y < 2000) { const tx = x + 10 * px, ty = yy + 10 * py; if (free(tx - 30, ty - 6, tx + 2, ty + 6)) { take(tx - 30, ty - 6, tx + 2, ty + 6); ctx.lineWidth = 3; ctx.strokeStyle = L.halo; ctx.strokeText(yearText(y), tx, ty); ctx.fillText(yearText(y), tx, ty); ctx.strokeStyle = `rgba(${ink},0.9)`; } }
+            if (big && y < 2000) { const L = eraLabel(y), tw = ctx.measureText(L).width, tx = x + 10 * px, ty = yy + 10 * py; if (free(tx - tw - 5, ty - 6, tx + 5, ty + 6) && !lit.some(([lx, ly]) => lx > tx - tw - 12 && lx < tx + 12 && Math.abs(ly - ty) < 15)) { take(tx - tw - 5, ty - 6, tx + 5, ty + 6); ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.strokeText(L, tx, ty); ctx.fillText(L, tx, ty); ctx.strokeStyle = `rgba(${ink},0.9)`; } }
           }
           ctx.restore();
-        } else if (L.years !== "scale") {
-          ctx.font = `10px ${L.yearFont || fam}`;
-          for (const [y, r] of rings) {
-            if (near(r)) continue;
-            const Lb = yearText(y), tw = ctx.measureText(Lb).width;
-            const spots = [[cx - tw - 6, cy - r - 2], [cx - tw - 6, cy + r + 12], [cx + r + 3, cy - 2], [cx - r - tw - 3, cy - 2]];
-            for (const [tx, ty] of spots) {
-              if (!inWindow(tx, ty) || !free(tx, ty - 11, tx + tw, ty)) continue;
-              take(tx, ty - 11, tx + tw, ty); ctx.lineWidth = 3; ctx.strokeStyle = L.halo; ctx.strokeText(Lb, tx, ty); ctx.fillStyle = `rgba(${ink},0.7)`; ctx.fillText(Lb, tx, ty); break;
-            }
-          }
         }
       }
     }
-    // region names when zoomed out
+    // region names when zoomed out: across the middle of each group, wrapped, kept on the screen
     if (cam.s < 0.9) {
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      for (const R of G.info.regions) {
-        const fs = Math.max(11, Math.min(18, R.r * cam.s * 0.12));
-        let name = R.name;
-        if (L.headCaps) name = vForU(name); else if (L.caps || L.regionCaps) name = name.toUpperCase();
-        ctx.font = (L.regionCaps ? "" : "600 ") + fs + "px " + fam;
-        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = L.regionCaps ? fs * 0.3 + "px" : "0px";
-        const x = sx(R.x), y = sy(R.y - R.r) - 4, w = ctx.measureText(name).width;
-        if (!free(x - w / 2, y - fs / 2, x + w / 2, y + fs / 2)) continue;
-        take(x - w / 2 - 4, y - fs / 2, x + w / 2 + 4, y + fs / 2);
-        ctx.lineWidth = 3; ctx.strokeStyle = L.halo; ctx.strokeText(name, x, y);
-        ctx.fillStyle = `rgba(${ink},${0.8 - Math.max(0, cam.s - 0.5)})`;
-        ctx.fillText(name, x, y);
+      for (const R of G.regions) {
+        const rr = R.r * cam.s; if (rr < 9) continue;
+        const cx = sx(R.x), cy = sy(R.y); if (cx + rr < 0 || cx - rr > W || cy + rr < insets.top || cy - rr > H - insets.bottom) continue;
+        const words = R.name.toUpperCase().split(" "), lines = [];
+        const fs = Math.max(9, Math.min(17, rr * 0.13)), sp = fs * 0.2;
+        ctx.font = fs + "px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = sp + "px";
+        const room = Math.max(rr * 1.7, 60);
+        for (const w of words) { const l = lines.length && lines[lines.length - 1] + " " + w; if (l && ctx.measureText(l).width <= room) lines[lines.length - 1] = l; else lines.push(w); }
+        const w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * fs * 1.25;
+        const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, cy));
+        if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr) continue;
+        // beside its own middle if a bigger group's name is there already
+        const y = [y0, y0 - h * 1.1, y0 + h * 1.1].find((v) => free(x - w / 2, v - h / 2, x + w / 2, v + h / 2)); if (y == null) continue;
+        take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
+        ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${0.85 - Math.max(0, cam.s - 0.5)})`;
+        lines.forEach((l, k) => { const ly = y - h / 2 + (k + 0.5) * fs * 1.25; ctx.strokeText(l, x + sp / 2, ly); ctx.fillText(l, x + sp / 2, ly); });
       }
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
     }
@@ -708,45 +545,33 @@
       if (seen.has(i)) continue; seen.add(i);
       const x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]);
       if (x < -40 || x > W + 40 || y < -20 || y > H + 20) continue;
-      if (!inWindow(x, y)) continue;
       const isLit = focus && focus.lit.has(i);
-      if (!isLit && !OPT.showQuiet && G.quiet(i)) continue;
+      if (!isLit && G.quiet(i)) continue;
       if (!isLit && !shown(i)) continue;
-      if (focus && !OPT.otherFamilies && !isLit && G.tree && G.tree[i] !== G.tree[focus.idx]) continue;
-      const isWord = G.lang[i] === 0;
+      const isWord = G.bit[G.lang[i]] > 0;          // the four languages upright, every older form in italic
       const big = isLit && i === focus.idx;
-      let fs = big ? 15 : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS;
-      let txt = G.labels[i];
-      let spaced = 0;
-      if (big && L.headCaps) { txt = vForU(txt); fs = 22; spaced = 0.4; }
-      else if (L.caps) { txt = txt.toUpperCase(); fs = Math.max(9.5, fs - 1.5); }
-      ctx.font = (big ? "700 " : isWord ? wgt + " " : "italic " + wgt + " ") + fs + "px " + fam;
-      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = spaced ? fs * spaced + "px" : "0px";
+      const fs = big ? 15 * FS : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS;
+      const txt = G.labels[i];
+      ctx.letterSpacing = "0.01px";   // any spacing at all switches off the italic's swash ligatures, which garble old spellings
+      ctx.font = (big ? "700 " : isWord ? "" : "italic ") + fs + "px " + fam;
       const w = ctx.measureText(txt).width;
       const dot = Math.max(1, Math.min(34, (1 + G.emph[i] / 40) * (isLit ? Math.max(2.4, Math.min(8, cam.s * 0.34)) : Math.max(0.9, Math.min(7, cam.s * 0.3)))));
-      const pr = big ? Math.max(13, Math.min(17, dot) / 2 + 3) : Math.min(17, Math.max(2, dot)) / 2 + 3;
-      // try right, then left, then above (a lettered head goes above, spread over the land)
-      const spots = spaced ? [[x - w / 2, y - pr - fs - 6, x + w / 2, y - pr - 4]] : [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
+      const dr = Math.max(1.5, dot * 0.43), pr = Math.max(big ? 15 : 4, dr + 3);   // a name never sits under a dot, and vice versa
+      // try right, then left, then above
+      const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
       let ok = null;
-      const dr = Math.max(1.5, dot * 0.43); // a name never sits under another node's dot, and vice versa
       if (cam.s >= READ_ZOOM && !isLit && !free(x - dr, y - dr, x + dr, y + dr)) continue;
-      for (const s of spots) if (free(s[0], s[1], s[2], s[3]) || (spaced && s === spots[0])) { ok = s; break; }
+      for (const s of spots) if (free(s[0], s[1], s[2], s[3])) { ok = s; break; }
       if (!ok) continue;
       take(ok[0] - 2, ok[1], ok[2] + 2, ok[3]);
       take(x - pr, y - pr, x + pr, y + pr);
       labelHits.push([ok[0] - 4, ok[1] - 4, ok[2] + 4, ok[3] + 4, i]);
-      const famRGB = rgbOf(G.pal[G.meta[i * 2]]);
       const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1);
-      if (cam.s >= READ_ZOOM) drawDot(x, y, dr, rgbOf(dotRGB(i)), isLit ? 1 : a); // a named dot at full strength
-      let colr;
-      if (isWord) colr = L.wordColor ? L.wordColor(i) : ink;
-      else colr = isLit && L.litAncRGB ? L.litAncRGB : L.ancRGB || (L.ancInk ? ink : famRGB);
-      if (big && !L.wordColor) colr = ink;
-      if (big && L.wordColor) colr = L.you;
-      texts.push([ctx.font, txt, ok[0], (ok[1] + ok[3]) / 2, `rgba(${colr},${a})`, L.underline && isWord, spaced ? fs * spaced : 0]);
+      if (cam.s >= READ_ZOOM) drawDot(x, y, dr, i, isLit ? 1 : a); // a named dot at full strength
+      texts.push([ctx.font, txt, ok[0], (ok[1] + ok[3]) / 2, `rgba(${ink},${a})`]);
       placed++;
       // up close the map reads like the dictionary: a one-line meaning under the label
-      if ((!focus || OPT.glossFocused) && cam.s > GLOSS_ZOOM && placed < 60) {
+      if (!focus && cam.s > GLOSS_ZOOM && placed < 60) {
         const g = glossOf(i);
         if (g) {
           ctx.font = "italic 11px " + fam;
@@ -754,61 +579,35 @@
           const gw = ctx.measureText(gt).width, gx = ok[0], gy = ok[3] + 2;
           if (free(gx, gy, gx + gw, gy + 13)) {
             take(gx, gy, gx + gw, gy + 13);
-            texts.push([ctx.font, gt, gx, gy + 6.5, `rgba(${ink},${0.62 * a})`, false, 0]);
+            texts.push([ctx.font, gt, gx, gy + 6.5, `rgba(${ink},${0.62 * a})`]);
           }
         }
       }
     }
     // a soft halo keeps text legible over dots and lines
-    ctx.lineWidth = 3; ctx.strokeStyle = L.halo; ctx.lineJoin = "round";
-    for (const [f, t, x, y, col, ul, ls] of texts) {
-      ctx.font = f; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = ls ? ls + "px" : "0px";
-      ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y);
-      if (ul) { const w = ctx.measureText(t).width; ctx.fillRect(x, y + 6, w, 1); }
-    }
-    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
-    // search matches: marked where they live (in the look's colour for you); off-screen ones point the way
-    const markList = (marks || []).slice(0, 12);
-    if (ping >= 0 && !markList.includes(ping)) markList.unshift(ping);
-    if (markList.length) {
-      const top = insets.top + 10, bot = H - insets.bottom - 10;
-      const on = !L.blink || Math.floor(performance.now() / 500) % 2 === 0;
-      for (const m of markList) {
-        const x = sx(G.xy[m * 2]), y = sy(G.xy[m * 2 + 1]);
-        if (x > 8 && x < W - 8 && y > top && y < bot) {
-          if (L.blink) { if (on) { ctx.fillStyle = `rgba(${L.you},0.85)`; ctx.fillRect(x - 6, y - 6, 12, 12); } }
-          else if (L.focusMark === "cloud") youMark(x, y, 8, "cloud");
-          else { const t = (performance.now() % 1400) / 1400; ctx.strokeStyle = `rgba(${L.you},${m === ping ? 1 - t : 0.9})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, m === ping ? 6 + 18 * t : 10, 0, Math.PI * 2); ctx.stroke(); }
-        } else if (m === markList[0]) {
-          const cx = W / 2, cy = (top + bot) / 2, dx = x - cx, dy = y - cy;
-          const k = Math.min((W / 2 - 18) / Math.abs(dx || 1e-6), ((bot - top) / 2 - 18) / Math.abs(dy || 1e-6));
-          const ax = cx + dx * k, ay = cy + dy * k, ang = Math.atan2(dy, dx);
-          ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
-          ctx.fillStyle = `rgba(${L.you},0.95)`;
-          ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
-          ctx.restore();
-        }
+    ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.lineJoin = "round";
+    for (const [f, t, x, y, col] of texts) { ctx.font = f; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); }
+    // search matches, circled where they live; an arrow points to the first when it is off the screen
+    ctx.strokeStyle = ctx.fillStyle = `rgba(${YOU},0.9)`;
+    (marks || []).slice(0, 12).forEach((m, k) => {
+      const top = insets.top + 10, bot = H - insets.bottom - 10, x = sx(G.xy[m * 2]), y = sy(G.xy[m * 2 + 1]);
+      if (x > 8 && x < W - 8 && y > top && y < bot) { ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke(); }
+      else if (!k) {
+        const cx = W / 2, cy = (top + bot) / 2, dx = x - cx, dy = y - cy, r = Math.min((W / 2 - 18) / Math.abs(dx || 1e-6), ((bot - top) / 2 - 18) / Math.abs(dy || 1e-6));
+        ctx.save(); ctx.translate(cx + dx * r, cy + dy * r); ctx.rotate(Math.atan2(dy, dx));
+        ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       }
-      dirty = true; // keep pulsing
+    });
+    if (focus) { // where you are standing: a double ring
+      const x = sx(G.xy[focus.idx * 2]), y = sy(G.xy[focus.idx * 2 + 1]);
+      ctx.strokeStyle = `rgba(${YOU},1)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.stroke();
+      ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x, y, 14, 0, 7); ctx.stroke();
     }
-    if (focus) { // the mark of where you are standing
-      const i = focus.idx, x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]);
-      youMark(x, y, L.focusMark === "square" ? 8 : 10, L.focusMark || "circle");
-      if (L.focusMark === "cloud") { ctx.save(); ctx.strokeStyle = `rgba(${L.you},1)`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x + 16, y - 10); ctx.lineTo(x + 23, y - 22); ctx.lineTo(x + 30, y - 10); ctx.closePath(); ctx.stroke(); ctx.restore(); }
-      // the family's root is the brass rivet the disc turns on
-      if (L.rivet && homeT) {
-        const rx = sx(homeT.x), ry = sy(homeT.y), g = ctx.createRadialGradient(rx - 2, ry - 2, 0.5, rx, ry, 7);
-        g.addColorStop(0, "#f6dc95"); g.addColorStop(0.55, "#c7963e"); g.addColorStop(1, "#7d5a1d");
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(rx, ry, 6.5, 0, 7); ctx.fill(); ctx.strokeStyle = "#5a3f12"; ctx.lineWidth = 0.6; ctx.stroke();
-      }
-    }
-    drawPlate(sx, sy);
   }
 
   // glosses come from the per-node detail chunks; fetched on demand, drawn when they land
   const GLOSS_ZOOM = 9;
-  // presentation options (kept switchable while the look is being settled)
-  const OPT = { glossFocused: false, hereRing: true, otherFamilies: true, showQuiet: false };
+  const OPT = { showQuiet: false };
   const READ_ZOOM = 2; // from here every node is a label candidate
   function glossOf(i) {
     const c = Math.floor(i / G.info.chunk);
@@ -840,12 +639,13 @@
       dirty = true;
       if (Math.hypot(glide.vx, glide.vy) < 0.015) { glide = null; if (onInteract) onInteract(false); }
     }
+    if (!viewport) for (const k in aim) if (insets[k] !== aim[k]) { insets[k] += (aim[k] - insets[k]) * 0.22; if (Math.abs(aim[k] - insets[k]) < 0.5) insets[k] = aim[k]; dirty = true; }
     if (labStale && !anim && !glide && performance.now() - lastInput >= 140) dirty = true; // motion settled: letter afresh
     if (dirty) { dirty = false; draw(); if (onDraw) onDraw(); }
     requestAnimationFrame(frame);
   }
   function flyTo(x, y, s, dur) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) dur = 0;
+    if (reduced()) dur = 0;
     const dist = Math.hypot(x - cam.x, y - cam.y) * Math.min(cam.s, s);
     const dip = dist > Math.max(W, H) * 1.5 ? Math.min(3, Math.log(dist / Math.max(W, H))) : 0;
     if (anim && anim.done) anim.done(); // a newer flight supersedes the old one
@@ -855,11 +655,11 @@
     dirty = true;
     return p;
   }
-  function fitScale() { const b = G.info.bounds; return Math.min(W, H - insets.top - insets.bottom) / (b[2] - b[0]) * 0.98; }
+  function fitScale() { return Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom) / (2 * G.info.radius) * 0.98; }
 
   // ---- interaction ------------------------------------------------------------------------
   function toWorld(px, py) {
-    const ctr = [cam.x, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
+    const ctr = [cam.x + (insets.right - insets.left) / 2 / cam.s, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
     return [(px - W / 2) / cam.s + ctr[0], (py - H / 2) / cam.s + ctr[1]];
   }
   function pick(px, py) {
@@ -879,7 +679,7 @@
       const c = gx + gy * G.gw;
       for (let k = G.cellStart[c]; k < G.cellStart[c + 1]; k++) {
         const i = G.cellItems[k];
-        if (!OPT.showQuiet && G.quiet(i) && !(focus && focus.lit.has(i))) continue;
+        if (G.quiet(i) && !(focus && focus.lit.has(i))) continue;
         if (!shown(i) && !(focus && focus.lit.has(i))) continue;
         // bigger dots are easier to hit
         const d = Math.hypot(G.xy[i * 2] - wx, G.xy[i * 2 + 1] - wy) - (G.emph[i] / 400) * rad;
@@ -941,7 +741,7 @@
           const dt = Math.max(16, last[0] - first[0]);
           v = [(last[1] - first[1]) / dt, (last[2] - first[2]) / dt];
         }
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reduce = reduced();
         if (v && Math.hypot(v[0], v[1]) > 0.3 && !reduce) { const cap = 4.5, sp = Math.hypot(v[0], v[1]), f = sp > cap ? cap / sp : 1; glide = { vx: v[0] * f, vy: v[1] * f, t: now }; dirty = true; }
         else if (onInteract) onInteract(false);
         samples = [];
@@ -1006,31 +806,25 @@
 
   function buildFocus(idx, extra) {
     const lit = new Set([idx]); const order = [idx];
-    const segs = [];
-    const ink = LOOK.litRGB ? LOOK.litRGB.split(",").map((v) => v / 255) : isDark() ? [0.96, 0.92, 0.84] : [0.2, 0.16, 0.1];
+    const strong = [], weak = [];   // the line of descent; everything else it touches
     const add = (i) => { if (!lit.has(i)) { lit.add(i); order.push(i); } };
     // ancestors (every route), nearest first
     const q = [idx]; const seenA = new Set([idx]);
     while (q.length && seenA.size < 200) {
       const x = q.shift();
       for (const p of upAll(x)) {
-        segs.push([x, p, ...(G.parent[x] === p ? ink : segRGB(p))]);
+        (G.parent[x] === p ? strong : weak).push([x, p, G.parent[x] === p && borrowed(x)]);
         if (!seenA.has(p)) { seenA.add(p); add(p); q.push(p); }
       }
     }
     // what grew out of it (one generation; more for ancestors)
     const kids = downAll(idx);
-    const isWord = G.lang[idx] === 0;
-    for (const k of kids.slice(0, isWord ? 60 : 120)) { segs.push([k, idx, ...segRGB(k)]); add(k); }
-    if (!isWord) for (const k of kids.slice(0, 40)) for (const g of downAll(k).slice(0, 20)) { segs.push([g, k, ...segRGB(g)]); add(g); }
-    if (extra) for (const e of extra) { segs.push([e[0], e[1], ...e[2]]); add(e[0]); add(e[1]); }
+    const isWord = G.bit[G.lang[idx]] > 0;
+    for (const k of kids.slice(0, isWord ? 60 : 120)) { weak.push([k, idx, G.parent[k] === idx && borrowed(k)]); add(k); }
+    if (!isWord) for (const k of kids.slice(0, 40)) for (const g of downAll(k).slice(0, 20)) { weak.push([g, k, G.parent[g] === k && borrowed(g)]); add(g); }
+    if (extra) for (const e of extra) { strong.push([e[0], e[1]]); add(e[0]); add(e[1]); }
     let root = idx; while (G.parent[root] >= 0) root = G.parent[root];
-    const L = dynLines(segs);
-    const pts = order.map((i) => i);
-    const pp = new Float32Array(pts.length * 2), pc = new Float32Array(pts.length * 3), ps = new Float32Array(pts.length);
-    pts.forEach((i, k) => { pp[k * 2] = G.xy[i * 2]; pp[k * 2 + 1] = G.xy[i * 2 + 1]; const c = dotRGB(i); pc[k * 3] = c[0]; pc[k * 3 + 1] = c[1]; pc[k * 3 + 2] = c[2]; ps[k] = G.emph[i] + (i === idx ? 60 : 0); });
-    const geo = { bp: buf(L.p), bc: buf(L.c), n: L.n, pp: buf(pp), pc: buf(pc), ps: buf(ps), np: pts.length };
-    return { idx, lit, order, geo, root };
+    return { idx, lit, order, geo: litGeo(strong, weak, order, idx), root, extra: extra || null };
   }
 
   // ---- tracing a line of descent (the search flight) -----------------------------
@@ -1038,47 +832,41 @@
   // ancestor down to the word, then settle on the word. Any touch skips ahead.
   let traceToken = 0;
   function pathFocus(list) {
-    const ink = LOOK.litRGB ? LOOK.litRGB.split(",").map((v) => v / 255) : isDark() ? [0.96, 0.92, 0.84] : [0.2, 0.16, 0.1];
     const segs = [];
-    for (let k = 1; k < list.length; k++) segs.push([list[k], list[k - 1], ...ink]);
+    for (let k = 1; k < list.length; k++) segs.push([list[k], list[k - 1], borrowed(list[k])]);
     const head = list[list.length - 1];
-    const L = dynLines(segs);
-    const pp = new Float32Array(list.length * 2), pc = new Float32Array(list.length * 3), ps = new Float32Array(list.length);
-    list.forEach((i, k) => { pp[k * 2] = G.xy[i * 2]; pp[k * 2 + 1] = G.xy[i * 2 + 1]; const c = dotRGB(i); pc[k * 3] = c[0]; pc[k * 3 + 1] = c[1]; pc[k * 3 + 2] = c[2]; ps[k] = G.emph[i] + (i === head ? 60 : 20); });
-    const order = list.slice().reverse();
-    return { idx: head, lit: new Set(list), order, root: list[0], geo: { bp: buf(L.p), bc: buf(L.c), n: L.n, pp: buf(pp), pc: buf(pc), ps: buf(ps), np: list.length }, tracing: true };
+    return { idx: head, lit: new Set(list), order: list.slice().reverse(), root: list[0], geo: litGeo(segs, [], list, head), tracing: true };
   }
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a pause that ends at once when the trace is superseded (a touch, another word)
+  const sleep = (ms, my) => new Promise((r) => { const t0 = performance.now(), f = () => (my !== traceToken || performance.now() - t0 >= ms ? r() : setTimeout(f, 40)); f(); });
   RM.trace = async function (idx, opts) {
     if (!G || idx < 0) return;
     const onStep = opts && opts.onStep;
     const my = ++traceToken;
     traceTarget = idx;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = reduced();
     const chain = [idx].concat(RM.lineage(idx)).slice(0, 9).reverse(); // oldest … word
     if (reduce || chain.length < 3) return RM.focus(idx, { fly: true, fromTrace: true });
     // 1) frame the lineage
-    focus = pathFocus(chain.slice(0, 1));
+    light(pathFocus(chain.slice(0, 1)));
     RM.fit(chain, 950);
     await new Promise((r) => { const f = () => (!anim || my !== traceToken ? r() : setTimeout(f, 30)); f(); });
     // 2) light it generation by generation, slowly enough to read what happened at each step
     const step = (opts && opts.step) || 1300;
     for (let k = 1; k <= chain.length; k++) {
       if (my !== traceToken) return;
-      focus = pathFocus(chain.slice(0, k));
-      dirty = true;
+      light(pathFocus(chain.slice(0, k)));
       if (onStep) onStep({ i: chain[k - 1], parent: k > 1 ? chain[k - 2] : -1, k, n: chain.length });
-      await sleep(k === 1 ? step * 0.8 : step);
+      await sleep(k === 1 ? step * 0.8 : step, my);
     }
     if (my !== traceToken) return;
     // 3) settle on the word with its full neighbourhood lit
-    await sleep(120);
+    await sleep(120, my);
     if (my !== traceToken) return;
     traceTarget = -1;
     if (onStep) onStep(null);
     return RM.focus(idx, { fly: true, dur: 900, fromTrace: true });
   };
-  RM.cancelTrace = function () { traceToken++; };
   RM.traceLength = function (idx) { return G && idx >= 0 ? Math.min(9, 1 + RM.lineage(idx).length) : 0; };
   RM.setOptions = function (o) { const q = OPT.showQuiet; Object.assign(OPT, o || {}); if (G && OPT.showQuiet !== q) buildBuffers(); dirty = true; };
 
@@ -1097,45 +885,45 @@
     P_PT = prog(VS_PT, FS_PT); P_LN = prog(VS_LN, FS_LN);
     glc.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ctxLost = true; });
     glc.addEventListener("webglcontextrestored", () => {
-      ctxLost = false;
+      ctxLost = false; B = {};
       P_PT = prog(VS_PT, FS_PT); P_LN = prog(VS_LN, FS_LN);
-      if (G) { buildBuffers(); if (focus) { const ex = focus.extra; focus = buildFocus(focus.idx, ex); focus.extra = ex; } if (globalPairs) RM.setGlobal(globalPairs); }
+      if (G) { buildBuffers(); if (focus) { focus.geo = null; light(buildFocus(focus.idx, focus.extra)); } }
       dirty = true;
     });
     resize();
     window.addEventListener("resize", resize);
     if (window.ResizeObserver) new ResizeObserver(resize).observe(el); // the map also changes size without a window resize (installed-app height fix)
+    if (document.fonts) document.fonts.addEventListener("loadingdone", () => { dirty = true; });   // names are lettered again once the face arrives
     bindInput();
     load().then(() => {
       buildBuffers();
       cam.s = fitScale(); cam.x = 0; cam.y = 0;
       requestAnimationFrame(frame);
-      const rebuild = () => { buildBuffers(); if (focus) focus = buildFocus(focus.idx, focus.extra); dirty = true; };
-      new MutationObserver(rebuild).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rebuild);
       readyResolve(RM);
       if (opts && opts.onReady) opts.onReady();
     }).catch((err) => { el.classList.add("map-failed"); console.error(err); });
   };
-  RM.find = function (w) { if (!G) return -1; const i = G.word.get(w); if (i != null) return i; const j = G.wordLC.get(String(w).toLowerCase()); return j == null ? -1 : j; };
-  // a word in another language (the reader's French / German): exact, then case-folded
+  // a word's point: exact spelling, then case-folded. Of several entries spelled alike, the one with
+  // the most descendants (then one with a history) stands for the word.
   const byLang = new Map();
+  const outranks = (a, b) => (G.meta[a * 2 + 1] - G.meta[b * 2 + 1] || G.quiet(b) - G.quiet(a) || (G.parent[a] >= 0) - (G.parent[b] >= 0)) > 0;
   RM.findIn = function (langName, w) {
     if (!G) return -1;
     let m = byLang.get(langName);
     if (!m) {
-      m = new Map(); byLang.set(langName, m);
+      byLang.set(langName, (m = { exact: new Map(), lower: new Map() }));
       const li = G.info.langs.indexOf(langName);
-      if (li >= 0) for (let i = 0; i < G.N; i++) if (G.lang[i] === li) { const t = G.labels[i]; if (!m.has(t)) m.set(t, i); const lc = t.toLowerCase(); if (!m.has(lc)) m.set(lc, i); }
+      const put = (map, k, i) => { const j = map.get(k); if (j == null || outranks(i, j)) map.set(k, i); };
+      if (li >= 0) for (let i = 0; i < G.N; i++) if (G.lang[i] === li) { put(m.exact, G.labels[i], i); put(m.lower, G.labels[i].toLowerCase(), i); }
     }
-    const i = m.get(w); if (i != null) return i;
-    const j = m.get(String(w).toLowerCase()); return j == null ? -1 : j;
+    return m.exact.get(w) ?? m.lower.get(String(w).toLowerCase()) ?? -1;
   };
-  RM.setInsets = function (o) { Object.assign(appInsets, o); if (!viewport) { Object.assign(insets, appInsets); dirty = true; } };
+  RM.find = function (w) { return RM.findIn("English", w); };
+  RM.setInsets = function (o) { Object.assign(appInsets, NONE, o); if (!viewport) { Object.assign(aim, appInsets); if (reduced()) Object.assign(insets, aim); dirty = true; } };
   // a division's window onto the map: frame, letter and hit-test only within [top, H - bottom]
   RM.setViewport = function (v) {
     viewport = v ? { top: v.top || 0, bottom: v.bottom || 0, left: v.left || 0, right: v.right || 0 } : null;
-    Object.assign(insets, viewport ? { top: viewport.top, bottom: viewport.bottom } : appInsets);
+    Object.assign(aim, viewport || appInsets); Object.assign(insets, aim);
     // clip every layer (ground, dots, names) to the window: a compositor clip, nothing redrawn
     const host = glc && glc.parentElement;
     if (host) host.style.clipPath = viewport ? `inset(${viewport.top}px ${viewport.right}px ${viewport.bottom}px ${viewport.left}px)` : "";
@@ -1149,8 +937,7 @@
   RM.setScene = function (sc, dur) {
     if (!G || !sc) return Promise.resolve();
     traceToken++;
-    focus = sc.idx >= 0 ? buildFocus(sc.idx, sc.extra) : null;
-    if (focus && sc.extra) focus.extra = sc.extra;
+    light(sc.idx >= 0 ? buildFocus(sc.idx, sc.extra) : null);
     marks = sc.marks && sc.marks.length ? sc.marks.slice() : null;
     if (sc.trail !== undefined) RM.setTrail(sc.trail);
     dirty = true;
@@ -1159,24 +946,13 @@
   RM.focus = function (idx, o) {
     if (!G || idx < 0) return Promise.resolve();
     if (!(o && o.fromTrace)) { traceToken++; traceTarget = -1; } // a plain focus supersedes a running trace
-    focus = buildFocus(idx, null);
-    focus.extra = null;
-    if ((!o || o.fly !== false) && LOOK.plate && plate) {
-      const t = G.treeOf.get(focus.root);
-      if (t) {
-        const d = Math.hypot(G.xy[idx * 2] - t.x, G.xy[idx * 2 + 1] - t.y);
-        const s = Math.max(0.3, Math.min(40, (Math.min(plate.rx, plate.ry) * 0.8) / Math.max(d, t.R * 0.35)));
-        const x = t.x - (plate.x - W / 2) / s, y = t.y - (plate.y - H / 2) / s - (insets.bottom - insets.top) / 2 / s;
-        dirty = true;
-        return flyTo(x, y, s, o && o.dur);
-      }
-    }
+    light(buildFocus(idx, null));
     if (!o || o.fly !== false) {
       // frame the node with its lineage: zoom so the nearest ancestors fit
       const anc = RM.lineage(idx).slice(0, 4);
       let span = 6;
       for (const a of anc) span = Math.max(span, Math.hypot(G.xy[a * 2] - G.xy[idx * 2], G.xy[a * 2 + 1] - G.xy[idx * 2 + 1]));
-      const avail = Math.min(W, H - insets.top - insets.bottom);
+      const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
       const s = Math.max(1.2, Math.min(28, (avail * 0.42) / span));
       dirty = true;
       return flyTo(G.xy[idx * 2], G.xy[idx * 2 + 1], s, o && o.dur);
@@ -1188,17 +964,15 @@
   function chainEnd(i) { return traceTarget >= 0 ? traceTarget : i; }
   RM.loaded = function () { return !!(G && B.pos); };
   RM.build = function () { return G && G.info.build; };   // the reader's lexicon stores indices from one build
-  RM.setExtra = function (pairs) { // [[a, b, [r,g,b]]…] drawn with the focus (lens overlays)
+  RM.setExtra = function (pairs) { // [[a, b]…] drawn at full strength with the focus (a doublet's fork)
     if (!focus) return;
-    focus = buildFocus(focus.idx, pairs);
-    focus.extra = pairs;
-    dirty = true;
+    light(buildFocus(focus.idx, pairs));
   };
   RM.fit = function (idxs, dur) { // frame a set of nodes
     if (!G || !idxs.length) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const i of idxs) { const x = G.xy[i * 2], y = G.xy[i * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    const availH = H - insets.top - insets.bottom, availW = W - (viewport ? viewport.left + viewport.right : 0);
+    const availH = H - aim.top - aim.bottom, availW = W - aim.left - aim.right;
     const s = Math.max(0.08, Math.min(28, Math.min(availW / Math.max(8, x1 - x0), availH / Math.max(8, y1 - y0)) * 0.78));
     flyTo((x0 + x1) / 2, (y0 + y1) / 2, s, dur);
   };
@@ -1207,9 +981,9 @@
   RM.frameFamily = function (i) {
     if (!G || i < 0) return Promise.resolve();
     let r = i; while (G.parent[r] >= 0) r = G.parent[r];
-    const t = G.treeOfRoot.get(r);
-    const availH = H - insets.top - insets.bottom;
-    if (t) return flyTo(t.x, t.y, Math.max(0.08, Math.min(40, Math.min(W, availH) / (2 * t.R) * 0.92)), 800);
+    const t = G.treeOf.get(r);
+    const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
+    if (t) return flyTo(t.x, t.y, Math.max(0.08, Math.min(40, avail / (2 * t.R) * 0.92)), 800);
     const pts = [r]; const q = [r];
     while (q.length && pts.length < 400) { const x = q.shift(); for (let k = G.kidStart[x]; k < G.kidStart[x + 1]; k++) { pts.push(G.kids[k]); q.push(G.kids[k]); } }
     RM.fit(pts, 800); return new Promise((res) => setTimeout(res, 820));
@@ -1218,55 +992,39 @@
     if (!G || i < 0) return Promise.resolve();
     const x = G.xy[i * 2], y = G.xy[i * 2 + 1];
     let best = null, bd = Infinity;
-    for (const R of G.info.regions) { const d = Math.hypot(R.x - x, R.y - y) / R.r; if (d < bd) { bd = d; best = R; } }
+    for (const R of G.regions) { const d = Math.hypot(R.x - x, R.y - y) / R.r; if (d < bd) { bd = d; best = R; } }
     if (!best || bd > 1.2) return RM.overview();
-    const availH = H - insets.top - insets.bottom;
-    return flyTo(best.x, best.y, Math.min(W, availH) / (2 * best.r) * 0.95, 850);
+    const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
+    return flyTo(best.x, best.y, avail / (2 * best.r) * 0.95, 850);
   };
-  RM.setGlobal = function (pairs) { // [[a, b, [r,g,b]]…] or null
-    globalPairs = pairs;
-    if (!G || !pairs || !pairs.length) { globalGeo = null; dirty = true; return; }
-    const L = dynLines(pairs.map((p) => [p[0], p[1], ...p[2]]));
-    globalGeo = { bp: buf(L.p), bc: buf(L.c), n: L.n };
-    dirty = true;
-  };
-  RM.xy = function (i) { return [G.xy[i * 2], G.xy[i * 2 + 1]]; };
   RM.label = function (i) { return G ? G.labels[i] : ""; };
   // hide languages (bits: 1 English, 2 French, 4 German, 8 Latin); nothing moves
   RM.setHidden = function (bits) {
-    hideBits = bits & 15; dirty = true;
-    if (hideBits && G && !G.mask && !G.maskP) G.maskP = RM.fetchGraph("langmask.bin").then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) { G.mask = new Uint8Array(b); maskBuffers(); dirty = true; } }).catch(() => {});
+    bits &= 15; if (bits === hideBits) return;
+    hideBits = bits; dirty = true;
+    if (G && B.pos) { countSizes(); sizeBuffer(); }   // dots are sized by the languages shown
+    if (G && B.pos && hideBits && !B.masked) maskBuffers();
   };
   RM.atOverview = function () { return !!G && !focus && cam.s <= fitScale() * 1.15; };
   RM.treeOf = function (i) { return G && i >= 0 ? G.tree[i] : -1; }; // the root of a point's tree (its family)
   RM.langName = function (i) { return G ? G.info.langs[G.lang[i]] : ""; };
-  RM.size = function (i) { return G ? G.meta[i * 2 + 1] : 0; };
+  RM.under = function (i) { return G ? G.under[i] : 0; };         // words of the languages shown that descend from it
   RM.fetchGraph = function (p) { return fetch("graph/" + p + "?v=" + V); }; // files beside the map's, cached with its build
 
-  RM.clearFocus = function () { focus = null; dirty = true; };
-  RM.overview = function (dur) { if (!G) return Promise.resolve(); focus = null; return flyTo(0, 0, fitScale(), dur == null ? 900 : dur); };
+  RM.clearFocus = function () { light(null); };
+  RM.overview = function (dur) { if (!G) return Promise.resolve(); traceToken++; light(null); return flyTo(0, 0, fitScale(), dur == null ? 900 : dur); };
   RM.info = function (i) {
     if (!G || i < 0) return null;
     return { idx: i, label: G.labels[i], lang: G.info.langs[G.lang[i]], family: G.info.families[G.meta[i * 2]], fam: G.meta[i * 2],
-      year: G.info.eras[G.lang[i]], parent: G.parent[i], isWord: G.lang[i] === 0, size: G.meta[i * 2 + 1] };
+      year: G.info.eras[G.lang[i]], parent: G.parent[i], isWord: G.lang[i] === 0, mark: G.mark[G.lang[i]], under: G.under[i],
+      four: window.Kit.LANGS.find((l) => l.bit === G.bit[G.lang[i]]) || null };   // which of the four languages it is in, if any
   };
-  RM.colorOf = function (fam) { return (LOOK.pal || (isDark() ? DARK : LIGHT))[fam]; };
-  RM.setTrail = function (list) { trail = list && list.slice(); visited.clear(); (trail || []).forEach((i) => visited.add(i)); dirty = true; };
+  // points spelled the same in the same language (bat the animal, bat the club), biggest first
+  RM.spelledAlike = function (i) { const out = [], t = G.labels[i], l = G.lang[i]; for (let j = 0; j < G.N; j++) if (G.lang[j] === l && G.labels[j] === t) out.push(j); return out.sort((a, b) => (outranks(a, b) ? -1 : 1)); };
+  RM.families = function () { return G.info.families.map((name, k) => ({ name, color: PAL[k] })); };   // for the key
+  RM.colorOf = function (i) { return PAL[G.branch[i]]; };   // the wash of the branch a point belongs to
+  RM.setTrail = function (list) { trail = list && list.slice(); dirty = true; };
   RM.setMarks = function (list) { marks = list && list.length ? list.slice() : null; dirty = true; };
-  // the planisphere's window (screen px): {x, y, rx, ry}; show(false) lifts the plate while you explore
-  RM.setPlate = function (p) { if (p) plate = p; plateWant = p ? 1 : 0; dirty = true; };
-  RM._plate = function () { return { plate, plateA, plateWant, look: LOOK && LOOK.plate }; };
-  RM.showPlate = function (on) { plateWant = on && plate ? 1 : 0; dirty = true; };
-  RM.lookNames = function () { return Object.keys(LOOKS); };
-  RM.setLook = function (name) {
-    LOOK = LOOKS[name] || LOOKS.planisphere; drawUnder.pat = null;
-    if (!LOOK.plate) plateWant = 0;
-    if (G && B.pos) { buildBuffers(); if (focus) focus = buildFocus(focus.idx, focus.extra); }
-    dirty = true;
-  };
-  RM.ping = function (i) { ping = i == null ? -1 : i; dirty = true; };
-  RM.starts = function () { return G ? G.info.starts || [] : []; };
-  RM.families = function () { return G ? G.info.families : []; };
   RM.details = function (i) {
     const c = Math.floor(i / G.info.chunk);
     if (!G.chunks.has(c)) {
@@ -1278,13 +1036,11 @@
   // where a node sits on screen right now (CSS px inside the map), for the callout
   RM.screenOf = function (i) {
     if (!G || i < 0) return null;
-    const ctr = [cam.x, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
+    const ctr = [cam.x + (insets.right - insets.left) / 2 / cam.s, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
     return [(G.xy[i * 2] - ctr[0]) * cam.s + W / 2, (G.xy[i * 2 + 1] - ctr[1]) * cam.s + H / 2];
   };
   RM.scale = function () { return cam.s; };
-  RM.focusIdx = function () { return focus ? focus.idx : -1; };
   RM.moving = function () { return !!anim || !!glide; };
   RM.children = function (i) { return downAll(i); };
-  RM.parents = function (i) { return upAll(i); };
   window.RootMap = RM;
 })();

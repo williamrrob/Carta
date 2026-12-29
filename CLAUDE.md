@@ -1,215 +1,84 @@
-# Carta (formerly Rootwork) — assistant playbook
+# Carta: working notes
 
-User-facing name is **Carta** (Latin *charta* → chart, card, French *carte*, German *Karte*). Internal identifiers (`rootwork.*` localStorage keys, `rootwork.sqlite`, sw cache name) keep the old name on purpose so saved state survives.
+A static web app with no build step, on GitHub Pages. **Main branch: `claude/visual-etymology-app-093c1d`**;
+pushing to it deploys https://williamrrob.github.io/carta/. Work happens on session branches. What the app is
+and why: `DESIGN.md` (read it before changing the interface).
 
-Static, no-build web app (three `<script>` tags, JSON data files, GitHub
-Pages). **Main branch: `claude/visual-etymology-app-093c1d`** — pushing to it
-deploys to https://williamrrob.github.io/carta/. Session work happens on
-per-session branches merged into main.
+Internal names that keep the old name "rootwork" (localStorage keys, `rootwork.sqlite`) do so because
+saved progress depends on them.
 
-## Current shape (update when it drifts)
+## The app
 
-**The app is a map.** `graph.js` draws every entry and every ancestor form
-named in its Wiktionary etymology as one point (WebGL + a collision-checked
-label canvas). An entry is one point: arriving shows a callout pinned to the
-dot; tapping it or pinching in opens the entry sheet. Geometry: radius from a
-family's centre = time (log years-before-present), adjacency = relation,
-dot size = number of English descendants.
+| File | What it does |
+|---|---|
+| `kit.js` | shared helpers: DOM, storage, language names, dictionary fetches, saved words, speech |
+| `graph.js` | `RootMap`: loads and draws the map (WebGL + a label canvas), hit-testing, camera, traces |
+| `card.js` | `CartaCard`: callout, word card, captions, pronunciation respelling. One card for every language |
+| `app.js` | `Carta`: which word you're at, callout ↔ card, Back / Forward / Step out |
+| `divisions.js` | `CartaDiv`: the hand's menu, page/strip swap, Search, Saved and Settings, language line, key |
+| `learn.js`, `quiz.js` | Learn's pages and schedule; the one quiz page |
+| `sync.js` | merges progress through a private gist |
+| `etym-parse.js` | parses etymology prose (browser and build scripts) |
+| `style.css` | all styles | 
+| `sw.js` | offline copy; versioned files are kept, the page itself is refreshed |
 
-**Five looks, each traced to one real source** (menu → Look; saved as
-`rootwork.look`): `priestley` (Priestley, *A New Chart of History*, 1769),
-`ortelius` (*Typus Orbis Terrarum*, 1570), `blueprint` (1930s Clydebank shipyard
-blueprint + linen tracing), `planisphere` (Philip's Planisphere — oval window in a
-gilt morocco plate, root = brass rivet, entry = the printed reverse), `netscape`
-(Navigator 1.1, 1995). Map half: `LOOKS` in graph.js (ink, dot shape, ring/year
-style, washes/stipple, plate). Chrome half: `LOOK_UI` in app.js (words, orb art,
-action panel) + `looks.css` (all component styles, scoped `:root[data-look=…]`).
-Rule when changing a look: every element must come from its source — don't mix
-materials between looks. The orb opens the action panel (tap, or press-slide-
-release); search letters the query in place and marks matches on the map.
+- **The map never resizes.** Pages lie over it; a page opens a window onto it with `RootMap.setViewport`, or
+  swaps with it. What stands in front of the map is told to it with `setInsets`, so words land in the clear.
+- **Installed on iOS** the viewport is under-reported: index.html sets `--vgap`, and anything fixed to the
+  bottom must reach down by it. A new icon needs a new file name. Never touch speech or audio at load (it
+  stops the user's music).
+- Progress is per device in localStorage: `carta.read.<lc>` (Learn), `rootwork.saved`, `rootwork.sr` (English
+  quiz), `carta.marks`, `carta.excerpts`, `carta.div`, `carta.langs`. Anything new that should travel goes into
+  `local()`, `writeLocal()` and `merge()` in sync.js; writers call `Kit.touch()`.
 
-**One source: Wiktionary.** Everything etymological comes from it:
-- `vendor-data/` (gitignored, regenerable): `kaikki-en.jsonl.gz` (English dump),
-  `raw-wiktextract-data.jsonl.gz` (all languages), and the extracts below.
-- `scripts/import-kaikki-etym.js` → `vendor-data/kaikki-etym.jsonl`: per English
-  headword, the template chain (inh/bor/der… with connectors `+` component,
-  `&` parallel source), surface parts, doublets, cognates, sense-linked synonyms.
-- `scripts/import-kaikki-ancestors.js` → `vendor-data/kaikki-ancestors.jsonl`:
-  the ancestor forms' own entries (gloss + their own chain), so lines of
-  descent continue past where the English entry stops.
-- `scripts/apply-kaikki-etym.js --apply` writes onto the shards: `e` (only where
-  the stored text was clipped/blob), `wp` (Wiktionary surface parts), `ss`
-  (synonym → the gloss of this word's sense it belongs to).
-- `etym-parse.js` (browser + Node) parses etymology prose: the fallback for words
-  the dumps don't cover, and the display cleaner for `e`.
-- **The map's graph (four-language parity build, Nov 2026; see PARITY.md "Pipeline"):**
-  per-language kaikki dumps → `scripts/extract-kaikki.js` (slim records) →
-  `scripts/build-lexeme-graph.js <slim dir>` (template parsing in `scripts/lexeme-lib.js`) → `g/`
-  (gitignored intermediate) → `scripts/build-graph-layout.js` → `graph/` (served: labels, xy/meta/lang/
-  tree/links/quiet/size4/fold/edgekind binaries, `n/<chunk>.json` node details, `doublets.json`,
-  `info.json`) → `scripts/report-lexeme-graph.js <old graph/>` (numbers + checks). Then bump `V` in graph.js.
-  `scripts/build-etym-graph.js` is the previous, English-first builder (kept for reference; don't use).
+## Rules
 
-**Four divisions (Nov 2026, Priestley only; PLAN-DIVISIONS.md, HANDOFF.md).** The orb opens Explore ·
-Learn · Search · Saved (`divisions.js`, `learn.js`, layout in `divisions.css`, materials in looks.css
-"DIVISIONS"). Priestley is the only look for now (`CARTA_ONLY_LOOK` in index.html). The map never
-resizes: pages lie over it; a page opens a window onto it with `RootMap.setViewport` (CSS clip +
-GL scissor), or *swaps* (map fills, page waits as the bottom strip). Each division keeps its own map
-view (`RootMap.scene/setScene`). Learn = the reader's engine (`carta.read.<lc>` v2 unchanged) with
-new pages; reader.js/reader.css are no longer loaded. `scripts/build-division-index.js` derives
-`graph/sorted4.bin` (Search), `graph/forms/` (FR/DE inflections → map points) and `graph/langmask.bin`
-(Explore's language line) from served files: re-run after the layout or the reader build.
+1. **After editing any served file: `npm run stamp`.** It writes every version number from file contents;
+   nothing is bumped by hand. `npm test` fails if it was forgotten.
+2. **Before committing: `npm test`** (seconds) and, for anything in the app, `npm run test:app` (a minute; one
+   part alone: `node test/app.test.js learn`). Look at phone and desktop screenshots too.
+3. **Never open a `words/*.json` shard** (up to 2 MB). `node scripts/word.js get <word> [field]`; writes go
+   through word.js too. Questions about the whole dictionary: `npm run build:sqlite`, then `npm run find`.
+4. Don't author dictionary content: `node scripts/word.js draft <word>` builds an entry from the source.
+5. No "Wiktionary" in the interface. No second source. No generated text.
 
-**Reader data (French / German), Learn's engine.** The reader's engine now lives in `learn.js` (reader.js /
-reader.css are deleted); its data is unchanged. **The reader and the map share one set of dictionary entries** (Nov 2026):
-`build-lexeme-graph.js` writes `g/lex-<fr|de>.jsonl` (every FR/DE entry with its map key) and
-`g/forms-<lc>.json` (inflected form → lemmas, from `extract-kaikki.js` with FORMS=1); the layout writes
-`g/keys.json` and a build stamp (`graph/info.json` `build`); `python3 scripts/build-reader.py [fr|de|all]`
-resolves every quotation word through `scripts/reader_resolve.py` and writes `reader/<lc>/`:
-`lex.json` rows `[title, gloss, pos, zipf*10, cognate, transparent, map index, flags, ety?]`, `forms/<k>.json`
-(surface → [best, runner-up] ids, case-sensitive, `^` = sentence-initial reading) for pasted text,
-`q/<band>.json` quotations with `w: [[start, length, id, runner-up?]]` (−1 unknown, −2 taken for a name).
-"On the map" opens the stored index when the build stamps match (else searches by spelling).
-Resolution: obsolete/"spelling of" entries lose (peut → pouvoir, daß → dass); pronouns/articles/
-prepositions win on an exact match; an inflection wins when its lemma's other forms are frequent
-(est → être, gewesen → sein); else the exact entry (livre "book"); `review/reader-overrides.tsv` settles
-hand-checked words (it only chooses among entries). Contractions: whole word if the dictionary has it
-(au, zum, aujourd'hui), else elision / hyphen / 's splits; ſ, curly apostrophes and [D]ie brackets
-normalised. Quotation pool: `vendor-data/reader-pool-<lc>.jsonl` (`build-reader.py pool` from the
-dumps, or `pool-from-served`). Rebuild order after the graph: layout → `build-reader.py` → bump `V` in
-reader.js. `test/reader-map.test.js` (in `npm test`) checks the two still agree. English cognates are
-still carried over by title from the previous `reader/<lc>/lex.json` (or `READER_OLD_LEX`); graph-derived ones are next.
-Translated excerpts: `python3 scripts/add-translated-quotes.py <dump dir> [fr|de|all]` adds the English
-edition's sourced, translated quotations (kaikki-French/German dumps) on top of a build, resolved against the
-served dictionary; run it after `build-reader.py`, then `node scripts/build-examples-index.js` (word-card
-Examples, `graph/ex/`) and bump `V` in learn.js. Author list = `CANON` in the script. Progress is per-device localStorage `carta.read.<lc>` (v2), keyed
-by entry (title + etymology number for homographs).
+## The data
 
-Whole works (Nov 2026): `works/<lc>/<author>/*.txt` (public domain; Kafka from the dh-kafka-project corpus) →
-`python3 scripts/build-works.py de` → `reader/<lc>/works/<author>.json` ([{id, t, ps: [excerpt…]}], resolved like the
-excerpts; long paragraphs cut at sentence ends to ~90 words) → `scripts/build-phrases.py` (sets phrases in works too).
-Learn → Deutsch → Kafka is the shelf; progress `st.wp` / `st.work` (merged by sync.js). Machine translations from the
-Mac (`~/carta-work/translate`) go in as `mt` (never `en`) with `scripts/merge-machine-translations.py <out.jsonl>`;
-Check shows them marked "Machine translation" above the word-by-word list.
+| Served | Made by |
+|---|---|
+| `graph/map.pack` (what the map draws), `labels.json`, `info.json`, `n/` (each point's details), `doublets.json` | the map build |
+| `graph/sorted4.bin` (Search), `graph/forms/` (inflected forms), `graph/ex/` (examples) | `build-division-index.js`, `build-examples-index.js` |
+| `reader/<fr|de>/`: `lex.json`, `q/` excerpts by difficulty, `forms/`, `phrases.json`, `works/` | the reader build |
+| `words/`, `usage/`, `eras.json`, `quiz-pool.json` | English entries, usage curves, quiz words |
 
-German gaps (Nov 2026): the English edition lacks many German words (Weichling, Bedienerin). After any reader build,
-`python3 scripts/add-dewiktionary.py kaikki.org-dictionary-Deutsch.jsonl.gz` (kaikki's German-edition extract,
-https://kaikki.org/dewiktionary/Deutsch/) appends rows for the words Learn's texts use (flags 4; 8 = German definition,
-Check skips it; row[9] = parts, "weich + -ling"; map index = the part it's built on), adds their forms, and re-resolves
-unknowns/"names" in q/ and works/. Then build-phrases, build-examples-index, build-division-index. These words are
-not map points of their own yet: that needs the German edition in the graph build (next step).
-"In English" lists: after every layout, `python3 scripts/mark-unadapted.py kaikki.org-dictionary-English.jsonl.gz`
-moves foreign words English only uses as-is (ubor, or same-spelling capitalised/accented borrowings, zipf < 3) to
-`ux` in graph/n/ ("Used as-is in English" card in app.js).
+`graph/*.bin` other than `sorted4.bin` are what the scripts pass between them; the site doesn't get them.
 
-Reader behaviour worth knowing before changing it: tapped words go into `learn`
-({n, s, due, src}) and return on a spaced schedule (`INT` in reader.js); reading past a
-due word without tapping advances it, five passes = learned. Read-aloud and tap-to-say use
-the device's Web Speech voices; "Whole sentence" uses the browser's `Translator` API when
-present, else selects the passage for the system Translate menu. Quotations: canon authors
-(`c:1`) plus post-1850 books (publisher/novel cues, no periodicals or web); menu filters
-Classics only / Newer books / one canon author.
+**Rebuilding the map** (about 35 minutes, 7 GB of memory, ~60 GB of disk; needs kaikki.org):
 
-Prose etymologies: `scripts/etym-derive.js` handles in-language derivations etym-parse.js
-leaves empty ("Compound of melon + head", "Deverbal from annoncer", "From nachlassen"),
-guarded by "the form must be a real headword". Used for English prose rows and FR/DE.
+1. Download the dictionary extracts into `vendor-data/`: English, French, German, Latin and the ancestor
+   languages `count-cited-langs.js` names (≥300 citations; 67 of them). Take each file's link from the
+   language's index page.
+2. `[FORMS=1] node scripts/extract-kaikki.js <dump> <out> <k> <n>` → slim records, slice k of n. FORMS=1 for
+   English, French and German also keeps inflected forms.
+3. `npm run build:sqlite`
+4. `node --max-old-space-size=6000 scripts/build-lexeme-graph.js <slim dir>` → `g/`
+5. `node --max-old-space-size=6000 scripts/build-map-index.js` → numbers the points. **Every index in
+   `graph/` and `reader/` changes**, so the rest must follow.
+6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it).
+7. `python3 scripts/mark-unadapted.py <English dump>` → foreign words English only quotes.
+8. The reader: `python3 scripts/build-reader.py all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
+   `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes).
+9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/pack-map.js`,
+   `npm run stamp`, `npm test`.
+10. `node scripts/report-lexeme-graph.js <old graph dir>` → counts and checks against the previous map.
 
-**Quiet layer.** `graph/quiet.bin`: Internet / neologism / nonce and slang-only headwords
-outside the top ranks — kept and searchable, not drawn until visited (menu toggle).
+`graph/info.json` carries a build stamp; the reader's files carry the same one, and `test/reader-map.test.js`
+checks they agree.
 
-Also: `words/<xx>.json` — 581 shards, ~222,600 entries (definitions, IPA,
-etymology text, synonyms; fields documented in `scripts/word.js`).
-Breakdown tiles: Wiktionary parts (`wp`, else parsed prose) → MorphoLex `b` →
-heuristic engine (`engine.js` + `data.js`) as last resort.
-The doublet hunt, "Somewhere else", the Sense/Doublets lenses and the home buttons were retired (Nov 2026,
-PLAN-DIVISIONS.md "Cut"); a tapped doublet draws its fork. Merriam-Webster, the
-multi-source `trees/`, hand-authored `family/<root>.json` files and the curator
-editor were retired (Oct 2026) — don't reintroduce parallel sources.
+**How the reader reads a word** (`reader_resolve.py`): obsolete and "spelling of" entries lose (peut →
+pouvoir); pronouns, articles and prepositions win on an exact match; an inflection wins when its lemma is
+frequent (gewesen → sein); else the exact entry. `review/reader-overrides.tsv` settles hand-checked words by
+choosing among entries. In quotation data `w` is `[start, length, id, runner-up?]`; −1 unknown, −2 a name.
 
-**Installed app (iOS home screen).** iOS under-reports the viewport in standalone mode;
-index.html sets `--vgap` (screen minus reported height) and every bottom-pinned fixed layer
-reaches down by it (looks.css "STANDALONE GAP"). New fixed layers anchored to the bottom must
-use `calc(... - var(--vgap, 0px))`. Icons: `icon2-180/192/512.png` (iOS ignores SVG touch icons; Safari caches touch icons by URL, so a new icon needs a new file name — bump the prefix),
-rendered from `icon.svg`. "Check for updates" compares `<meta name="carta-build">` with the live
-copy — **bump that meta on every deploy**. Never touch speechSynthesis/audio at load (it pauses
-the user's music on iOS). No "Wiktionary" in user-visible text.
-
-**Design rule.** Every new control wears the active look: use the component classes the looks
-already style (`.menu-act`, `.lin-part`, `.co-act`…) and the look's variables; layout-only CSS
-in feature stylesheets. Check all five looks at phone and desktop widths before shipping.
-
-**Reader learning.** Per-word ease (`x.e`) shortens/lengthens intervals; lapses (tap or a
-translation miss after it started sticking) drop it. "Your English" translation check matches
-each content word's gloss stems against what you wrote; misses join your words; recent check
-scores move the level `st.z` (`adapt`). Word list: "Your words".
-
-**Sync between devices (`sync.js`, Nov 2026).** Progress lives in each browser's localStorage; `sync.js`
-keeps one merged copy in a private gist on Will's GitHub account (`carta-progress.json`), using a gist-only
-token pasted once per device (Saved → Settings → Sync; stored as `carta.sync`). It carries `carta.read.<lc>`,
-`rootwork.saved`, `rootwork.sr`, `carta.marks`, `carta.excerpts`; the open excerpt/draft stay on the device.
-Merge is per word: learn.js stamps `m` on a word's record at each change, a time (not 1) in `known` for
-"I know this"/learned, and `mt` on the state; the later change wins, lists merge three ways against
-`carta.sync.base`. Anything new that should travel must be added to `local()`/`writeLocal()`/`merge()` there,
-and code that writes progress outside learn.js's `save()` should call `CartaSync.touch()`. After a merge the
-page gets a `carta-sync` event. Export/Import progress uses the same file by hand. `test/sync.test.js`.
-
-## Iron rules
-
-1. **Never open a `words/*.json` shard directly** (some are ~2MB). Use
-   `scripts/word.js` for all reads/writes; it self-validates and auto-bumps
-   the client cache version (DATA_V) on write.
-2. **Don't author dictionary content Wiktionary already has.** Draft
-   mechanically, then review:
-   `node scripts/word.js draft <word>` (prints entry; `--apply` writes it).
-3. Etymology follows `ETYMOLOGY_PRINCIPLES.md` (trace to deepest ancestor,
-   one entry per PIE root, curated `b` beats the engine, `src`/`o`/`g`
-   overrides for homographs).
-4. After changing app.js/styles.css/engine.js/data.js by hand, bump the right
-   version: `node scripts/bump-version.js styles|app|engine|data|datav`
-   (word.js writes bump `datav` automatically).
-5. Run `npm test` before committing (or enable the hook once:
-   `git config core.hooksPath .githooks`).
-
-## Cheap workflows
-
-- **Read one field**: `node scripts/word.js get <word> [field]`
-- **Batch existence check**: `node scripts/word.js missing <w1> <w2> …`
-- **Write many entries in one call**: `word.js bulk-set` / `bulk-field` (JSON
-  on stdin).
-- **Query the whole corpus**: `npm run build:sqlite` (~15s) then `npm run find
-  root|prefix|meaning|rel|missing|stats|q` — never grep shards.
-- **Fix engine misparses in bulk**: `node scripts/triage-queue.js` clusters
-  review/QUEUE.tsv by shared misfire signature; `--emit <sig> --whole | node
-  scripts/word.js bulk-field b` resolves a whole group in one write. Record
-  judgments in `review/decisions.log`
-  (`{"w":"word","st":"ok"|"fixed","note":"…"}` per line).
-- **New engine morpheme**: `node scripts/add-root.js` (includes collision scan).
-- **Backfill pronunciation**: `node scripts/backfill-pronunciation.js --apply`.
-
-## Heavy (local-compute) workflows
-
-Fine on a dev Mac; avoid re-deriving in token-metered sessions:
-
-- Full Wiktionary dump import: `curl -s https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl`
-  → `scripts/import-kaikki.js` / `build-rich.js` / `build-inflections.js` /
-  `resolve-pointers.js` (all dry-run by default).
-- `vendor-data/` (gitignored, keep between sessions) — downloaded etymology
-  source dumps: etymology-db `etymology.csv` (4.2M typed relations parsed from
-  Wiktionary; github.com/droher/etymology-db), its extracted English
-  morphological-structure TSV, EtymDB 2.1 (github.com/clefourrier/EtymDB), and
-  per-language Kaikki dumps (`kaikki-<Lang>.jsonl.gz`: Latin, Ancient Greek,
-  Middle/Old English, Old French, Proto-Indo-European, Proto-Germanic) for
-  ancestor lemmas, and the full English dump (`kaikki-en.jsonl.gz`, ~3GB raw —
-  `gunzip -k` before running the backfill scripts against it). Re-download
-  URLs are in each build script's header. `etym.sqlite` is derived — rebuild
-  with `node scripts/build-etymdb.js`.
-- Semantic dedup/search: `npm run embed build` (local Ollama,
-  nomic-embed-text) then `npm run find similar <word>`.
-- Cloud-session note: Node fetch behind the agent proxy needs
-  `NODE_USE_ENV_PROXY=1` (word.js draft, etc.).
-
-## Verifying UI changes
-
-`npm test` covers wiring. For visuals: `python3 -m http.server 8099` and
-screenshot with Playwright; check BOTH color schemes (the app and editor.html
-follow `prefers-color-scheme`).
+`review/`: `ranks.tsv` (word frequency ranks, used by the builds), `reader-overrides.tsv`, `phrase-skip.tsv`,
+`decisions.log` (past word-by-word judgements), `parity-graph-report.txt` (the last map build's report).

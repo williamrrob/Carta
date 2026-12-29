@@ -7,7 +7,7 @@ dumps. build-reader.py and add-translated-quotes.py apply the same rule (Resolve
 fresh build needs no fix-up; this is for builds made before that rule existed.
 
   python3 scripts/fix-de-compound-names.py          # dry run: counts and examples
-  python3 scripts/fix-de-compound-names.py --apply  # rewrite reader/de/q/*.json; then bump V in learn.js
+  python3 scripts/fix-de-compound-names.py --apply  # rewrite reader/de/q/*.json; then npm run stamp
 """
 import glob, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))

@@ -1,323 +1,177 @@
-// Carta's four divisions (PLAN-DIVISIONS.md): Explore · Learn · Search · Saved, reached from the orb.
+// The pages over the map: Learn · Search · Saved, chosen from the hand; Explore is the map itself.
 //
-// One map serves them all. It never moves or resizes: pages sit over it, and a division that
-// wants the map either opens a window in its page (RootMap.setViewport) or *swaps*: the page
-// slides away, the map fills the screen, and the page waits as a strip at the bottom (tap it to
-// come back). Each division keeps its own place: the map's camera, lit word and marks are saved
-// when you leave it (RootMap.scene) and put back when you return.
+// One map serves them all. It never moves or resizes: a page lies over it, and a page that wants the
+// map either opens a window in itself (RootMap.setViewport; Learn does) or *swaps*: the page slides
+// away, the map fills the screen, and the page waits as a strip at the bottom (tap it to come back).
+// Each page keeps its own place on the map: camera, lit word and marks are saved when you leave it.
 //
-// Modules register with CartaDiv.define(name, {mount(page), enter(), leave(), strip(), window()}).
-// Explore is the map itself (app.js); Search and Saved live here; Learn is learn.js.
+// A page registers with CartaDiv.define(name, {mount(page), enter(), again(), leave(), back(), strip(), window()}).
+// Search and Saved live here; Learn is learn.js.
 (function () {
   "use strict";
-  const root = document.documentElement;
+  const K = window.Kit, { el, button, store } = K, RM = window.RootMap, Carta = window.Carta;
   const NAMES = ["Explore", "Learn", "Search", "Saved"];
-  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const button = (cls, txt, label) => { const b = el("button", cls, txt); b.type = "button"; if (label) b.setAttribute("aria-label", label); return b; };
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
-  };
-  // fold() is shared with scripts/build-division-index.js: keep the two identical
-  const fold = (s) => String(s).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae");
-
-  const mods = {};
-  const scenes = {};             // division → { map: RootMap.scene(), place: app's "@i" / word }
-  let cur = "Explore", swapped = false, started = false;
-  let app, pages = {}, strip, nav;
-  const RM = () => window.RootMap;
-  const on = () => root.getAttribute("data-look") === "priestley";
-  const H = () => (app && app.getBoundingClientRect().height) || window.innerHeight;
+  const app = document.querySelector(".app"), pages = {}, mods = {}, scenes = {};   // scenes: page → { map, at }
+  let cur = "Explore", swapped = false, started = false, strip, bar, bBack, bFwd, bOut;
 
   // ---- the shell ------------------------------------------------------------------------
+  function header(title) { const h = el("header", "phead"); h.append(el("h1", "sc", title), button("close", "×", () => go("Explore"), "Close, back to the map")); return h; }
   function build() {
-    app = document.querySelector(".app");
     for (const n of NAMES.slice(1)) {
-      const p = el("section", "dv-page"); p.dataset.div = n; p.hidden = true; p.setAttribute("aria-label", n);
-      app.appendChild(p); pages[n] = p;
-      // every page can be left for the map (Learn's reading views keep their own × back to Learn's landing)
-      const x = button("dv-close ln-close", "×", "Close, back to the map"); x.addEventListener("click", () => go("Explore")); p.appendChild(x);
-      p.addEventListener("transitionend", (e) => { if (e.target === p) placeMap(); }); // a window measured mid-slide is re-measured once the page settles
+      const p = el("section", "page"); p.dataset.div = n; p.hidden = true; p.setAttribute("aria-label", n);
+      if (n !== "Learn") p.append(header(n));       // Learn's screens carry their own
+      p.addEventListener("transitionend", (e) => { if (e.target === p) placeMap(); });   // a window measured mid-slide is measured again once the page settles
+      app.append(p); pages[n] = p;
     }
-    strip = button("dv-strip", null, "Back to the page"); strip.hidden = true;
-    strip.addEventListener("click", () => swap(false));
-    app.appendChild(strip);
-    // Back · Forward · Step out: the map's own history (app.js keeps it; these are its buttons)
-    nav = el("div", "dv-nav");
-    const proxy = (id, glyph, label) => {
-      const b = button("dv-nav-btn", glyph, label), src = document.getElementById(id);
-      b.dataset.for = id;
-      b.addEventListener("click", () => { if (src && !src.disabled) src.click(); });
-      if (src) { const sync = () => { b.disabled = !!src.disabled; }; sync(); new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ["disabled"] }); }
-      return b;
-    };
-    nav.append(proxy("navBack", "←", "Back"), proxy("navFwd", "→", "Forward"), proxy("navHome", "⤢", "Step out"));
-    app.appendChild(nav);
+    strip = button("strip", null, () => swap(false), "Back to the page"); strip.hidden = true;
+    bar = document.getElementById("nav");
+    bBack = button("sq", "←", Carta.back, "Back"); bFwd = button("sq", "→", Carta.fwd, "Forward"); bOut = button("sq", "⤢", Carta.out, "Step out");
+    bar.append(bBack, bFwd, bOut); app.append(strip);
+    Carta.on(() => { bBack.disabled = !Carta.canBack(); bFwd.disabled = !Carta.canFwd(); });
     explore.build();
     window.addEventListener("resize", () => { if (started) placeMap(); });
   }
-
+  // the height the row of buttons takes at the bottom, and the strip's while a page is swapped away
+  const ROW = 78;
+  function floor() {
+    if (cur !== "Explore" && !swapped) return 0;
+    const safe = parseFloat(getComputedStyle(bar).marginBottom) || 0;
+    return ROW + safe + (swapped && !strip.hidden ? strip.offsetHeight + 10 : 0);
+  }
   // where the map may show for the current state
   function placeMap() {
-    const rm = RM(); if (!rm || !rm.setViewport) return;
-    app.style.setProperty("--dv-floor", floor() + "px");
-    if (!on() || cur === "Explore" || swapped) { rm.setViewport(null); if (window.Carta) Carta.sheet(Carta.sheet()); return; }
-    const w = mods[cur] && mods[cur].window ? mods[cur].window() : null;   // a window in the page (Learn's inlay)
-    rm.setViewport(w ? { top: w.top, bottom: H() - w.bottom, left: w.left || 0, right: w.right != null ? (app.getBoundingClientRect().width - w.right) : 0 } : { top: H(), bottom: 0 });
+    app.style.setProperty("--floor", floor() + "px");
+    if (cur === "Explore" || swapped) { RM.setViewport(null); Carta.reframe(); return; }
+    const r = app.getBoundingClientRect(), w = mods[cur] && mods[cur].window ? mods[cur].window() : null;
+    RM.setViewport(w ? { top: w.top, bottom: r.height - w.bottom, left: w.left, right: r.width - w.right } : { top: r.height, bottom: 0 });
   }
-  // the strip and the nav row sit under the map's working area while swapped
-  // Explore keeps its nav row clear; a swap also keeps the strip clear
-  function floor() { if (!on()) return 0; if (swapped && strip && !strip.hidden) return strip.offsetHeight + 86; return cur === "Explore" ? 76 : 0; }
-
   function render() {
-    app.dataset.div = on() ? cur : "";
-    app.dataset.swap = swapped ? "1" : "";
-    for (const n in pages) pages[n].hidden = !on() || n !== cur;
-    if (swapped && mods[cur] && mods[cur].strip) {
-      strip.innerHTML = "";
-      const s = mods[cur].strip();
-      strip.appendChild(el("span", "dv-strip-cap", s.cap));
-      if (s.body) strip.appendChild(s.body);
-      strip.hidden = false;
-    } else strip.hidden = true;
-    nav.hidden = !on() || !(cur === "Explore" || swapped);
-    nav.querySelector('[data-for="navHome"]').hidden = cur !== "Explore";
-    explore.show(on() && cur === "Explore");
+    app.dataset.div = cur; app.dataset.swap = swapped ? "1" : "";
+    for (const n in pages) pages[n].hidden = n !== cur;
+    strip.hidden = !swapped;
+    if (swapped) { const s = mods[cur].strip(); strip.textContent = ""; strip.append(el("span", "sc", s.cap)); if (s.body) strip.append(s.body); }
+    bOut.hidden = cur !== "Explore";
+    explore.show(cur === "Explore");
     placeMap();
   }
 
-  function saveScene(n) {
-    const rm = RM(); if (!rm || !rm.loaded || !rm.loaded()) return;
-    scenes[n] = { map: rm.scene(), place: window.Carta ? Carta.word() : "" };
+  const save = (k) => { if (RM.loaded()) scenes[k] = { map: RM.scene(), at: Carta.at() }; };
+  // put a page's map back as it was, with its word and callout
+  async function restore(k) {
+    const sc = scenes[k]; if (!sc) { if (k === "Explore") Carta.home(); return; }
+    if (sc.at !== Carta.at()) { if (sc.at >= 0) await Carta.open(sc.at, { keep: 1, sheet: "callout", still: 1 }); else Carta.home(); }
+    RM.setScene(sc.map, 0);
   }
-  // put a division's map back as it was; Explore also gets its word (and callout) back
-  function restoreScene(n) {
-    const sc = scenes[n], rm = RM(); if (!sc || !rm) return;
-    if (n === "Explore" && window.Carta && sc.place !== Carta.word()) {
-      if (sc.place) Carta.run(sc.place); else { Carta.home(); rm.setScene(sc.map, 0); }
-      return;
-    }
-    rm.setScene(sc.map, 0);
-  }
-
   function go(n) {
     if (!NAMES.includes(n)) return;
-    if (n === cur) { if (swapped) swap(false); else if (mods[n] && mods[n].again) mods[n].again(); return; }
-    if (cur === "Explore" || swapped) saveScene(cur + (swapped ? ":swap" : ""));
+    if (n === cur) { if (swapped) swap(false); else if (n === "Explore") Carta.home(); else if (mods[n].again) mods[n].again(); return; }
+    if (cur === "Explore") save("Explore"); else if (swapped) save(cur);
     if (mods[cur] && mods[cur].leave) mods[cur].leave();
-    cur = n; swapped = false;
-    store.set("carta.div", { cur: n });
-    ensureMounted(n);
-    render();
-    if (n === "Explore") restoreScene("Explore");
+    cur = n; swapped = false; store.set("carta.div", { cur: n });
+    mount(n); render();
+    if (n === "Explore") restore("Explore");
     if (mods[n] && mods[n].enter) mods[n].enter();
   }
-  function ensureMounted(n) { const m = mods[n]; if (m && !m.mounted && m.mount) { m.mounted = true; m.mount(pages[n]); } }
-
-  // swap: the map fills the screen; the page waits as the strip
+  function mount(n) { const m = mods[n]; if (m && !m.mounted && m.mount) { m.mounted = true; m.mount(pages[n]); } }
+  // the map fills the screen and the page waits as the strip; then() says where to go on it
   function swap(want, then) {
     if (cur === "Explore" || want === swapped) { if (then) then(); return; }
-    if (!want) saveScene(cur + ":swap");
-    swapped = want;
-    render();
-    if (want) {
-      if (window.Carta) Carta.sheet(Carta.sheet());          // frame above the strip
-      if (scenes[cur + ":swap"] && !then) restoreScene(cur + ":swap");
-      if (then) then();
-    } else {
-      if (window.Carta && Carta.sheet() !== "home") Carta.sheet("callout"); // a word card opened from the strip goes away with it
-      if (mods[cur] && mods[cur].back) mods[cur].back();
-    }
+    if (!want) save(cur);
+    swapped = want; render();
+    if (want) { if (then) then(); else restore(cur); }
+    else if (mods[cur].back) mods[cur].back();
+  }
+
+  // ---- a word in a list: the word, its language, its meaning -----------------------------------
+  function row(i, o) {
+    const inf = RM.info(i), b = button("res", null, o.go), h = el("span", "res-head"), g = el("i", "res-g");
+    h.append(el("span", "res-w", inf.label), el("span", "sc", K.langName(inf.lang))); b.append(h, g);
+    const say = (t) => { g.textContent = [t && K.clip(t, 90), o.note].filter(Boolean).join(" · "); };
+    RM.details(i).then((d) => { const t = d.g || d.sd; if (t || !inf.isWord) say(t); else K.word(inf.label).then((r) => say(r && r.d && r.d[0] ? r.d[0].g : "")); });
+    return b;
   }
 
   // ---- Search: words in all four languages, inflected forms understood -------------------------
   const search = (function () {
-    let page, input, count, list, sorted = null, sortedP = null, token = 0, results = [], q0 = "";
+    let input, count, list, sorted = null, sortedP = null, token = 0, results = [], total = 0, q0 = "";
     const forms = new Map();
-    const LANG_CAP = { English: "English", French: "Français", German: "Deutsch" };
-    const langCap = (n) => LANG_CAP[n] || (n === "Latin" ? "Latina" : n.replace(/ Latin$/, " Lat."));
-    function loadSorted() {
-      if (!sortedP) sortedP = RM().ready.then(() => RM().fetchGraph("sorted4.bin")).then((r) => r.arrayBuffer()).then((b) => { sorted = new Uint32Array(b); return sorted; });
-      return sortedP;
-    }
-    function formShard(lc, k) {
-      const key = lc + "-" + k;
-      if (!forms.has(key)) forms.set(key, RM().fetchGraph("forms/" + key + ".json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-      return forms.get(key);
-    }
-    // first index whose folded label is ≥ q
-    function lower(q) {
-      let lo = 0, hi = sorted.length;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (fold(RM().label(sorted[m])) < q) lo = m + 1; else hi = m; }
-      return lo;
-    }
+    const loadSorted = () => (sortedP = sortedP || RM.ready.then(() => RM.fetchGraph("sorted4.bin")).then((r) => r.arrayBuffer()).then((b) => (sorted = new Uint32Array(b))).catch((e) => { sortedP = null; throw e; }));
+    function formShard(lc, k) { const key = lc + "-" + k; if (!forms.has(key)) forms.set(key, RM.fetchGraph("forms/" + key + ".json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); return forms.get(key); }
+    function lower(q) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (K.fold(RM.label(sorted[m])) < q) lo = m + 1; else hi = m; } return lo; }   // first index whose folded label is ≥ q
+    // a word you are likely to mean: one with descendants, near the length you typed, of the four languages themselves
+    function likely(i, n) { const f = RM.info(i); return Math.log2(1 + f.under) * 1.6 - (f.label.length - n) * 0.7 + (f.lang === (f.four && f.four.name) ? 2 : 0) + (f.four && f.four.lc !== "la" ? 4 : 0) - (/^[-*]|[- ]/.test(f.label) ? 3 : 0) - (/^\p{Lu}/u.test(f.label) && f.lang !== "German" ? 1.5 : 0); }
     async function find(raw) {
-      const q = fold(raw.trim()); q0 = raw.trim();
-      const t = ++token;
-      if (!q) { results = []; draw(); return; }
-      await loadSorted(); if (t !== token) return;
-      const exact = [], pre = []; let total = 0;
-      for (let k = lower(q); k < sorted.length; k++) {
-        const i = sorted[k], f = fold(RM().label(i));
-        if (!f.startsWith(q)) break;
-        total++;
-        if (f === q) exact.push(i); else if (pre.length < 400) pre.push(i);
-      }
-      // the shortest words first, then the ones with the most descendants
-      pre.sort((a, b) => RM().label(a).length - RM().label(b).length || RM().size(b) - RM().size(a));
+      const q = K.fold(raw.trim()), t = ++token; q0 = raw.trim();
+      if (!q) { results = []; total = 0; draw(); return; }
+      try { await loadSorted(); } catch (e) { if (t === token) count.textContent = "Couldn’t load the index"; return; }
+      if (t !== token) return;
+      const exact = [], pre = [];
+      for (let k = lower(q); k < sorted.length; k++) { const f = K.fold(RM.label(sorted[k])); if (!f.startsWith(q)) break; (f === q ? exact : pre).push(sorted[k]); }
+      const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
+      const bit = (i) => { const f = RM.info(i).four; return f ? K.LANGS.indexOf(f) : 9; };
+      exact.sort((a, b) => (RM.label(b) === q0) - (RM.label(a) === q0) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
       let byForm = [];
-      if (q.length >= 2) {
-        const k = /^[a-z]/.test(q) ? q[0] : "_";
-        const [fr, de] = await Promise.all([formShard("fr", k), formShard("de", k)]);
-        if (t !== token) return;
-        byForm = [...(fr[q] || []), ...(de[q] || [])].filter((i) => !exact.includes(i));
-      }
-      const seen = new Set();
-      results = [];
-      for (const [i, form] of [...exact.map((i) => [i, false]), ...byForm.map((i) => [i, true]), ...pre.map((i) => [i, false])]) {
-        if (seen.has(i)) continue; seen.add(i); results.push({ i, form });
-      }
-      // grouped by spelling: one spelling's languages sit together
-      const firstAt = new Map(); results.forEach((r, k) => { const s = RM().label(r.i); if (!firstAt.has(s)) firstAt.set(s, k); });
-      results = results.map((r, k) => [firstAt.get(RM().label(r.i)), k, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
-      results.total = total + byForm.length;
-      draw();
+      if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", [fr, de] = await Promise.all([formShard("fr", k), formShard("de", k)]); if (t !== token) return; byForm = [...(fr[q] || []), ...(de[q] || [])].filter((i) => !exact.includes(i)); }
+      // one line per English spelling (the card tells its histories apart); other languages' namesakes differ in meaning
+      const seen = new Set(), all = [];
+      for (const [i, form] of [...exact.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...pre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
+      total = all.length; results = all.slice(0, 200); draw();
     }
+    const said = () => total + (total === 1 ? " result" : " results");
     function draw() {
-      list.innerHTML = "";
-      const n = results.length ? results.total : 0;
-      count.textContent = !q0 ? "" : n ? (n > 400 ? "400 or more" : n) + (n === 1 ? " result" : " results") : "Nothing by that spelling";
-      let prev = null;
-      for (const r of results.slice(0, 40)) {
-        const s = RM().label(r.i), same = s === prev; prev = s;
-        const b = button("dv-res" + (same ? " dv-same" : ""));
-        const head = el("span", "dv-res-head");
-        head.append(el("span", "dv-res-w", same ? "" : s), el("span", "dv-res-l sc", langCap(RM().langName(r.i))));
-        const g = el("i", "dv-res-g");
-        b.append(head, g);
-        RM().details(r.i).then((d) => { const gl = d.g || d.sd || ""; g.textContent = (gl.length > 90 ? gl.slice(0, 88) + "…" : gl) + (r.form ? (gl ? " · " : "") + q0 + " is a form of it" : ""); });
-        b.addEventListener("click", () => open(r.i));
-        list.appendChild(b);
-      }
+      list.textContent = "";
+      count.textContent = !q0 ? "" : total ? said() : "Nothing by that spelling";
+      for (const r of results.slice(0, 40)) list.append(row(r.i, { go: () => open(r.i), note: r.form ? "“" + q0 + "” is a form of it" : "" }));
     }
-    // a result opens on the map (swap); every result stays marked there
-    function open(i) {
-      input.blur();
-      swap(true, () => {
-        RM().setMarks(results.slice(0, 200).map((r) => r.i));
-        if (RM().info(i).isWord) Carta.run(RM().label(i)); else Carta.openNode(i, true);
-      });
-    }
+    // a result opens on the map; the others stay marked there
+    function open(i) { input.blur(); swap(true, () => Carta.open(i, { trace: 1, marks: results.map((r) => r.i).filter((j) => j !== i) })); }
     return {
       mount(p) {
-        page = p;
-        const head = el("header", "dv-head"); head.appendChild(el("span", "sc", "Search the index"));
-        const lab = el("label", "dv-q");
-        input = el("input"); input.type = "search"; input.setAttribute("aria-label", "Word");
-        input.setAttribute("autocapitalize", "none"); input.setAttribute("autocorrect", "off"); input.spellcheck = false;
-        input.setAttribute("enterkeyhint", "search");
-        lab.appendChild(input);
-        count = el("p", "dv-count sc");
-        list = el("div", "dv-list");
-        const scroll = el("div", "dv-scroll"); scroll.append(head, lab, count, list);
-        page.appendChild(scroll);
+        const scroll = el("div", "scroll"), lab = el("label", "q");
+        input = el("input"); input.type = "search"; input.placeholder = "A word in any of the four languages"; input.setAttribute("aria-label", "Word");
+        for (const [k, v] of [["autocapitalize", "none"], ["autocorrect", "off"], ["spellcheck", "false"], ["enterkeyhint", "search"], ["autocomplete", "off"]]) input.setAttribute(k, v);
+        lab.append(input); count = el("p", "count sc"); count.setAttribute("role", "status"); list = el("div", "list");
+        scroll.append(lab, count, list); p.append(scroll);
         let deb = 0;
         input.addEventListener("input", () => { clearTimeout(deb); deb = setTimeout(() => find(input.value), 90); });
-        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (results[0]) open(results[0].i); } });
-        loadSorted();
+        input.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; e.preventDefault(); clearTimeout(deb); find(input.value).then(() => { if (results[0]) open(results[0].i); }); });
+        loadSorted().catch(() => {});
       },
       enter() { if (!input.value) setTimeout(() => input.focus({ preventScroll: true }), 0); },
       again() { input.select(); input.focus({ preventScroll: true }); },
       leave() { input.blur(); },
-      back() { /* the list is as you left it */ },
-      strip() {
-        const n = results.length ? results.total : 0;
-        return { cap: "Search", body: el("span", "dv-strip-line", n + (n === 1 ? " result" : " results") + " for " + q0) };
-      },
+      strip: () => ({ cap: "Search", body: el("span", null, said() + " for " + q0) }),
     };
   })();
 
-
   // ---- Saved: your words and excerpts; Settings at the foot --------------------------------------
-  // Bookmarks: English words share the English quiz's list ("rootwork.saved"); any other map point
-  // is kept by spelling and language ("carta.marks"), so a rebuilt map still finds it.
-  const marks = {
-    list() { return store.get("carta.marks", []); },
-    has(w, l) { return l === "English" ? !!(window.Carta && Carta.savedEn().includes(w)) : marks.list().some((m) => m.w === w && m.l === l); },
-    toggle(w, l) {
-      if (l === "English") return Carta.toggleSavedEn(w);
-      const a = marks.list(), k = a.findIndex((m) => m.w === w && m.l === l);
-      if (k >= 0) a.splice(k, 1); else a.unshift({ w, l, d: Date.now() });
-      store.set("carta.marks", a); return k < 0;
-    },
-  };
-  const excerpts = {
-    list() { return store.get("carta.excerpts", []); },
-    has(q) { return excerpts.list().some((x) => x.q.t === q.t); },
-    toggle(lc, q) {
-      const a = excerpts.list(), k = a.findIndex((x) => x.q.t === q.t);
-      if (k >= 0) a.splice(k, 1); else a.unshift({ lc, q: { t: q.t, w: q.w, a: q.a, r: q.r, en: q.en } });
-      store.set("carta.excerpts", a); return k < 0;
-    },
-  };
-  const savedDiv = (function () {
+  const savedPage = (function () {
     let page, body, last = "";
-    const LC = { fr: "French", de: "German" }, SHORT = { English: "en", French: "fr", German: "de" };
-    function openWord(w, l) {
-      const rm = RM(); if (!rm || !rm.loaded()) return;
-      const i = l === "English" ? rm.find(w) : rm.findIn(l, w);
-      if (i < 0) return;
-      last = w;
-      swap(true, () => { if (rm.info(i).isWord) Carta.run(rm.label(i)); else Carta.openNode(i, true); });
+    const LC = { fr: "French", de: "German" };
+    function word(w, l, note, act) {
+      const i = RM.findIn(l, w), r = el("div", "sv-row"), go = () => { last = w; swap(true, () => Carta.open(i, { trace: 1 })); };
+      if (i >= 0) r.append(row(i, { go, note })); else { const b = el("div", "res"), h = el("span", "res-head"); h.append(el("span", "res-w", w), el("span", "sc", K.langName(l))); b.append(h, el("i", "res-g", note || "")); r.append(b); }
+      if (act) r.append(act); return r;
     }
-    function row(w, l, flag, act) {
-      const r = el("div", "sv-row");
-      const b = button("sv-w");
-      b.append(el("span", "sv-word", w), el("span", "sv-lang sc", SHORT[l] || l));
-      if (flag) b.appendChild(el("span", "sv-flag", "· keeps coming back"));
-      b.addEventListener("click", () => openWord(w, l));
-      r.appendChild(b);
-      if (act) r.appendChild(act);
-      return r;
-    }
+    const list = (cap, rows, none) => { const s = el("section", "sec"); s.append(el("h2", "sc", cap)); if (rows.length) s.append(...rows); else s.append(el("p", "note", none)); return s; };
     function draw() {
-      body.innerHTML = "";
-      const head = el("header", "dv-head"); head.appendChild(el("span", "sc", "Saved")); body.appendChild(head);
-      body.appendChild(el("div", "sc sv-sec", "Words"));
-      const rows = [], seen = new Set();
-      const star = (w, l) => { const b = button("sv-act sv-star", "★", "Remove bookmark"); b.addEventListener("click", () => { marks.toggle(w, l); draw(); }); return b; };
-      // taken back within the day: "I know this" by mistake
-      for (const lc of ["fr", "de"]) {
-        const st = window.CartaLearn && CartaLearn.loadState(lc);
-        if (st && st.undo && Date.now() - st.undo.d < 864e5) {
-          const w = st.undo.k.replace(/#.*$/, ""), u = button("sv-act sv-undo", "undo", "Undo I know this");
-          u.addEventListener("click", () => { CartaLearn.undoKnow(lc, st.undo.k); draw(); });
-          rows.push(row(w, LC[lc], false, u)); seen.add(LC[lc] + "|" + w);
-        }
+      body.textContent = "";
+      const mine = [], learning = [], seen = new Set();
+      const star = (w, l) => K.star(() => K.saved.has(w, l), () => { K.saved.toggle(w, l); draw(); });
+      for (const w of K.saved.en().slice().reverse()) { mine.push(word(w, "English", "", star(w, "English"))); seen.add("English|" + w); }
+      for (const m of K.saved.others()) { mine.push(word(m.w, m.l, "", star(m.w, m.l))); seen.add(m.l + "|" + m.w); }
+      for (const lc in LC) {
+        const st = CartaLearn.loadState(lc); if (!st) continue;
+        if (st.undo && Date.now() - st.undo.d < 864e5) learning.push(word(st.undo.k.replace(/#.*$/, ""), LC[lc], "marked as known today", button("btn small", "Undo", () => { CartaLearn.undoKnow(lc, st.undo.k); draw(); })));   // "I know this" by mistake
+        const n = (k) => (st.learn[k] && st.learn[k].n) || +st.learn[k] || 0;
+        for (const k of Object.keys(st.learn).sort((a, b) => n(b) - n(a))) { const w = k.replace(/#.*$/, ""), key = LC[lc] + "|" + w; if (seen.has(key)) continue; seen.add(key); learning.push(word(w, LC[lc], n(k) >= 3 ? "keeps coming back" : "")); }
       }
-      for (const w of (window.Carta ? Carta.savedEn() : []).slice().reverse()) { rows.push(row(w, "English", false, star(w, "English"))); seen.add("English|" + w); }
-      for (const m of marks.list()) { rows.push(row(m.w, m.l, false, star(m.w, m.l))); seen.add(m.l + "|" + m.w); }
-      for (const lc of ["fr", "de"]) {
-        const ws = window.CartaLearn ? CartaLearn.words(lc) : {};
-        Object.keys(ws).sort((a, b) => ((ws[b] && ws[b].n) || 0) - ((ws[a] && ws[a].n) || 0)).forEach((k) => {
-          const w = k.replace(/#.*$/, ""); if (seen.has(LC[lc] + "|" + w)) return; seen.add(LC[lc] + "|" + w);
-          rows.push(row(w, LC[lc], ws[k] && ws[k].n >= 3, null));
-        });
-      }
-      if (rows.length) rows.forEach((r) => body.appendChild(r));
-      else body.appendChild(el("p", "sv-empty", "Words you tap while translating, and words you bookmark, collect here."));
-      const ex = excerpts.list();
-      body.appendChild(el("div", "sc sv-sec", "Excerpts"));
-      if (!ex.length) body.appendChild(el("p", "sv-empty", "Bookmark an example on a word’s card to keep it here."));
-      for (const x of ex) {
-        const r = el("div", "sv-row");
-        const b = button("sv-ex"); b.lang = x.lc;
-        b.append(document.createTextNode("“" + (x.q.t.length > 90 ? x.q.t.slice(0, 88) + "…" : x.q.t) + "” "), el("span", "sv-lang sc", (x.q.a || "").split(" ").pop()));
-        b.addEventListener("click", () => { if (window.CartaLearn && CartaLearn.queue(x.lc, x.q)) CartaLearn.open(x.lc); });
-        const s = button("sv-act sv-star", "★", "Remove bookmark"); s.addEventListener("click", () => { excerpts.toggle(x.lc, x.q); draw(); });
-        r.append(b, s); body.appendChild(r);
-      }
-      body.appendChild(settings());
+      body.append(list("Words you saved", mine, "Tap ☆ on a word’s card to keep it here. Saved English words come up in the quiz."));
+      if (learning.length) body.append(list("Words you’re learning", learning));
+      body.append(list("Excerpts", K.excerpts.list().map((x) => {
+        const r = el("div", "sv-row"), b = button("res", null, () => { if (CartaLearn.queue(x.lc, x.q)) CartaLearn.open(x.lc); }), t = el("span", "ex", "“" + K.clip(x.q.t, 90) + "”"); t.lang = x.lc;
+        b.append(t, el("span", "sc", x.q.a || "")); r.append(b, K.star(() => K.excerpts.has(x.q.t), () => { K.excerpts.toggle(x.lc, x.q); draw(); })); return r;
+      }), "Tap ☆ on an example on a word’s card to keep it here."), settings());
     }
     // ☞ points at the choice in force (Priestley's own pointing hand)
     function choice(label, opts, curv, set) {
@@ -337,26 +191,21 @@
       d.addEventListener("toggle", () => store.set("carta.settingsOpen", d.open));
       d.appendChild(el("summary", "sc", "Settings"));
       const box = el("div", "sv-set-box");
-      const look = el("div", "sv-set"); look.append(el("span", "sv-set-l", "Look"), el("i", "sv-set-v", "Priestley")); box.appendChild(look);
-      let quiet = false; try { quiet = localStorage.getItem("rootwork.showQuiet") === "1"; } catch (e) {}
-      box.appendChild(choice("Slang and new words", [[false, "hidden"], [true, "shown"]], quiet, (v) => {
-        try { localStorage.setItem("rootwork.showQuiet", v ? "1" : ""); } catch (e) {} if (RM()) RM().setOptions({ showQuiet: v });
-      }));
-      let rate = 0; try { rate = +localStorage.getItem("carta.read.rate") || 0; } catch (e) {}
-      box.appendChild(choice("Reading speed", [[0, "1×"], [1, "0.8×"], [2, "0.6×"]], rate, (v) => { try { localStorage.setItem("carta.read.rate", String(v)); } catch (e) {} }));
+      box.appendChild(choice("Slang and new words", [[0, "hidden"], [1, "shown"]], store.get("rootwork.showQuiet", 0), (v) => { store.set("rootwork.showQuiet", v); RM.setOptions({ showQuiet: !!v }); }));
+      box.appendChild(choice("Reading speed", [[0, "1×"], [1, "0.8×"], [2, "0.6×"]], store.get("carta.read.rate", 0), (v) => store.set("carta.read.rate", v)));
       const acts = el("div", "sv-set-acts");
-      const reset = button("sv-btn", "Reset a level");
+      const reset = button("btn", "Reset a level");
       reset.addEventListener("click", () => {
         acts.innerHTML = "";
         for (const lc of ["fr", "de"]) {
-          if (!(window.CartaLearn && CartaLearn.loadState(lc))) continue;
-          const b = button("sv-btn", CartaLearn.LANG[lc].own);
-          b.addEventListener("click", () => { CartaLearn.resetLevel(lc); b.textContent = CartaLearn.LANG[lc].own + " · reset"; b.disabled = true; });
+          if (!CartaLearn.loadState(lc)) continue;
+          const b = button("btn", K.LANGS.find((l) => l.lc === lc).own);
+          b.addEventListener("click", () => { CartaLearn.resetLevel(lc); b.textContent = K.LANGS.find((l) => l.lc === lc).own + " · reset"; b.disabled = true; });
           acts.appendChild(b);
         }
         if (!acts.children.length) acts.appendChild(el("i", "sv-set-v", "No level set yet"));
       });
-      const upd = button("sv-btn", "Check for updates");
+      const upd = button("btn", "Check for updates");
       upd.addEventListener("click", () => {
         if (!window.cartaCheckUpdate || upd.disabled) return;
         upd.disabled = true; upd.textContent = "Checking…";
@@ -383,11 +232,11 @@
       unwatch = S.watch((st) => { if (val.isConnected) say(st); });
       const acts = el("div", "sv-set-acts");
       if (S.on()) {
-        const now = button("sv-btn", "Sync now"); now.addEventListener("click", () => S.sync());
-        const off = button("sv-btn", "Turn off"); off.addEventListener("click", () => { S.disconnect(); draw(); });
+        const now = button("btn", "Sync now"); now.addEventListener("click", () => S.sync());
+        const off = button("btn", "Turn off"); off.addEventListener("click", () => { S.disconnect(); draw(); });
         acts.append(now, off);
       } else if (!syncOpen) {
-        const on = button("sv-btn", "Set up"); on.addEventListener("click", () => { syncOpen = true; draw(); });
+        const on = button("btn", "Set up"); on.addEventListener("click", () => { syncOpen = true; draw(); });
         acts.appendChild(on);
       } else {
         const note = el("p", "sv-note");
@@ -397,7 +246,7 @@
         const form = el("form", "sv-token"), inp = el("input");
         inp.type = "password"; inp.placeholder = "Token"; inp.setAttribute("aria-label", "GitHub token"); inp.autocomplete = "off"; inp.spellcheck = false;
         inp.setAttribute("autocapitalize", "none"); inp.setAttribute("autocorrect", "off");
-        const go = el("button", "sv-btn", "Connect"); go.type = "submit";
+        const go = el("button", "btn", "Connect"); go.type = "submit";
         form.append(inp, go);
         form.addEventListener("submit", (e) => {
           e.preventDefault(); if (go.disabled) return;
@@ -407,8 +256,8 @@
         wrap.append(note, form);
       }
       // by hand: the same file, through Files / iCloud Drive
-      const exp = button("sv-btn", "Export progress"); exp.addEventListener("click", () => S.exportFile());
-      const imp = button("sv-btn", "Import progress"), pick = el("input"); pick.type = "file"; pick.accept = ".json,application/json"; pick.hidden = true;
+      const exp = button("btn", "Export progress"); exp.addEventListener("click", () => S.exportFile());
+      const imp = button("btn", "Import progress"), pick = el("input"); pick.type = "file"; pick.accept = ".json,application/json"; pick.hidden = true;
       imp.addEventListener("click", () => pick.click());
       pick.addEventListener("change", () => {
         const f = pick.files && pick.files[0]; if (!f) return;
@@ -419,79 +268,55 @@
       return wrap;
     }
     return {
-      mount(p) { page = p; body = el("div", "dv-scroll sv"); page.appendChild(body);
+      mount(p) { page = p; body = el("div", "scroll sv"); page.append(body);
         // another device's words arrived while this page is open (not while a token is being typed)
         window.addEventListener("carta-sync", () => { if (!page.hidden && !syncOpen) draw(); }); },
-      enter() { draw(); },
-      again() { draw(); },
-      strip() { return { cap: "Saved", body: el("span", "dv-strip-line", last) }; },
+      enter() { draw(); }, again() { draw(); }, back() { draw(); },
+      strip: () => ({ cap: "Saved", body: el("span", null, last) }),
     };
   })();
-  define("Saved", savedDiv);
 
-
-  // ---- Explore: the languages along the top, the compass rose (whole chart only) opens the key ----
+  // ---- Explore's own controls: the languages along the top; the compass rose opens the key ----------
   const explore = (function () {
-    let line, rose, key;
-    const LANGS = [["English", 1], ["Français", 2], ["Deutsch", 4], ["Latina", 8]];
-    let hidden = store.get("carta.langs", 0);
-    function apply() { if (RM() && RM().setHidden) RM().setHidden(hidden); line.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(!(hidden & +b.dataset.bit)))); }
+    let line, rose, key = null, hidden = store.get("carta.langs", 0);
+    function apply() { RM.setHidden(hidden); [...line.children].forEach((b, k) => b.setAttribute("aria-pressed", String(!(hidden & K.LANGS[k].bit)))); }
+    function legend(k, name) { const r = el("div", "leg"), m = el("i", "mk mk" + k); if (k === 4) m.style.background = "#dc8b78"; r.append(m, el("span", null, name)); return r; }
     function buildKey() {
-      key = el("section", "dv-key"); key.hidden = true; key.setAttribute("aria-label", "How to read the map");
-      key.appendChild(el("div", "sc", "How to read the map"));
-      for (const t of ["Every dot is a word or an older form of one. Each family is drawn around its deepest known ancestor.",
-        "Distance from a family’s centre is time: the ancestor in the middle, today’s words on the rim. Zoom into a family to see its era rings.",
-        "Families that share compounds or cross-links sit next to each other. The faint outer band holds entries with no recorded ancestry.",
-        "Dot size is how many words descend from that point. Colour is the language family:"]) key.appendChild(el("p", null, t));
-      const fams = el("div", "dv-fams");
-      (RM() ? RM().families() : []).forEach((f, k) => { const r = el("div", "dv-fam"), d = el("i"); d.style.background = RM().colorOf(k); r.append(d, document.createTextNode(f)); fams.appendChild(r); });
-      key.appendChild(fams);
-      key.appendChild(el("p", null, "Struck through in the line along the top: a language you’ve hidden, with the older forms only it leads back to. Nothing moves."));
-      app.appendChild(key);
-      document.addEventListener("pointerdown", (e) => { if (!key.hidden && !e.target.closest(".dv-key, .dv-rose")) key.hidden = true; });
+      key = el("section", "key"); key.hidden = true; key.setAttribute("aria-label", "How to read the map");
+      const p = (t) => key.append(el("p", null, t)), cap = (t) => key.append(el("h2", "sc", t));
+      const head = el("header", "phead"); head.append(el("h1", "sc", "How to read the map")); key.append(head, button("close", "×", () => { key.hidden = true; }, "Close"));
+      p("Every mark is a word or an older form of one. A family’s oldest known form sits at its centre; its words of today stand on the rim, so distance from the centre is time.");
+      cap("The marks");
+      const g = el("div", "legs"); K.LANGS.forEach((l, k) => g.append(legend(k, l.own))); g.append(legend(4, "an older form, or another language")); key.append(g);
+      p("The bigger the mark, the more words of the languages shown come from it.");
+      cap("The lines");
+      p("A solid line: inherited, or built from. A dashed line: borrowed from another language.");
+      cap("The washes"); p("Colour is the branch a word came through, so an English word from Latin wears Latin’s colour.");
+      const f = el("div", "legs"); RM.families().forEach((x) => { const r = el("div", "leg"), d = el("i", "mk mk4"); d.style.background = x.color; r.append(d, el("span", null, x.name)); f.append(r); }); key.append(f);
+      cap("Getting around"); p("Tap a mark to go there. Derived words such as “hospitalize” appear once you stand on their base word. Tap a language along the top to hide it; nothing moves. ⤢ steps out: family, neighbourhood, whole chart.");
+      app.append(key);
+      document.addEventListener("pointerdown", (e) => { if (!key.hidden && !e.target.closest(".key, .rose")) key.hidden = true; });
     }
-    function build() {
-      line = el("nav", "dv-langs"); line.setAttribute("aria-label", "Languages shown");
-      for (const [n, b] of LANGS) {
-        const x = button("dv-lang sc", n); x.dataset.bit = b;
-        x.addEventListener("click", () => { hidden ^= b; if ((hidden & 15) === 15) hidden ^= b; store.set("carta.langs", hidden); apply(); }); // never all four
-        line.appendChild(x);
-      }
-      rose = button("dv-rose", null, "How to read the map"); rose.hidden = true;
-      rose.innerHTML = '<svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22" class="r-face"></circle><circle cx="27" cy="27" r="18" class="r-ring"></circle><path d="M27 6 L31 27 L27 48 L23 27 Z" class="r-ns"></path><path d="M6 27 L27 23 L48 27 L27 31 Z" class="r-ew"></path><text x="24.5" y="5.2" class="r-n">N</text></svg>';
-      rose.addEventListener("click", () => { if (!key) buildKey(); key.hidden = !key.hidden; });
-      app.append(line, rose);
-      // the rose shows only at the whole-chart view (checked a few times a second; no redraws)
-      setInterval(() => { const want = on() && cur === "Explore" && !swapped && RM() && RM().atOverview && RM().atOverview(); if (rose.hidden === !!want) rose.hidden = !want; if (!want && key && !key.hidden && cur !== "Explore") key.hidden = true; }, 300);
-      if (RM()) RM().ready.then(apply);
-    }
-    return { build, show(v) { if (line) line.hidden = !v; if (!v && key) key.hidden = true; } };
+    return {
+      build() {
+        line = document.getElementById("langs");
+        for (const l of K.LANGS) line.append(button("lang sc", l.own, () => { hidden ^= l.bit; if (hidden === 15) hidden ^= l.bit; store.set("carta.langs", hidden); apply(); }));   // never all four
+        rose = document.getElementById("rose");
+        rose.addEventListener("click", () => { if (!key) buildKey(); key.hidden = !key.hidden; });
+        RM.ready.then(apply);
+      },
+      show(v) { if (!v && key) key.hidden = true; },
+    };
   })();
 
-  // ---- public -------------------------------------------------------------------------------
-  function define(n, m) { mods[n] = m; if (started && n === cur) { ensureMounted(n); render(); if (m.enter) m.enter(); } }
-  define("Search", search);
-  window.CartaDiv = {
-    has: (n) => on() && NAMES.includes(n), cur: () => cur, on, floor, go, swap, define, fold,
-    swapped: () => swapped,
-    page: (n) => pages[n],
-    placeMap,                                   // a module whose window moved calls this
-    restrip: () => { if (swapped) render(); },
-    marks, excerpts,
-  };
+  function define(n, m) { mods[n] = m; }
+  define("Search", search); define("Saved", savedPage);
+  window.CartaDiv = { define, header, go, swap, floor, placeMap, cur: () => cur, swapped: () => swapped };
 
-  function start() {
-    build();
-    started = true;
-    if (window.Carta && Carta.sheet() === "home") Carta.sheet("home"); // app.js sized its home sheet before the divisions existed
-    const last = store.get("carta.div", { cur: "Explore" }).cur;
-    const rm = RM();
-    const go0 = () => {
-      if (on() && window.Carta && !Carta.word() && Carta.sheet() === "home") rm.overview(0); // framed for the old home sheet: frame the whole chart again
-      if (on() && NAMES.includes(last) && last !== "Explore") go(last); else render();
-    };
-    if (rm && rm.ready) rm.ready.then(go0); else go0();
-    new MutationObserver(() => render()).observe(root, { attributes: true, attributeFilter: ["data-look"] });
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  // learn.js registers next; then open where you were
+  document.addEventListener("DOMContentLoaded", () => {
+    build(); started = true; render();
+    const last = (store.get("carta.div", {}) || {}).cur;
+    RM.ready.then(() => { Carta.reframe(); if (/word=/.test(location.hash)) return; RM.overview(0); if (NAMES.includes(last) && last !== "Explore" && cur === "Explore") go(last); });
+  });
 })();
