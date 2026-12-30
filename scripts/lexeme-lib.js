@@ -43,20 +43,33 @@ function scan(s) {
   }
   return { head: head.trim(), mods };
 }
-const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}):(\S.*)$/;   // "goh:skado", "pt-BR:açaí"
+const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}|[A-Z]L\.):([\s\S]+)$/;   // "goh:skado", "pt-BR:açaí", "NL.:chēmicus"
 // not a word: empty, punctuation only ("+", "?"), a bare language code ("ine-pro:"), markup
-const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t);
+const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t) || /^(?:Borrowed|Inherited|Derived) from |^misspelling /.test(t);
 // several spellings cited at once ("silver,selver,sulver", "werre//wyrre", "tri- < trēs"): the first stands for them,
 // without markup left at its end ("dúnn]")
-const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)|\s*[<>]|\[\[/).map((s) => s.trim().replace(/^([^\[]*)\]+$/, "$1")).find((s) => !junk(s)); return x || t; };
+const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)|\s*[<>]|\[\[|\s~\s/).map((s) => s.trim().replace(/^([^\[]*)\]+$/, "$1")).find((s) => !junk(s)); return alone(x || t); };
+// "kostlich, kostelich", "con gái/cô gái", "고수(高手)", "proie oblique singular or", "Paderborn (at least since …)"
+function alone(t) {
+  t = String(t).replace(/\s+(?:oblique|nominative)\s+(?:singular|plural)\b.*$/, "").replace(/^(\p{Script=Hangul}+)\s?\(.*\)$/u, "$1").replace(/\s+\((?=[^)]*\s).*$/, "")
+    .replace(/\s+(?:\(["“].*|[‘“].*)$/, "").replace(/^(?:[A-Za-z-]+\s+)+(\*\p{L}\S*)$/u, "$1") || t;   // "menuet ‘small’", "personal name *Sċeaft"
+  const near = (ps) => ps.length > 1 && ps.every((p) => p && p.split(/\s+/).length <= 2 && p[0].toLowerCase() === ps[0][0].toLowerCase());
+  const c = t.split(/,\s+/); if (near(c)) return c[0];
+  if (!/[()]/.test(t)) { const s = t.split(/\s*\/\s*/); if (s.length > 1 && s.every((p) => p.length > 1)) return s[0]; }
+  return t;
+}
+// what a link says beyond the word: an encyclopedia's prefix ("w:fr:Piret"), a section ("wyrt#Etymology_2")
+const cited = (t) => String(t == null ? "" : t).replace(/\s*\n[\s\S]*$/, "").replace(/^w:(?:[a-z]{2,3}:)?(?=\S)/, "").replace(/(\S)#\p{Lu}[\p{L}]*(?:[_: ].*)?$/u, "$1");
+// the dictionary's older codes for the ages of Latin
+const LATIN_AGE = { "NL.": "la-new", "LL.": "la-lat", "ML.": "la-med", "VL.": "la-vul", "EL.": "la-ecc", "CL.": "la-cla", "RL.": "la-ren" };
 
 // one ety term → { c, t, g?, id?, alt?, ety?: "kw<term>…" }
 function etyTerm(s, defLang) {
   const { head, mods } = scan(s);
   let c = defLang, t = head;
   const m = head.match(CODE);
-  if (m) { c = m[1]; t = m[2]; }
-  const o = { c, t: uncoded(t.trim(), c) };
+  if (m && /^\S/.test(m[2])) { c = LATIN_AGE[m[1]] || m[1]; t = m[2]; }
+  const o = { c, t: cited(uncoded(t.trim(), c)) };
   for (const [k, v] of mods) {
     if ((k === "t" || k === "gloss") && !o.g) o.g = v;
     else if (k === "id" && !o.id) o.id = v;
@@ -141,7 +154,7 @@ function relations(rec) {
       // classic chain is not read as steps back
       if (tp.j === ".") dead = true;
       if (dead) continue;
-      const c = a[1], term = uncoded(scan(a[2]).head, c), disp = a[3] ? scan(a[3]).head : "";
+      const c = LATIN_AGE[a[1]] || a[1], term = cited(uncoded(scan(a[2]).head, c)), disp = a[3] ? scan(a[3]).head : "";
       if (!c || junk(term)) continue;
       const ref = { c, t: term }; if (disp && disp !== term && !junk(disp)) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
       const id2 = scan(a[2]).mods.find((m) => m[0] === "id"); if (id2 && !ref.id) ref.id = id2[1];
@@ -199,4 +212,4 @@ function cognates(rec) {
   return out;
 }
 
-module.exports = { junk, firstSpelling, scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };
+module.exports = { junk, firstSpelling, cited, scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };

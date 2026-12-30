@@ -222,7 +222,7 @@ def build(lc):
             author = re.split(r"\s*[,:(]\s*", re.sub(r"^\W*\d{4},?\s*", "", ref))[0].strip()
             if BOOKISH[lc].search(author) or NOTBOOK.search(author): continue
             if not (3 <= len(author) <= 40) or len(author.split()) > 5 or not re.match(r"^[A-ZÀ-Ý]", author) or re.search(r"\d", author): continue
-        q = {"t": t, "r": ref[:110], "a": author, "w": ws, "h": round(hard / counted, 2)}
+        q = {"t": t, "r": ref, "a": author, "w": ws, "h": round(hard / counted, 2)}
         y = year_of(ref)
         if y: q["y"] = y
         if m: q["c"] = 1

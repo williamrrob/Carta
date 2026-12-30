@@ -30,7 +30,7 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const { DatabaseSync } = require("node:sqlite");
-const { junk, firstSpelling, relations, doublets, cognates } = require("./lexeme-lib.js");
+const { junk, firstSpelling, cited, relations, doublets, cognates } = require("./lexeme-lib.js");
 const P = require("../etym-parse.js");
 const { derive } = require("./etym-derive.js");
 const ROOT = path.join(__dirname, "..");
@@ -113,6 +113,9 @@ function ruleOf(fam) {
 }
 const rules = new Map();
 const ruleFor = (fam) => { let r = rules.get(fam); if (!r) rules.set(fam, (r = ruleOf(fam))); return r; };
+// Hyphens inside a reconstruction only show how it is built: *h₂el-tó-s is *h₂eltós. The one at the end stays: *h₂ep-
+// "water" is not the *h₂ep that others cite
+const flat = (fam, s) => (/^Proto-/.test(fam) ? s.replace(/([^\s(-])-(?=[^\s)-])/gu, "$1") : s), bareId = (fam, s) => fam + "|" + flat(fam, ruleFor(fam)(s));
 // Romance etyma are cited in the Latin accusative; fold to the nominative citation form
 const latinCitation = (t) => t.replace(/tatem$/, "tas").replace(/([st])ionem$/, "$1io").replace(/ationem$/, "atio")
   .replace(/torem$/, "tor").replace(/sorem$/, "sor").replace(/ionem$/, "io");
@@ -122,6 +125,7 @@ const latinCitation = (t) => t.replace(/tatem$/, "tas").replace(/([st])ionem$/, 
 const N = [];
 const byTitle = new Map();   // fam → Map(title → [i])
 const byNorm = new Map();    // fam → Map(normTitle → [i])
+const byFlat = new Map();    // the same for reconstructions, without the hyphens inside them
 const byId = new Map();      // fam|title|id → i
 const bareKey = new Map();   // fam|normForm → i
 const keyOfNode = [];
@@ -151,7 +155,7 @@ function addRecord(r) {
     N.push({ f: fam, t: title, n: r.n, e: 1, p: new Set(), labels: new Map([[langId(langName(r.l)), 1]]) });
     entryIdx.set(ek, i);
     pushTo(byTitle, fam, title, i);
-    const nt = ruleFor(fam)(title); pushTo(byNorm, fam, nt, i);
+    const nt = ruleFor(fam)(title); pushTo(byNorm, fam, nt, i); if (/^Proto-/.test(fam)) pushTo(byFlat, fam, flat(fam, nt), i);
   }
   const x = N[i];
   records++;
@@ -159,6 +163,8 @@ function addRecord(r) {
   if (!x.g && r.g) x.g = r.g;
   if (!x.ipa && r.ipa) x.ipa = r.ipa;
   if (!x.h && r.h) x.h = nfc(r.h);
+  if (r.x && !x.say) x.say = r.x;                      // for the card: the etymology text and every sense, whole
+  if (r.sn) (x.sn || (x.sn = [])).push([r.p, r.sn]);
   if (r.q) { const qs = r.q.filter((t) => QUIET_NOW.has(t)); x.qn = (x.qn || 0) + (qs.length ? 1 : 0); if (READER[r.l]) { x.tags = x.tags || new Set(); for (const t of r.q) x.tags.add(t); } }
   if (READER[r.l] && r.g && !x.gs) x.gs = [];
   if (READER[r.l] && r.g && x.gs.length < 4 && !x.gs.includes(r.g)) x.gs.push(r.g);
@@ -173,7 +179,7 @@ function addRecord(r) {
     if (rel.length) { x.rels = x.rels ? x.rels.concat(rel) : rel; gotRel = true; }
     if (r.l === "en") { const d = doublets(r); if (d.length) x.dbl = (x.dbl || []).concat(d); const c = cognates(r); if (c.length && !x.cog) x.cog = c.slice(0, 12); }
   }
-  if (!gotRel && r.x && !x.rels) x.prose = r.x;
+  if (!gotRel && r.x && !x.rels) x.prose = r.x.slice(0, 400);   // where it came from is said first; the rest compares cognates
   if (r.ao && !x.ao) x.ao = nfc(r.ao);
   x.lcode = r.l;
 }
@@ -184,8 +190,12 @@ function proseRelations(i, langNames) {
   const o = P.parse(x.t, x.prose);
   const rel = [];
   const GRAM = /^(?:plural|singular|feminine|masculine|neuter|genitive|dative|accusative|nominative|ablative|oblique|diminutive|infinitive)\s+/i;
-  const ref = (st) => { const r = { ln: st.l ? proseLang(st.l) : self, t: firstSpelling(String(st.t).replace(GRAM, "")) }; if (st.g) r.g = st.g; return r; };
-  const real = (st) => st && typeof st.t === "string" && P.fold(st.t).replace(/[*\-–‐\s()]/g, "").length > 0 && !junk(st.t) && (!st.l || proseLang(st.l) !== null);
+  // the sentence's own words left round the cited one ("the shape *haizēō", 'Erasmos "beloved"'), and what cites no word at all
+  const NOTE = /^(?:(?:the\s+)?(?:shape|root|stem|form|word|compound|saints?['’]?\s+name)\s+)+(?=\S)/i, GLOSS = /\s*["“].*$/;
+  const said = (t) => String(t).replace(/[;.]?\n[\s\S]*$/, "").replace(NOTE, "").replace(GLOSS, "").replace(GRAM, "").trim();
+  const PROSE = /^(?:meaning|for|literally|sense|of|and|or|words?|language|unknown|uncertain)(?:$|\s)|^\*?$/i;
+  const ref = (st) => { const r = { ln: st.l ? proseLang(st.l) : self, t: firstSpelling(said(st.t)) }; if (st.g) r.g = st.g; return r; };
+  const real = (st) => st && typeof st.t === "string" && !PROSE.test(said(st.t)) && P.fold(st.t).replace(/[*\-–‐\s()]/g, "").length > 0 && !junk(st.t) && (!st.l || proseLang(st.l) !== null);
   for (const p of o.parts.filter(real)) rel.push({ from: null, to: ref(p), k: "part", src: "prose", inferred: false });
   let cur = null;
   for (const st of o.chain) {
@@ -216,7 +226,7 @@ const POSW = { adv: /\badverb/i, adj: /\badjective/i, noun: /\bnoun|substantive/
 const descStat = {};
 const stat = { exact: 0, rule: 0, bare: 0, ambiguous: 0, ambiguousAffix: 0, ambiguousWord: 0, byId: 0, byDesc: 0, byPos: 0, byGloss: 0, byAffixGloss: 0, homographs: 0, descAmbiguous: 0, descByParent: 0, byParentLang: 0 };
 function bare(fam, form, label, disp) {
-  const nk = fam + "|" + ruleFor(fam)(form);
+  const nk = bareId(fam, form);
   let i = bareKey.get(nk);
   if (i === undefined) { i = N.length; N.push({ f: fam, t: form, labels: new Map(), forms: new Map() }); bareKey.set(nk, i); }
   const x = N[i];
@@ -227,12 +237,15 @@ function bare(fam, form, label, disp) {
 // ref {c, t, d?, g?, id?}; ctx { lc, w, pos } of the citing word (for homographs), counts → stat or null
 function resolve(ref, ctx, count) {
   const fam = famOfRef(ref);
-  let t = nfc(ref.t);
+  // a root told apart from its namesakes by a word in brackets: "*telh₂- (bear)"
+  const told = /^(\*\S+)\s+\(([^()]+)\)$/.exec(ref.t || ""); if (told) ref = { ...ref, t: told[1], d: null, id: ref.id || told[2], g: ref.g || told[2] };
+  let t = nfc(cited(ref.t));
   let cands = (byTitle.get(fam) || new Map()).get(t), how = "exact";
   if (!cands) {
     const rule = ruleFor(fam);
     cands = (byNorm.get(fam) || new Map()).get(rule(t));
     if (!cands && fam === "Latin") cands = (byNorm.get(fam) || new Map()).get(rule(latinCitation(t)));
+    if (!cands && /^Proto-/.test(fam)) { const c = (byFlat.get(fam) || new Map()).get(flat(fam, rule(t))); if (c && c.length === 1) cands = c; }
     how = "rule";
   }
   if (!cands && VARIETY_OF[fam]) {
@@ -506,7 +519,7 @@ async function main() {
   for (let i = 0; i < N.length; i++) {
     if (N[i].e || own.has(i)) continue;
     for (const older of STAGES[N[i].f] || []) {
-      const c = ((byTitle.get(older) || new Map()).get(N[i].t) || [])[0] ?? bareKey.get(older + "|" + ruleFor(older)(N[i].t));
+      const c = ((byTitle.get(older) || new Map()).get(N[i].t) || [])[0] ?? bareKey.get(bareId(older, N[i].t));
       if (c !== undefined && own.has(c)) { edge(own, i, c, "inh", "s"); bridged++; break; }
     }
   }
@@ -558,11 +571,12 @@ async function main() {
     if (!keep[i]) continue;
     const x = N[i], key = keyOfNode[i], lc = FOUR_FAM[x.f];
     const rec = { l: x.e ? x.f : top(x.labels) || x.f, t: display(x) };
-    if (x.f === "English" && headwords.has(hwName(x))) rec.hw = 1;
+    if (x.f === "English" && headwords.has(hwName(x))) { rec.hw = 1; if (x.hwk && x.t !== x.hwk) rec.cap = x.t; }   // words/ has it as "america"; it is written America
     if (lc) rec.lc = lc;
     if (x.e) rec.e = 1;
     if (x.g) rec.g = x.g;
     if (x.ipa) rec.ipa = x.ipa;
+    if (!rec.hw || (byTitle.get("English").get(x.t) || []).length > 1) { if (x.say) rec.x = x.say; if (x.sn) rec.sn = x.sn; }   // English headwords have theirs in words/, one record a spelling
     const m = own.get(i);
     const ups = m ? [...m].filter(([p]) => keep[p]) : [];
     if (ups.length) rec.up = ups.map(([p, v]) => { const kind = v.k === "part" ? (isAff(N[p].t) ? "aff" : "cmp") : v.k; const o = [keyOfNode[p], kind]; if (v.s && v.s !== "d") o.push(1); else if (v.s === "d") o.push(0); if (v.s) o.push(v.s); return o; });

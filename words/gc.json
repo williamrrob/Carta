@@ -1,7 +1,7 @@
 {
 "gc":{"d":[{"p":"n.","g":"A simultaneous online chat between a group of people by means of a messaging application."},{"p":"n.","g":"Nintendo GameCube"}],"s":["gigahertz","gigacycle"],"i":"/ˈd͡ʒi si/","rel":{"t":"abbrev of","l":"group chat","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"au":"c/c3/EN-AU_ck1_GC.ogg/EN-AU_ck1_GC.ogg.mp3"},
-"gca":{"d":[{"p":"n.","g":"aircraft landing in bad weather in which the pilot is talked down by ground control using precision approach radar"}]},
-"gcse":{"d":[{"p":"n.","g":"the basic level of a subject taken in school"}]},
+"gca":{"d":[{"p":"n.","g":"Initialism of greatest common ancestor."},{"p":"n.","g":"Initialism of ground-controlled approach."},{"p":"n.","g":"Initialism of giant cell arteritis."}],"_at":"2026-12-29T23:40:44.739Z"},
+"gcse":{"d":[{"p":"n.","g":"Initialism of General Certificate of Secondary Education (“a British qualification taken by secondary school students in England, Wales and Northern Ireland”)."}],"_at":"2026-12-29T23:40:44.739Z"},
 "Gchat":{"d":[{"p":"n.","g":"Google Talk.","x":"Let's first acknowledge that Gchat was never officially called Gchat. Launched in February 2006, Google named it Google Talk, refusing to refer to it by its colloquial name. For anyone mourning its demise, which the company announced in a March blog post, those names sound awkward, like they're describing something else. To me, and to many other users, it's Gchat, and always will be."}],"ss":{"Gtalk":"A communication service developed by Google: Google Talk, Google Hangouts, or their replacement Google Chat.","Gmessage":"A communication service developed by Google: Google Talk, Google Hangouts, or their replacement Google Chat."},"_at":"2026-10-21T15:41:56.683Z"},
 "GCalendar":{"d":[{"p":"n.","g":"Synonym of GCal (“Google Calendar”)."}],"ss":{"GCal":"Synonym of GCal (“Google Calendar”)."},"_at":"2026-10-21T15:41:56.683Z"}
 }

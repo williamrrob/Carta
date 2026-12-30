@@ -1,6 +1,6 @@
 {
-"lgb":{"d":[{"p":"n.","g":"a smart bomb that seeks the laser light reflected off of the target and uses it to correct its descent"}]},
-"lgv":{"d":[{"p":"n.","g":"infectious disease caused by a species of chlamydia bacterium;  transmitted by sexual contact;  characterized by genital lesions and swelling of lymph nodes in the groin"}]},
+"lgb":{"d":[{"p":"adj.","g":"Initialism of lesbian, gay, bisexual."},{"p":"n.","g":"Initialism of laser-guided bomb."},{"p":"phrase","g":"Initialism of let's go, Brandon."}],"_at":"2026-12-29T23:40:44.739Z"},
+"lgv":{"d":[{"p":"n.","g":"Initialism of lymphogranuloma venereum."},{"p":"n.","g":"Initialism of Large goods vehicle."}],"_at":"2026-12-29T23:40:44.739Z"},
 "LGM":{"d":[{"p":"n.","g":"A pulsar designation.","dom":"astronomy"},{"p":"n.","g":"Prefix code for a silo-launched surface-attack guided missile.","dom":"government"}],"r":["little green man"],"_at":"2026-07-01T01:35:47.312Z"},
 "LGBTphobia":{"d":[{"p":"n.","g":"A fear of or a negative attitude towards LGBT people."}],"e":"From LGBT + -phobia.","b":[{"s":"LGBT","k":"root"},{"s":"phobia","k":"root"}],"wp":[{"t":"LGBT"},{"t":"-phobia"}],"_at":"2026-10-21T15:41:29.381Z"},
 "LGBTQWERTY":{"d":[{"p":"adj.","g":"Synonym of LGBT+ or LGBTQ+.","x":"and why do you hate the lgbtqwerty crowd? ur a h8r!11111!1!!!11 White cisgendered patriarchical oppressor!"}],"e":"From LGBTQ + QWERTY (“standard layout of keys on a keyboard for typing”), mocking the practice of expanding the initialism with different letters denoting related communities.","wp":[{"t":"LGBTQ"},{"t":"QWERTY"}],"_at":"2026-10-21T15:41:56.683Z","ss":{"LGBTQXYZ":"Synonym of LGBT+ or LGBTQ+.","LGBT+":"Synonym of LGBT+ or LGBTQ+.","LGBTQ+":"Synonym of LGBT+ or LGBTQ+."}},

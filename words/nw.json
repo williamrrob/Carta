@@ -1,6 +1,6 @@
 {
-"nw":{"d":[{"p":"n.","g":"the compass point midway between north and west;  at 315 degrees"}],"s":["northwest","northwestward"]},
-"nwbn":{"d":[{"p":"n.","g":"the compass point that is one point north of northwest"}]},
-"nwbw":{"d":[{"p":"n.","g":"the compass point that is one point west of northwest"}]},
+"nw":{"d":[{"p":"n.","g":"Abbreviation of North Rhine-Westphalia, a federal state of Germany."},{"p":"n.","g":"Initialism of northwest."},{"p":"n.","g":"Abbreviation of nanowire."},{"p":"n.","g":"Abbreviation of net worth."},{"p":"phrase","g":"Initialism of now watching."},{"p":"phrase","g":"Initialism of no worries."}],"s":["northwest","northwestward"],"_at":"2026-12-29T23:40:44.739Z"},
+"nwbn":{"d":[{"p":"n.","g":"Abbreviation of northwest by north."}],"_at":"2026-12-29T23:40:44.739Z"},
+"nwbw":{"d":[{"p":"n.","g":"Abbreviation of northwest by west."}],"_at":"2026-12-29T23:40:44.739Z"},
 "Nwosu":{"d":[{"p":"n.","g":"A surname from Igbo."}],"e":"Borrowed from Igbo."}
 }

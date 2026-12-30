@@ -143,7 +143,7 @@ def main(dump):
         elif parts and all(gloss_of(p) or p.startswith("-") or p.endswith("-") for p in parts):
             g = " + ".join(p + (" ‘" + gloss_of(p) + "’" if gloss_of(p) else "") for p in parts); by_kind["its parts"] += 1
         elif L["de"]:   # German quotes → the app's
-            g = re.sub(r"„([^“”„]*)[“”]", r"“\1”", L["de"])[:160]; flags |= 8; by_kind["German definition"] += 1
+            g = re.sub(r"„([^“”„]*)[“”]", r"“\1”", L["de"]); flags |= 8; by_kind["German definition"] += 1
         else: continue
         mi = map_of(base) if base else -1
         row = [w, clean(g), L["p"], round(zipf_frequency(w, "de") * 10), "", 0, mi, flags, "", " + ".join(parts) if parts else ""]

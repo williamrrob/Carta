@@ -151,18 +151,32 @@ function slimEt(tpls, text) {
   }
   return out;
 }
+// a headword written with its long marks (addō) is the page's word; anything else in that place ("third", "die Letzte Ölung") is a note
+const plainOf = (s) => String(s).normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+const samePlain = (a, b) => plainOf(a) === plainOf(b) || !/\p{Script=Latin}/u.test(b);
+// Some etymologies open with a diagram, one form a line, that ends with the word itself; the prose follows it
+function proseAfterTree(x, lang, word) {
+  const L = x.split("\n").slice(1); let end = -1;
+  L.forEach((l, k) => { if (l.startsWith(lang + " ") && plainOf(l.slice(lang.length + 1)) === plainOf(word)) end = k; });
+  if (end < 0) while (end + 1 < L.length && /^\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*){0,3} [*-]?[^\s,;]+(?: \([^)]*\))?[^\s,;]*(?: ▲)?$/u.test(L[end + 1])) end++;
+  return L.slice(end + 1).join("\n");
+}
 // Descendants tree, flattened: [depth, langCode, word, flag?] (flag 1 borrowed/learned, 2 calque).
 // Heading rows without a word ("Insular Romance") don't add a level.
-function flatDesc(list, depth, out) {
-  for (const d of list) {
+// Serbo-Croatian lists its two scripts, and the row headed "Latin" comes coded as the language Latin: a word under a
+// heading of one language that is filed by script belongs to that language.
+const SCRIPT = /^(?:Latin|Cyrillic|Arabic|Hebrew|Greek|Devanagari|Glagolitic|Roman|Jawi|Rumi|Gurmukhi|Shahmukhi)(?: script)?$/;
+function flatDesc(list, depth, out, up) {
+  for (let d of list) {
     if (out.length >= 600) return;
+    if (up && !up.word && up.lang_code && up.lang_code !== "unknown" && d.lang_code !== up.lang_code && SCRIPT.test(d.lang || "") && d.lang !== up.lang && !SCRIPT.test(up.lang || "")) d = { ...d, lang_code: up.lang_code, lang: up.lang };
     if (d.lang_code && d.lang) vote(d.lang_code, d.lang);
     if (d.word && d.lang_code) {
       const tg = (d.raw_tags || []).concat(d.tags || []);
       const f = tg.some((x) => /borrow|learned/i.test(x)) ? 1 : tg.some((x) => /calque/i.test(x)) ? 2 : 0;
       out.push(f ? [depth, d.lang_code, d.word, f] : [depth, d.lang_code, d.word]);
     }
-    if (d.descendants) flatDesc(d.descendants, d.word ? depth + 1 : depth, out);
+    if (d.descendants) flatDesc(d.descendants, d.word ? depth + 1 : depth, out, d);
   }
 }
 // a sense that only names an inflected form in words, without the dictionary's form-of mark ("second-person plural
@@ -203,8 +217,10 @@ function slim(r) {
   if (ft) o.ft = ft;
   if (process.env.FORMS && SENSE_LANGS.has(r.lang_code)) Object.assign(o, lemmaForms(r));
   if (r.etymology_number) o.n = r.etymology_number;
-  for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word) { o.h = f.form; break; }
-  const g = real[0].glosses && real[0].glosses[real[0].glosses.length - 1]; if (g) o.g = g.length > 120 ? g.slice(0, 118) + "…" : g;
+  for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word && samePlain(f.form, r.word)) { o.h = f.form; break; }
+  const g = real[0].glosses && real[0].glosses[real[0].glosses.length - 1]; if (g) o.g = g;
+  // every sense, whole, for the card: a sense nested under another is [the one above, it]
+  { const sn = []; let last = null; for (const s of real) { const gs = s.glosses || [], x = gs[gs.length - 1]; if (!x) continue; const up = gs.length > 1 ? gs[0] : null; sn.push(up && up !== last ? [up, x] : x); last = up || x; } if (sn.length) o.sn = sn; }
   if (SENSE_LANGS.has(r.lang_code)) {
     const gl = [];
     for (const s of real) {
@@ -215,7 +231,7 @@ function slim(r) {
       // a parent that is not a heading ("As a copulative verb:") is the meaning, its children refinements
       // (Gesetz: "law, legal act, bill, statute" › "a bill by the parliamentary legislator…")
       const useParent = par && (f === 1 || (!/:\s*$/.test(par) && !(s.form_of || []).length));
-      gl.push([(useParent ? par : x).slice(0, 300), f]);
+      gl.push([useParent ? par : x, f]);
     }
     if (gl.length) o.gl = gl.slice(0, 24);
   }
@@ -230,8 +246,8 @@ function slim(r) {
   const text = String(r.etymology_text || "");
   if (text) {
     let x = text;
-    if (x.startsWith("Etymology tree")) { const tag = "\n" + r.lang + " " + r.word + "\n"; const k = x.indexOf(tag); x = k >= 0 ? x.slice(k + tag.length) : x.replace(/^Etymology tree[\s\S]*?\n\n/, ""); }
-    o.x = x.slice(0, 400);
+    const tree = x.search(/^Etymology tree$/m); if (tree >= 0) x = proseAfterTree(x.slice(tree), r.lang, r.word);   // above it there is at most a box naming the root
+    o.x = x.replace(/\s+/g, " ").trim();
   }
   if (r.etymology_templates) {
     const et = slimEt(r.etymology_templates, text); if (et.length) o.et = et;

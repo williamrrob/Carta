@@ -8,11 +8,18 @@ One map and four divisions. The map is the etymology of four languages on equal 
 Français, Deutsch, Latina) with their ancestors. It is not a progress record. The hand (bottom right) opens
 **Explore · Learn · Search · Saved** and nothing else. Each division keeps its own place on the map.
 
+**What matters most:** getting about easily; a map that looks good, where distance and spacing mean something and
+each level of zoom shows what makes sense there; entries that are whole and right. It has one reader, who would
+rather wait than get something half-done, so quality comes before speed, and nothing has to stay the way it was.
+
 Rules that settle most questions:
 
 - Fewest buttons that still reach everything in two taps. Nothing does a job twice.
 - One source, the dictionary. If it lacks something, say so; don't fill the gap from another dataset and
   don't write it. No generated text in the app. Embeddings may place things, never describe them.
+- The source is taken to be right. When the map or a card disagrees with it, the import is wrong: fix the import.
+- A quick look (callout, a search row, a label) may shorten; the card never does. It shows every sense and the whole
+  etymology, in every language.
 - The interface never names the dictionary's site. Languages are named in their own language.
 - Nothing covers text. Every surface can be closed the way it was opened.
 
@@ -24,8 +31,18 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 
 ## The map
 
-- **Radius is time** from a family's oldest ancestor, on a log scale. **Neighbours are relations**: families
-  that share compounds stand together, inside the region of their branch.
+- **Radius is time** from a family's oldest ancestor, on a log scale. **Neighbours are relations**: inside the region
+  of its branch, a family stands by the ones it shares words with, then by those that mean something alike; small
+  families gather round the big one they have most to do with. The build prints how many neighbours are kin.
+- **A family goes by a word you know**, with its oldest form small beneath: *water* over *wed-*. The word is one of the
+  family's own, chosen by how common it is and how close to the root's meaning (`build-map-names.js`), in the first of
+  the languages shown that has one.
+- **Each zoom has its own names**: the whole chart, language groups and the largest families; closer, every family;
+  closest, the words. A tap goes one level in (group, family, word), Step out one level back; a word opens only once
+  its family is big enough to read. Empty paper or Escape lets go of a word without moving the map.
+- **A loanword hangs from the word it was borrowed from** (German *Zoom* from English *zoom*, English *hotel* from
+  French), dashed, in the family where the line began, however many languages it passed through. So one family holds
+  all four languages, and a borrowing between two living languages counts even though neither is older.
 - **Mark = language**: disc English, ring Français, square Deutsch, triangle Latina; a tinted disc is an older
   form. **Wash and tint = the branch**. **Dashed = borrowed**. **Size = words beneath, in the languages shown.**
 - Hiding a language removes its words; nothing moves. A hidden word stays as a faint waypoint when a shown
@@ -33,7 +50,9 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 - Derivatives (*sisterly*) fold under their base and appear when it is tapped. Words with no relations, set
   phrases that are just their parts, and slang and new coinages aren't drawn until visited; Search reaches all.
 - Every parent is kept (a compound has both); one is the main line, the others cross-links.
-- An affix heads its own family, so a shared ending never chains unrelated roots together.
+- An ending heads its own family and is no word's parent, so a shared *-os* never chains unrelated words together. A
+  prefix that means something (*hydro-*) stays in the family it came from.
+- A tie to a family elsewhere is a short stub, not a line across everything between.
 
 ## Word, callout, card
 

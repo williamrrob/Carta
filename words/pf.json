@@ -1,9 +1,9 @@
 {
-"pfalz":{"d":[{"p":"n.","g":"a territory in southwestern Germany formerly ruled by the counts palatine"}],"e":"From German Pfalz, from Old High German pfalinza, from Latin palātium. Doublet of palace and palazzo."},
+"pfalz":{"d":[{"p":"n.","g":"The Palatinate region of Germany."}],"e":"From German Pfalz, from Old High German pfalinza, from Latin palātium. Doublet of palace and palazzo.","_at":"2026-12-29T23:40:44.739Z"},
 "pfannkuchen":{"d":[{"p":"n.","g":"puffy mildly sweet lemon-flavored egg mixture sprinkled with confectioners' sugar and served with jam or a wine or fruit sauce"}]},
-"pfc":{"d":[{"p":"n.","g":"a powerful greenhouse gas emitted during the production of aluminum"}],"s":["perfluorocarbon"]},
+"pfc":{"d":[{"p":"n.","g":"Initialism of private first class."},{"p":"n.","g":"Initialism of prefrontal cortex."},{"p":"n.","g":"Initialism of perfluorocarbon."},{"p":"n.","g":"Initialism of preference for consistency."},{"p":"n.","g":"Initialism of power factor correction."},{"p":"n.","g":"Initialism of perfect fit content."}],"s":["perfluorocarbon"],"_at":"2026-12-29T23:40:44.739Z"},
 "pfennig":{"d":[{"p":"n.","g":"One hundredth of the former German mark (Deutsche Mark)."}],"e":"From German Pfennig. Doublet of penny and fening.","i":"/ˈ(p)fɛn.ɪɡ/","rs":"FEH-nig","b":[{"s":"pfennig","k":"word"}]},
-"pflp":{"d":[{"p":"n.","g":"a terrorist group of limited popularity formed in 1967 after the Six-Day War;  combined Marxist-Leninist ideology with Palestinian nationalism;  used terrorism to gain attention for their cause;  hoped to eliminate the state of Israel"}]},
+"pflp":{"d":[{"p":"n.","g":"Initialism of Popular Front for the Liberation of Palestine."}],"_at":"2026-12-29T23:40:44.739Z"},
 "pfeffernusse":{"d":[{"p":"n.","g":"A small gingerbread biscuit, flavoured with spices, eaten especially at Christmas."}],"e":"Borrowed from German Pfeffernüsse, plural of Pfeffernuss (literally “pepper nut”).","i":"/ˈpfɛfə(ɹ)nuːsə/","rel":{"t":"synonym of","l":"pfeffernuss","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"au":"6/67/En-us-pfeffernusse.ogg/En-us-pfeffernusse.ogg.mp3","ss":{"pfeffernuss":"Synonym of pfeffernuss."},"_at":"2026-10-21T15:41:40.283Z"},
 "Pflug":{"d":[{"p":"n.","g":"A surname from German."}],"e":"Borrowed from German Pflug.","i":"/flug/","rs":"floog"},
 "Pfeil":{"d":[{"p":"n.","g":"A surname from German."}],"e":"Borrowed from German Pfeil.","i":"/faɪl/","rs":"fyl"},

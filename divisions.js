@@ -288,6 +288,7 @@
       const p = (t) => key.append(el("p", null, t)), cap = (t) => key.append(el("h2", "sc", t));
       const head = el("header", "phead"); head.append(el("h1", "sc", "How to read the map")); key.append(head, button("close", "×", () => { key.hidden = true; }, "Close"));
       p("Every mark is a word or an older form of one. A family’s oldest known form sits at its centre; its words of today stand on the rim, so distance from the centre is time.");
+      p("From afar a family goes by a word you know, with its oldest form beneath: water, from wed-. Families that stand close share words, or mean something alike.");
       cap("The marks");
       const g = el("div", "legs"); K.LANGS.forEach((l, k) => g.append(legend(k, l.own))); g.append(legend(4, "an older form, or another language")); key.append(g);
       p("The bigger the mark, the more words of the languages shown come from it.");
@@ -295,7 +296,7 @@
       p("A solid line: inherited, or built from. A dashed line: borrowed from another language.");
       cap("The washes"); p("Colour is the branch a word came through, so an English word from Latin wears Latin’s colour.");
       const f = el("div", "legs"); RM.families().forEach((x) => { const r = el("div", "leg"), d = el("i", "mk mk4"); d.style.background = x.color; r.append(d, el("span", null, x.name)); f.append(r); }); key.append(f);
-      cap("Getting around"); p("Tap a mark to go there. Derived words such as “hospitalize” appear once you stand on their base word. Tap a language along the top to hide it; nothing moves. ⤢ steps out: family, neighbourhood, whole chart.");
+      cap("Getting around"); p("Tap to go in: a group of languages, a family, a word. Tap empty paper to let go of a word. Derived words such as “hospitalize” appear once you stand on their base word. Tap a language along the top to hide it; nothing moves. ⤢ steps out again: family, group, whole chart.");
       app.append(key);
       document.addEventListener("pointerdown", (e) => { if (!key.hidden && !e.target.closest(".key, .rose")) key.hidden = true; });
     }

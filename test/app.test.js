@@ -40,6 +40,32 @@ T.explore = async (p, wide) => {
   await p.evaluate(() => Carta.setSheet("full")); await clear(p, "#sheet", ["#nav", "#hand"]);
   await p.evaluate(() => Carta.home());
 };
+// getting about: a tap goes one level in (group of languages → family → word), empty paper lets go, the map can't be lost
+T.navigation = async (p, wide) => {
+  await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => Carta.home()); await settled(p);
+  const tap = async (xy) => { await p.mouse.click(xy[0], xy[1]); await settled(p); }, scale = () => p.evaluate(() => RootMap.scale()), at = () => p.evaluate(() => Carta.at());
+  const water = await p.evaluate(() => RootMap.find("water")), s0 = await scale(), spot = () => p.evaluate((i) => RootMap.screenOf(i), water);
+  await tap(await spot()); const s1 = await scale(); assert(s1 > s0 * 1.2, "a tap on the whole chart goes into the group of languages"); assert.strictEqual(await at(), -1, "and opens no word");
+  await p.evaluate((i) => { const l = RootMap.lineage(i); return RootMap.frameFamily(l[l.length - 1]); }, water); await settled(p); assert(await scale() > s1, "a family is nearer than its group");
+  await tap(await spot()); await p.waitForFunction(() => Carta.sheet() === "callout" && Carta.at() >= 0); await p.waitForTimeout(300); await settled(p);   // in a family, a tap opens the word
+  // Escape and a tap on empty paper both let go of the word without moving the map
+  const s2 = await scale(); await p.keyboard.press("Escape"); await settled(p); assert.strictEqual(await at(), -1); assert(Math.abs((await scale()) - s2) < 1e-6, "letting go leaves the map where it is");
+  await p.click('#nav [aria-label="Back"]'); await p.waitForFunction((i) => Carta.at() === i, water); await settled(p); await p.keyboard.press("Escape"); await settled(p);   // and Back returns to it
+  // thrown as far as it goes, the map is still there; the wheel stops at both ends
+  for (let k = 0; k < 6; k++) { await p.mouse.move(200, 400); await p.mouse.down(); await p.mouse.move(200 + (wide ? 900 : 180), 420, { steps: 3 }); await p.mouse.up(); } await settled(p);
+  await p.evaluate(() => { for (let k = 0; k < 60; k++) RootMap.zoom(1 / 1.6); }); await settled(p); assert(await scale() >= s0 * 0.69, "it can't shrink to a dot");
+  const c = await p.evaluate(() => { const v = RootMap.scene(); return Math.hypot(v.x, v.y) * v.s; }); assert(c < 3000, "nor be lost off the edge");
+  if (wide) { const a = await scale(); await p.keyboard.press("+"); await settled(p); assert(await scale() > a, "+ goes nearer"); await p.keyboard.press("0"); await settled(p); assert(Math.abs((await scale()) / s0 - 1) < 0.02, "0 shows the whole chart"); }
+  await p.evaluate(() => Carta.home()); await settled(p);
+};
+// an entry is shown whole: every sense, in every language, and its own etymology to the end
+T.whole = async (p) => {
+  await p.waitForFunction(() => RootMap.loaded());
+  const n = await p.evaluate(async () => { const out = []; for (const [l, w] of [["French", "faire"], ["German", "Zug"], ["Latin", "ratiō"], ["Old French", "hospital"], ["Proto-Indo-European", "wed-"]]) { const i = RootMap.findIn(l, w), e = await RootMap.entry(i), c = await CartaCard.build(i, () => {}, {}); out.push([l + " " + w, (e.s || []).reduce((a, x) => a + x[1].length, 0), c.querySelectorAll(".senses li").length, c.textContent.includes((e.s || [["", [""]]])[0][1].at(-1).toString().slice(-30))]); } return out; });
+  for (const [w, want, got, last] of n) { assert.strictEqual(got, want, w + " shows every sense"); assert(want > 0 && last, w); }
+  const zoom = await p.evaluate(() => RootMap.info(RootMap.info(RootMap.findIn("German", "Zoom")).parent)); assert.strictEqual(zoom.lang, "English", "a loanword hangs from the word it was borrowed from");
+  const b = await p.evaluate(async () => (await CartaCard.build(RootMap.find("asia"), () => {}, {})).textContent); assert.match(b, /^.*Asia[\s\S]*The largest continent/);
+};
 // every language gets the same card
 T.languages = async (p) => {
   for (const [l, w, own] of [["French", "chien", "Français"], ["German", "Hund", "Deutsch"], ["Latin", "aqua", "Latina"], ["Old French", "hospital", "Old French"]]) {

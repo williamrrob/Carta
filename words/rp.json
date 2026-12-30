@@ -1,5 +1,5 @@
 {
 "rpm":{"d":[{"p":"n.","g":"Alternative letter-case form of RPM."},{"p":"name.","g":"Alternative letter-case form of RPM."}],"s":["rev"],"i":"/ˈɑrˈpiˈɛm/","rs":"AHR-PEE-EHM"},
 "RPGer":{"d":[{"p":"n.","g":"A roleplayer.","dom":"games"}],"e":"From RPG + -er.","b":[{"s":"RPG","k":"root"},{"s":"er","k":"suffix"}]},
-"Rp":{"d":[{"p":"symbol.","g":"rupiah"}],"e":"Borrowed from Indonesian Rp, abbreviated from rupiah."}
+"Rp":{"d":[{"p":"symbol.","g":"A rupiah."}],"e":"Borrowed from Indonesian Rp, abbreviated from rupiah.","_at":"2026-12-29T23:40:44.739Z"}
 }

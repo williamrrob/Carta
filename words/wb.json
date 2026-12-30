@@ -1,6 +1,6 @@
 {
 "wb":{"d":[{"p":"phrase","g":"Said to someone coming back to somewhere they have been before."}],"s":["weber"],"rel":{"t":"abbrev of","l":"welcome back","by":"assistant","at":"2026-06-29T16:23:04.459Z"}},
-"wbc":{"d":[{"p":"n.","g":"blood cells that engulf and digest bacteria and fungi;  an important part of the body's defense system"}],"s":["leukocyte","leucocyte"]},
-"wbn":{"d":[{"p":"n.","g":"the compass point that is one point north of due west"}]},
-"wbs":{"d":[{"p":"n.","g":"the compass point that is one point south of due west"}]}
+"wbc":{"d":[{"p":"n.","g":"Initialism of white blood cell."},{"p":"n.","g":"Initialism of World Boxing Council, one of several sanctioning bodies in professional boxing."},{"p":"n.","g":"Initialism of World Baseball Classic, a tournament for national teams jointly organized by the International Baseball Federation and Major League Baseball."},{"p":"n.","g":"Initialism of Westboro Baptist Church, an unaffiliated Baptist church known for its hate speech."}],"s":["leukocyte","leucocyte"],"_at":"2026-12-29T23:40:44.739Z"},
+"wbn":{"d":[{"p":"n.","g":"Initialism of whole blood number."},{"p":"n.","g":"Abbreviation of west by north."}],"_at":"2026-12-29T23:40:44.739Z"},
+"wbs":{"d":[{"p":"n.","g":"Abbreviation of west by south."},{"p":"n.","g":"Initialism of work breakdown structure."}],"_at":"2026-12-29T23:40:44.739Z"}
 }

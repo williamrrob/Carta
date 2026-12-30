@@ -231,7 +231,7 @@ if (cmd === "draft") {
     const syn = [], ant = [], rel = [], senses = [];
     for (const o of lines) {
       if (lc(o.word) !== lc(w)) continue;
-      if (!ety && o.etymology_text) ety = o.etymology_text.replace(/\s+/g, " ").trim().slice(0, 400);
+      if (!ety && o.etymology_text) ety = o.etymology_text.replace(/\s+/g, " ").trim();
       if (!ipa) {
         const ga = (o.sounds || []).find((s) => s.ipa && (s.tags || []).some((t) => /General.American|GenAm|\bUS\b/.test(t)))
           || (o.sounds || []).find((s) => s.ipa);
@@ -247,7 +247,7 @@ if (cmd === "draft") {
         if (!gl || isFormOf(s) || NONSENSE_RE.test(gl)) continue;
         const sense = { p: posLabel, g: gl };
         const ex = (s.examples || []).find((e) => e.text);
-        if (ex) sense.x = ex.text.replace(/\s+/g, " ").trim().slice(0, 300);
+        if (ex) sense.x = ex.text.replace(/\s+/g, " ").trim();
         const dom = pickDom(s.topics);
         if (dom) sense.dom = dom;
         senses.push(sense);

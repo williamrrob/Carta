@@ -124,7 +124,7 @@ def run(lc, dumps):
             if not (3 <= len(author) <= 40) or len(author.split()) > 5 or not re.match(r"^[A-ZÀ-Ý]", author) or re.search(r"\d", author): continue
         if not m and JOURNAL.search(author): continue
         if per_author[author] >= (300 if m else 40) and author not in ("Michel Houellebecq", "Jacques Derrida"): continue
-        q = {"t": t, "r": ref[:110], "a": author, "w": ws, "h": round(hard / counted, 2), "en": en}
+        q = {"t": t, "r": ref, "a": author, "w": ws, "h": round(hard / counted, 2), "en": en}
         y = BR.year_of(ref)
         if y: q["y"] = y
         if m: q["c"] = 1

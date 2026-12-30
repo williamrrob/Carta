@@ -23,6 +23,7 @@
  *                        2 derived, 3 calque, 4 part (compound member/affix), 7 none; +8 from a
  *                        Descendants tree, +16 inferred (stage bridge, {{root}})
  *   graph/n/<c>.json     node details for nodes c*1024 … c*1024+1023:
+ *   graph/f/<c>.json     the whole entry of those marked f, for the card: { i: { s:[[part of speech, [sense | [parent, sense]]]], e: etymology text } }
  *                        { i: { g, tr, up:[[idx,kind,inferred?]], en:[words], ne, dbl:[[word, viaIdx]], cog } }
  */
 "use strict";
@@ -74,6 +75,19 @@ const ERA = {
   "Arabic": 900, "Classical Syriac": 500, "Hebrew": -300, "Biblical Hebrew": -600, "Aramaic": -300, "Akkadian": -2000, "Sumerian": -2600,
   "Egyptian": -2000, "Coptic": 300, "Phoenician": -900, "Punic": -300, "Etruscan": -500,
   "Old Irish": 800, "Middle Irish": 1100, "Old Italian": 1300, "Old Spanish": 1200, "Old Occitan": 1150, "Old Portuguese": 1250,
+  "Hittite": -1500, "Luwian": -1300, "Hurrian": -1500, "Urartian": -750, "Elamite": -1500, "Ugaritic": -1300, "Lydian": -500, "Lycian": -400,
+  "Phrygian": -600, "Thracian": -400, "Illyrian": -200, "Ancient Macedonian": -400, "Venetic": -400, "Oscan": -300, "Umbrian": -300, "Faliscan": -400,
+  "Gaulish": -100, "Transalpine Gaulish": -100, "Celtiberian": -100, "Hispano-Celtic": -100, "Ancient Ligurian": -300, "Early Brythonic": 300, "Brythonic": 500, "Pictish": 600, "Cumbric": 900,
+  "Archaic Latin": -500, "Contemporary Latin": 1950, "Cretan Ancient Greek": -450, "Ionic Greek": -450, "Medieval Greek": 1200,
+  "Lombardic": 700, "Burgundian": 450, "Vandalic": 450, "Suevic": 450, "Hunnic": 440, "Mozarabic": 1000, "Church Slavonic": 1200,
+  "Demotic Egyptian": -400, "Late Egyptian": -1200, "Sahidic Coptic": 400, "Fayyumic Coptic": 400, "Meroitic": 0, "Ge'ez": 500, "Old South Arabian": -600,
+  "Imperial Aramaic": -500, "Hatran Aramaic": 150, "Nabataean Aramaic": 0, "Jewish Babylonian Aramaic": 500, "Mandaic": 500, "Mishnaic Hebrew": 100, "Medieval Hebrew": 1100, "Andalusian Arabic": 1100,
+  "Old Median": -600, "Old Iranian": -800, "Middle Iranian": 300, "Parthian": 100, "Bactrian": 300, "Sogdian": 700, "Tocharian": 700, "Chagatai": 1500, "Ottoman Turkish": 1600, "Old Anatolian Turkish": 1300, "Old Turkic": 800, "Old Armenian": 450, "Old Georgian": 600,
+  "Ashokan Prakrit": -250, "Sauraseni Prakrit": 300, "Maharastri Prakrit": 300, "Old Tamil": 0, "Old Hindi": 1300, "Middle Hindi": 1500, "Old Javanese": 1000, "Old Khmer": 800, "Old Tibetan": 750, "Classical Tibetan": 1100,
+  "Classical Nahuatl": 1550, "Classical Quechua": 1550, "Classical Guarani": 1650, "Old Tupi": 1550, "Taíno": 1500, "Classical Malay": 1500, "Old Malay": 800, "Classical Mongolian": 1650, "Middle Mongol": 1250, "Old Korean": 800, "Middle Korean": 1450,
+  "Old Prussian": 1400, "Old Lithuanian": 1600, "Old Polish": 1400, "Old Czech": 1300, "Old Slovak": 1300, "Old Hungarian": 1200, "Old Ruthenian": 1500, "Old Swedish": 1350, "Old Danish": 1300, "Old Lombard": 1250, "Old Venetan": 1300, "Old Provençal": 1150, "Old Catalan": 1250, "Old Galician-Portuguese": 1250, "Old Gujarati": 1300, "Old Marathi": 1200, "Old Bengali": 1100,
+  "Proto-Norse": 300, "Proto-Romance": 200, "Proto-Anglo-Frisian": 400, "Proto-Dravidian": -2500, "Proto-Japonic": -300, "Proto-Koreanic": -300, "Proto-Austronesian": -3000, "Proto-Malayo-Polynesian": -2000, "Proto-Oceanic": -1300, "Proto-Polynesian": -500, "Proto-Nuclear Polynesian": 0, "Proto-Eastern Polynesian": 700, "Proto-Malayic": 0,
+  "Proto-Sino-Tibetan": -4000, "Proto-Uralic": -3000, "Proto-Finno-Ugric": -2500, "Proto-Finnic": -300, "Proto-Sami": 0, "Proto-Algonquian": -1000, "Proto-Common Turkic": 0, "Proto-Oghuz": 700, "Proto-Mongolic": 1200, "Proto-Nahuan": 500, "Proto-Uto-Aztecan": -2500, "Proto-Afroasiatic": -9000, "Proto-West Semitic": -2800, "Proto-New Indo-Aryan": 1000, "Proto-Tupi-Guarani": 0, "Proto-Austroasiatic": -2000, "Proto-Inuit": 1000,
   "Old East Slavic": 1100, "Old Church Slavonic": 900, "Middle Chinese": 700, "Old Chinese": -800, "Old Japanese": 750,
 };
 function eraOf(l) {
@@ -116,38 +130,54 @@ const KCODE = { inh: 0, bor: 1, lbor: 1, der: 2, via: 2, cal: 3, cmp: 4, aff: 4 
 const ekind = (u) => (KCODE[u[1]] ?? 2) | (u[3] === "d" ? 8 : 0) | (u[3] === "r" || u[3] === "s" ? 16 : 0);
 const parent = new Int32Array(N).fill(-1);
 const treeKind = new Uint8Array(N).fill(7);
-const cross = [], crossKind = [];
-let backwards = 0, affixRoots = 0;
+const cross = [], crossKind = [], against = new Uint8Array(N);
+let backwards = 0, affixRoots = 0, onlyEnding = 0;
+const ending = (k) => /^\*?[-‐]/.test((recs.get(k).t || "").trim());
+// the consonants of a reconstruction, in order: *h₂eltós is visibly built on *h₂el-, *kl̥h₁rós on *kelh₁-
+const bones = (t) => String(t).replace(/\([^)]*\)/g, "").normalize("NFD").replace(/([kgKG])\u0301/g, "$1^").replace(/[\u0300-\u036f*\-‐]/g, "").replace(/#\d+$/, "").replace(/u/g, "w").replace(/i/g, "y").replace(/[aeoə]/gi, "");
+const builtOn = (word, root) => { const r = bones(root); return r.length > 1 && bones(word).startsWith(r); };
+let builtOnRoot = 0;
 for (let i = 0; i < N; i++) {
-  // a source is never younger than what came from it: a "parent" from a later stage (an Old
-  // French form above a Proto-Indo-European root) is a mis-joined citation, so it's dropped
-  const all = (recs.get(keys[i]).up || []).filter((u) => idx.has(u[0]));
-  const up = all.filter((u) => year[idx.get(u[0])] <= year[i] + 150);
+  // a source is not younger than what came from it, with one exception: languages borrow from their contemporaries and
+  // Latin and Arabic were written for centuries, so a borrowing the word's own entry (or its source's) states stands
+  // whatever the dates (German Zoom ← English zoom). A later "parent" that is inherited, or that was only pieced
+  // together from other entries, is a mis-joined citation (an Old French form above a Proto-Indo-European root).
+  const all = (recs.get(keys[i]).up || []).filter((u) => idx.has(u[0])), later = (u) => year[idx.get(u[0])] > year[i] + 150;
+  const up = all.filter((u) => !later(u) || (u[1] !== "inh" && (!u[3] || u[3] === "d")))
+    // and what other entries imply about a form of the oldest language (unless it is plainly built on the root they name), or the parts they give for a word that has its own entry, isn't its history
+    .filter((u) => u[3] !== "i" || !((recs.get(keys[i]).l === "Proto-Indo-European" && !(recs.get(u[0]).l === "Proto-Indo-European" && builtOn(recs.get(keys[i]).t, recs.get(u[0]).t) && ++builtOnRoot)) || (recs.get(keys[i]).e && (u[1] === "aff" || u[1] === "cmp"))));
   backwards += all.length - up.length;
   // an affix (-tis, -ālis, com-) is a building block, not a descendant: it heads its own family,
   // so a shared ending never chains unrelated roots together; its links stay as cross-links
+  // A prefix or combining form that means something (hydro-) keeps its place in its family, except a Proto-Indo-European
+  // root, whose hyphen only says it is one: roots built on roots would run half the language together.
   const t = recs.get(keys[i]).t || "";
-  if (/^\*?[-‐]|[-‐]$/.test(t.trim())) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
+  if (ending(keys[i]) || (recs.get(keys[i]).l === "Proto-Indo-European" && /[-‐]$/.test(t.trim()))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
   if (!up.length) continue;
-  let best = 0;
-  for (let j = 1; j < up.length; j++) if ((KIND_W[up[j][1]] ?? 5) < (KIND_W[up[best][1]] ?? 5)) best = j;
+  // nor does a word come from its ending: with nothing else known of it, it stands alone, linked to the ending
+  if (up.every((u) => ending(u[0]))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } onlyEnding++; continue; }
+  // the nearest source stands as the parent: a root named only as the far end of the line comes after it
+  let best = 0; const far = (u) => (ending(u[0]) ? 50 : 0) + (KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
+  for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
+  against[i] = later(up[best]) ? 1 : 0;
   parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]);
   for (let j = 0; j < up.length; j++) if (j !== best) { cross.push(i, idx.get(up[j][0])); crossKind.push(ekind(up[j])); }
 }
 for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a parent (a node whose line
   // merely runs into a loop keeps its own); within the loop, cut an edge from a Descendants tree or an
-  // inferred one if there is one, else this node's
+  // inferred one if there is one, else one against the dates, else this node's
   const seen = new Set([i]); let x = parent[i];
   while (x >= 0) {
     if (x === i) {
-      let cut = i; for (let y = parent[i]; y !== i; y = parent[y]) if (treeKind[y] & 24) { cut = y; break; }
+      const loop = [i]; for (let y = parent[i]; y !== i; y = parent[y]) loop.push(y);
+      const cut = loop.find((y) => treeKind[y] & 24) ?? loop.find((y) => against[y]) ?? i;
       cross.push(cut, parent[cut]); crossKind.push(treeKind[cut]); parent[cut] = -1; treeKind[cut] = 7; break;
     }
     if (seen.has(x)) break;
     seen.add(x); x = parent[x];
   }
 }
-process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} affixes stand as their own roots\n`);
+process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} endings and roots head their own families, ${onlyEnding} words have only an ending to go by\n`);
 // ---- per-node arrays -------------------------------------------------------------------
 const meta = new Uint8Array(N * 2), langArr = new Uint16Array(N);
 const labels = new Array(N);
@@ -156,7 +186,7 @@ for (let i = 0; i < N; i++) {
   meta[i * 2] = famIndex(r.l);
   meta[i * 2 + 1] = Math.min(255, Math.round(Math.log2(1 + (r.ne || 0)) * 18) + (r.hw ? 0 : 6));
   langArr[i] = lid(r.l);
-  labels[i] = r.e && r.lc ? r.t : r.t.replace(/^\*(?=.)/, "");   // the italic and the tint already say a form is reconstructed; German *innen is spelled with its star
+  labels[i] = r.cap ? r.cap : r.e && r.lc ? r.t : r.t.replace(/^\*(?=.)/, "");   // the italic and the tint already say a form is reconstructed; German *innen is spelled with its star
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -214,7 +244,8 @@ fs.writeFileSync(path.join(OUT, "info.json"), JSON.stringify({
 // (words/) and the others show their own meaning (o)
 const firstDef = new Map();
 const spelled = new Map(); for (const k of keys) { const r = recs.get(k); if (r.hw) spelled.set(r.t, (spelled.get(r.t) || 0) + 1); }
-const clip = (g) => (g.length > 90 ? g.slice(0, 88) + "…" : g);
+const whole = (g) => g.replace(/\p{Cs}/gu, "");   // a cut can leave half of a rare letter behind
+const clip = (g) => (g.length > 90 ? whole(g.slice(0, 88)) + "…" : g);
 for (const row of db.prepare("select word, gloss from senses where rowid in (select min(rowid) from senses group by word)").all()) {
   if (row.gloss && !firstDef.has(row.word)) firstDef.set(row.word, clip(row.gloss));
 }
@@ -231,7 +262,10 @@ const owner = new Map();   // spelling → key of the entry the record is about:
   }
   for (const [t, b] of best) owner.set(t, b[1]);
 }
-const chunks = new Map();
+const written = new Map(); for (const r of recs.values()) if (r.cap && !written.has(r.t)) written.set(r.t, r.cap);   // america → America
+const asWritten = (w) => (idx.has("English|" + w) && recs.get("English|" + w).cap) || written.get(w) || w;
+const chunks = new Map(), entries = new Map();
+const POS = { noun: "n.", verb: "v.", adj: "adj.", adv: "adv.", name: "name", pron: "pron.", prep: "prep.", conj: "conj.", intj: "interj.", det: "det.", article: "art.", num: "num.", particle: "particle", prefix: "prefix", suffix: "suffix", root: "root", phrase: "phrase", proverb: "proverb", prep_phrase: "phrase", contraction: "contr.", postp: "postp.", affix: "affix", infix: "infix", interfix: "interfix", combining_form: "comb. form", abbrev: "abbr." };
 for (let i = 0; i < N; i++) {
   const r = recs.get(keys[i]);
   const d = {};
@@ -242,15 +276,21 @@ for (let i = 0; i < N; i++) {
   if (r.fold && r.fold.length) { const fu = r.fold.filter((k) => idx.has(k)).map((k) => idx.get(k)); if (fu.length) d.fu = fu; }
   if (r.ipa) d.ipa = r.ipa;
   if (r.lc && !r.hw && r.g) d.g = r.g;
-  if (r.en) { d.en = r.en; d.ne = r.ne; }
-  if (r.dbl) d.dbl = r.dbl.map((x) => (x[1] && idx.has(x[1]) ? [x[0], idx.get(x[1])] : [x[0]]));
+  if (r.en) { d.en = r.en.map(asWritten); d.ne = r.ne; }
+  if (r.dbl) d.dbl = r.dbl.map((x) => (x[1] && idx.has(x[1]) ? [asWritten(x[0]), idx.get(x[1])] : [asWritten(x[0])]));
   if (r.cog) d.cog = r.cog;
+  // the whole entry, read when the card opens: every sense by part of speech, and the etymology text
+  { const own = d.o || !r.hw, f = {}, many = own && r.sn && (r.sn.length > 1 || r.sn[0][1].length > 1 || Array.isArray(r.sn[0][1][0]));
+    if (own && r.sn && (many || POS[r.sn[0][0]])) f.s = r.sn.map(([p, a]) => [POS[p] || "", a]);
+    if (r.x) f.e = whole(r.x).replace(/ ?\[Term\?\]/g, "");   // the source marks a missing word so
+    if (f.s || f.e) { d.f = 1; const c = Math.floor(i / CHUNK); let m = entries.get(c); if (!m) entries.set(c, (m = {})); m[i] = f; } }
   if (!Object.keys(d).length) continue;
   const c = Math.floor(i / CHUNK);
   let m = chunks.get(c); if (!m) chunks.set(c, (m = {}));
   m[i] = d;
 }
 for (const [c, m] of chunks) fs.writeFileSync(path.join(OUT, "n", c + ".json"), JSON.stringify(m));
+fs.mkdirSync(path.join(OUT, "f")); for (const [c, m] of entries) fs.writeFileSync(path.join(OUT, "f", c + ".json"), JSON.stringify(m));
 // every doublet pair, by index: [a, b, via | -1] (for the doublets lens)
 const pairs = []; const seenP = new Set();
 for (let i = 0; i < N; i++) {

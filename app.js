@@ -49,11 +49,11 @@
   }
   // the thin line from the dot to its callout
   function lead() {
-    const p = sheet === "callout" ? RM.screenOf(at) : null; let ok = false;
+    const p = sheet === "callout" && !stepped ? RM.screenOf(at) : null; let ok = false;
     if (p) {
       const r = calloutEl.getBoundingClientRect(), side = p[0] > r.right + 8 && p[1] > r.top;
       const x = side ? r.right : Math.max(r.left + 24, Math.min(r.right - 24, p[0])), y = side ? Math.max(r.top + 20, Math.min(r.bottom - 20, p[1])) : r.top;
-      ok = p[1] > TOP - 10 && p[0] > 0 && p[0] < window.innerWidth && (side || p[1] < r.top - 14);
+      ok = p[1] > TOP - 10 && p[0] > 0 && p[0] < window.innerWidth && (side || p[1] < r.top - 14) && Math.abs(p[0] - x) < window.innerWidth * 0.25;   // a line across the whole map says less than the ring round the word
       leadLine.setAttribute("x1", side ? p[0] - 10 : p[0]); leadLine.setAttribute("y1", side ? p[1] : p[1] + 10); leadLine.setAttribute("x2", x); leadLine.setAttribute("y2", y);
       leadDot.setAttribute("cx", x); leadDot.setAttribute("cy", y);
     }
@@ -98,13 +98,16 @@
     return a;
   }
   function home() { token++; at = -1; here = past.length; stepped = 0; caption(null); setSheet("none"); RM.setTrail(null); return RM.overview(); }
+  // leave the word but stay where you are on the map
+  function leave() { if (at < 0) return; token++; at = -1; here = past.length; stepped = 0; caption(null); setSheet("none"); RM.setTrail(null); RM.setMarks(null); RM.clearFocus(); }
   const canBack = () => here > 0 && past.length > 0, canFwd = () => here < past.length - 1;
   function back() { if (canBack()) { here = Math.min(here, past.length) - 1; open(past[here], { keep: 1 }); } }
   function fwd() { if (canFwd()) { here++; open(past[here], { keep: 1 }); } }
   // step out: the word → its family → its group of languages → the whole chart
   let stepped = 0;
   function out() {
-    if (at < 0 || stepped >= 2) return home();
+    if (at < 0) return RM.level() > 1 ? RM.frameRegion(-1) : home();
+    if (stepped >= 2) return home();
     if (sheet !== "none") setSheet("callout");
     return ++stepped === 1 ? RM.frameFamily(at) : RM.frameRegion(at);
   }
@@ -150,9 +153,12 @@
       if (s > pinch0 * 1.9 && near && s > 12) { pinch0 = 0; setSheet("half"); }
     }
   }
-  function onTap(i) {
-    if (i === at && sheet === "callout") return setSheet("half");
-    open(i, { sheet: "callout" });
+  // graph.js says what is under your finger at this distance: a group of languages, a family, a word, or nothing
+  function onTap(hit) {
+    if (!hit) return sheet === "callout" ? leave() : undefined;
+    if (hit.word == null) { leave(); return hit.region ? RM.frameRegion(hit.region) : RM.frameFamily(hit.family); }
+    if (hit.word === at && sheet === "callout") return setSheet("half");
+    open(hit.word, { sheet: "callout" });
   }
 
   // ---- the card's edge: tap the grip for half ↔ full, drag it, or pull the card down ----------------
@@ -208,10 +214,15 @@
   }
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, textarea")) return;
-    if (e.key === "Escape") { if (!menuEl.hidden) menu(false); else if (sheet === "half" || sheet === "full") setSheet("callout"); }
+    const card = sheet === "half" || sheet === "full", legend = document.querySelector(".key:not([hidden])");
+    if (e.key === "Escape") { if (legend) legend.hidden = true; else if (!menuEl.hidden) menu(false); else if (card) setSheet("callout"); else if (at >= 0) leave(); }
     else if (e.key === "/" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); window.CartaDiv.go("Search"); }
+    else if (window.CartaDiv.cur() !== "Explore" || e.metaKey || e.ctrlKey) return;
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); back(); }
     else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); fwd(); }
+    else if (card) return;                            // the keys below move the map; an open card scrolls instead
+    else if (e.key === "+" || e.key === "=") RM.zoom(1.6); else if (e.key === "-") RM.zoom(1 / 1.6); else if (e.key === "0") home();
+    else if (/^Arrow/.test(e.key) && !e.altKey) { e.preventDefault(); RM.zoom(1, e.key === "ArrowLeft" ? -0.25 : e.key === "ArrowRight" ? 0.25 : 0, e.key === "ArrowUp" ? -0.25 : e.key === "ArrowDown" ? 0.25 : 0); }
   });
 
   window.Carta = {

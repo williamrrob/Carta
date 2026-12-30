@@ -9,6 +9,9 @@
  *   mark = language (disc English, ring French, square German, triangle Latin; tinted disc = an older form)
  *   colour = the branch a line of descent came through; dashed line = borrowed
  *
+ * Far out, a family goes by one of its own living words ("water"; scripts/build-map-names.js chose it), with its
+ * oldest form (wed-) small beneath; close in, every form is lettered itself.
+ *
  * The look is one ink on laid paper with hand-washed families: Joseph Priestley, A New Chart of
  * History, 1769.
  *
@@ -47,6 +50,7 @@
   let glide = null; // momentum after a flick: { vx, vy (screen px/ms), t }
   let onInteract = null;
   let labelHits = []; // [x0,y0,x1,y1,idx] of labels drawn this frame
+  let regionHits = []; // the same for the names of language groups: [x0,y0,x1,y1,region]
   let trail = null;
   let hideBits = 0;   // languages struck through on Explore's language line (1 en, 2 fr, 4 de, 8 la)
   let ctxLost = false; // iOS drops the GL context under memory pressure; it is rebuilt on restore
@@ -70,7 +74,7 @@
     }
     const child = step(P.child), par = wide(P.parent, Int32Array), links = new Int32Array(head.links * 2);
     for (let k = 0, c = 0; k < head.links; k++) { c += child[k]; links[k * 2] = c; links[k * 2 + 1] = par[k]; }
-    return { xy, tree, links, kind: P.kind, lang: wide(P.lang, Uint16Array), meta: P.meta, quiet: P.quiet, drawn: P.drawn, mask: P.mask };
+    return { xy, tree, links, kind: P.kind, lang: wide(P.lang, Uint16Array), meta: P.meta, quiet: P.quiet, drawn: P.drawn, mask: P.mask, names: wide(P.names, Int32Array) };
   }
   async function load() {
     const get = (p) => fetch("graph/" + p + "?v=" + V);
@@ -139,8 +143,10 @@
     const items = new Int32Array(N); const f2 = cc.slice(0, G.gw * G.gh);
     for (let i = 0; i < N; i++) items[f2[cellOf(i)]++] = i;
     G.cellStart = cc; G.cellItems = items;
-    G.trees = info.trees.map((t) => ({ root: t[0], x: t[1], y: t[2], scale: t[3], R: t[4] }));
+    G.trees = info.trees.map((t) => ({ root: t[0], x: t[1], y: t[2], scale: t[3], R: t[4] })).sort((a, b) => b.R - a.R);   // biggest first: they are named first
     G.treeOf = new Map(G.trees.map((t) => [t.root, t]));
+    // root → its family's words, one in each of the four languages (-1: none); a family too small for info.trees is only lettered at its root
+    G.names = new Map(); for (let k = 0; k < M.names.length; k += 5) G.names.set(M.names[k], M.names.subarray(k + 1, k + 5));
     G.regions = info.regions.slice().sort((a, b) => b.r - a.r);
     G.chunks = new Map();
     return G;
@@ -153,8 +159,6 @@
     for (const i of G.topo) { const p = G.parent[i]; if (p >= 0) n[p] += n[i] + (G.bit[G.lang[i]] & show ? 1 : 0); }
     G.under = n; G.emph = new Uint8Array(N);
     for (let i = 0; i < N; i++) if (n[i]) G.emph[i] = Math.min(255, Math.round(Math.log2(1 + n[i]) * 18 * (G.affix[i] ? 0.28 : 1)));
-    const big = []; for (let i = 0; i < N; i++) if (G.emph[i] >= 90) big.push(i);
-    G.bySize = big.sort((a, b) => G.emph[b] - G.emph[a]);
   }
 
   // ---- GL ---------------------------------------------------------------------------
@@ -165,7 +169,7 @@
     void main(){
       vec2 q = (p - ctr) * s;
       gl_Position = vec4(q.x / (res.x*0.5), -q.y / (res.y*0.5), 0.0, 1.0);
-      gl_PointSize = sz < 0.0 ? 0.0 : clamp((1.0 + sz / 40.0) * k, 1.0, 34.0) * dpr;
+      gl_PointSize = sz < 0.0 ? 0.0 : clamp((1.0 + sz / 40.0) * k, 1.0, 24.0) * dpr;
       if (sz < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // not drawn: off-screen
       if (useMask > 0.5 && dot(m, vec4(1.0)) > 0.0 && dot(m, show) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a hidden language's line
       vc = c; vk = mk;
@@ -250,12 +254,13 @@
     B.pm = buf(pm, B.pm); B.lm = buf(lm, B.lm);
   }
   const shown = (i) => !hideBits || !G.mask[i] || (G.mask[i] & ~hideBits & 15);
-  // overlay geometry: line segments [[a, b, dashed?]…] by point index
+  // overlay geometry: line segments [[a, b, dashed?, length?, from b?]…] by point index; with a length, only that much of it
   function lineGeo(segs) {
     const p = new Float32Array(segs.length * 4), d = new Float32Array(segs.length * 2);
     segs.forEach((s, i) => {
       p[i * 4] = G.xy[s[0] * 2]; p[i * 4 + 1] = G.xy[s[0] * 2 + 1]; p[i * 4 + 2] = G.xy[s[1] * 2]; p[i * 4 + 3] = G.xy[s[1] * 2 + 1];
       if (s[2]) d[i * 2 + 1] = span(s[0], s[1]);
+      if (s[3]) { const len = span(s[0], s[1]) || 1, k = Math.min(1, s[3] / len), e = s[4] ? 0 : 2, o = 2 - e; for (let t = 0; t < 2; t++) p[i * 4 + e + t] = p[i * 4 + o + t] + (p[i * 4 + e + t] - p[i * 4 + o + t]) * k; if (s[2]) d[i * 2 + 1] *= k; }
     });
     return { p, d };
   }
@@ -370,6 +375,11 @@
     const uc = und.getContext("2d");
     uc.setTransform(DPR, 0, 0, DPR, 0, 0); uc.clearRect(0, 0, W, H);
     let n = 0;
+    const far = Math.max(0, Math.min(1, (0.9 - cam.s) / 0.5));       // far out, each language group is one washed country
+    if (far > 0) for (const g of G.regions) {
+      const R = g.r * cam.s, cx = (g.x - ctr[0]) * cam.s + W / 2, cy = (g.y - ctr[1]) * cam.s + H / 2; if (cx + R < 0 || cx - R > W || cy + R < 0 || cy - R > H) continue;
+      uc.beginPath(); uc.arc(cx, cy, R, 0, 7); uc.fillStyle = `rgba(${rgbOf(PALRGB[G.info.families.indexOf(g.name)])},${0.16 * far})`; uc.fill(); uc.strokeStyle = `rgba(${INK},${0.28 * far})`; uc.lineWidth = 0.7; uc.stroke();
+    }
     for (const t of G.trees) {
       const R = t.R * cam.s; if (R < 14) continue;
       const cx = (t.x - ctr[0]) * cam.s + W / 2, cy = (t.y - ctr[1]) * cam.s + H / 2;
@@ -486,12 +496,13 @@
       }
     }
     // region names when zoomed out: across the middle of each group, wrapped, kept on the screen
+    regionHits = [];
     if (cam.s < 0.9) {
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       for (const R of G.regions) {
         const rr = R.r * cam.s; if (rr < 9) continue;
         const cx = sx(R.x), cy = sy(R.y); if (cx + rr < 0 || cx - rr > W || cy + rr < insets.top || cy - rr > H - insets.bottom) continue;
-        const words = R.name.toUpperCase().split(" "), lines = [];
+        const words = R.name.toUpperCase().replace(/ & /g, "\u00a0& ").split(" "), lines = [];
         const fs = Math.max(9, Math.min(17, rr * 0.13)), sp = fs * 0.2;
         ctx.font = fs + "px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = sp + "px";
         const room = Math.max(rr * 1.7, 60);
@@ -502,36 +513,38 @@
         // beside its own middle if a bigger group's name is there already
         const y = [y0, y0 - h * 1.1, y0 + h * 1.1].find((v) => free(x - w / 2, v - h / 2, x + w / 2, v + h / 2)); if (y == null) continue;
         take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
+        regionHits.push([x - w / 2 - 6, y - h / 2 - 6, x + w / 2 + 6, y + h / 2 + 6, R]);
         ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${0.85 - Math.max(0, cam.s - 0.5)})`;
         lines.forEach((l, k) => { const ly = y - h / 2 + (k + 0.5) * fs * 1.25; ctx.strokeText(l, x + sp / 2, ly); ctx.fillText(l, x + sp / 2, ly); });
       }
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
     }
     // node labels
-    const minS = cam.s < 0.25 ? 190 : cam.s < 0.7 ? 100 : cam.s < 2 ? 40 : 0;
-    const cand = [];
+    // far out only families are named, the biggest first; closer in, the words themselves, living ones before older forms
+    const near = cam.s >= 1.2, minS = cam.s < 2 ? 40 : 0;
+    const cand = [], heads = new Map();
     const famT = focus && G.tree ? G.tree[focus.idx] : -1; // the family you're in is lettered in full, however small its words
     const lit = focus ? focus.order : [];
     for (const i of lit) cand.push(i);
+    const alive = (i) => (G.bit[G.lang[i]] & ~hideBits & 15 ? 50 : 0) + G.emph[i];
     const wx0 = ctr[0] - W / 2 / cam.s, wx1 = ctr[0] + W / 2 / cam.s, wy0 = ctr[1] - H / 2 / cam.s, wy1 = ctr[1] + H / 2 / cam.s;
     const cells = ((wx1 - wx0) / G.cell) * ((wy1 - wy0) / G.cell);
-    if (cells < 30000) {
+    for (const t of G.trees) {                 // (info.trees comes biggest first)
+      const R = t.R * cam.s; if (R < (W < 500 ? 5 : 6)) continue;
+      if (t.x + t.R < wx0 || t.x - t.R > wx1 || t.y + t.R < wy0 || t.y - t.R > wy1) continue;
+      heads.set(t.root, R); cand.push(t.root);
+    }
+    if (near && cells < 60000) {
       const pool = [];
       const cx0 = Math.max(0, Math.floor((wx0 - G.gx0) / G.cell)), cx1 = Math.min(G.gw - 1, Math.floor((wx1 - G.gx0) / G.cell));
       const cy0 = Math.max(0, Math.floor((wy0 - G.gy0) / G.cell)), cy1 = Math.min(G.gh - 1, Math.floor((wy1 - G.gy0) / G.cell));
       for (let gy = cy0; gy <= cy1; gy++) for (let gx = cx0; gx <= cx1; gx++) {
         const c = gx + gy * G.gw;
-        for (let k = G.cellStart[c]; k < G.cellStart[c + 1]; k++) { const i = G.cellItems[k]; if (G.emph[i] >= minS || (famT >= 0 && G.tree && G.tree[i] === famT)) pool.push(i); }
+        for (let k = G.cellStart[c]; k < G.cellStart[c + 1]; k++) { const i = G.cellItems[k]; if (alive(i) >= minS + (G.bit[G.lang[i]] ? 25 : 30) * (minS > 0) || (famT >= 0 && G.tree[i] === famT)) pool.push(i); }
       }
-      const fb = (i) => (famT >= 0 && G.tree[i] === famT ? 1e6 : 0) + G.emph[i];
+      const fb = (i) => (famT >= 0 && G.tree[i] === famT ? 1e6 : 0) + alive(i);
       pool.sort((a, b) => fb(b) - fb(a));
       for (const i of pool) cand.push(i);
-    } else {
-      for (let k = 0, got = 0; k < G.bySize.length && got < 1500; k++) {
-        const i = G.bySize[k]; if (G.emph[i] < minS) break;
-        const x = G.xy[i * 2], y = G.xy[i * 2 + 1];
-        if (x > wx0 && x < wx1 && y > wy0 && y < wy1) { cand.push(i); got++; }
-      }
     }
     const max = W < 500 ? 140 : 320;
     const FS = W >= 1100 ? 1.3 : W >= 700 ? 1.15 : 1; // roomy screens letter bigger
@@ -540,6 +553,26 @@
     const seen = new Set();
     const texts = []; // names are drawn after every dot, so a dot never sits on top of a name
     ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    // a family's name: its familiar word, its oldest form beneath. Read close, the two change places.
+    const headLabel = (i, x, y, R) => {
+      const j = nameOf(i), own = G.labels[i], word = j >= 0 && G.labels[j] !== own ? G.labels[j] : "", old = !(G.bit[G.lang[i]] > 0), inside = R > 130 * FS;
+      if (!word && !near && !(G.bit[G.lang[i]] > 0)) return false;     // no living word to go by: wait until you are close
+      const f1 = (inside ? 12.5 : Math.max(11, Math.min(19, 9 + R * 0.13))) * FS, f2 = Math.max(10, f1 * (inside ? 0.88 : 0.74));
+      const A = inside && word ? own : word || own, B = word && (inside || R > 20) ? (inside ? word : own) : "", itA = A === own && old, itB = B === own && old;
+      const font = (it, s) => (it ? "italic " : "") + s + "px " + fam;
+      ctx.letterSpacing = "0.01px"; ctx.font = font(itA, f1); const w1 = ctx.measureText(A).width; ctx.font = font(itB, f2); const w2 = B ? ctx.measureText(B).width : 0;
+      const w = Math.max(w1, w2), h = f1 * 1.15 + (B ? f2 * 1.1 : 0), air = near ? 2 : 5, up = near ? Math.max(5, Math.min(12, (1 + G.emph[i] / 40) * Math.min(7, cam.s * 0.3) * 0.5 + 2)) : 0;
+      // centred on the family; close in, it stands clear of the mark at the centre
+      const spots = up ? [[x - w / 2, y - up - h], [x - w / 2, y + up], [x + up + 2, y - h / 2], [x - up - 2 - w, y - h / 2]] : [[x - w / 2, y - h / 2]];
+      const s = spots.find((s) => free(s[0] - air, s[1] - air / 2, s[0] + w + air, s[1] + h + air / 2)); if (!s) return false;
+      take(s[0] - air, s[1] - air / 2, s[0] + w + air, s[1] + h + air / 2); if (up) take(x - 4, y - 4, x + 4, y + 4);
+      labelHits.push([s[0] - 6, s[1] - 5, s[0] + w + 6, s[1] + h + 5, i]);
+      const a = focus ? 0.62 : 1;
+      if (cam.s >= READ_ZOOM) drawDot(x, y, Math.max(2, up - 3), i, a);
+      texts.push([font(itA, f1), A, s[0] + (w - w1) / 2, s[1] + f1 * 0.58, `rgba(${ink},${a})`]);
+      if (B) texts.push([font(itB, f2), B, s[0] + (w - w2) / 2, s[1] + f1 * 1.15 + f2 * 0.5, `rgba(${ink},${0.68 * a})`]);
+      return true;
+    };
     for (const i of cand) {
       if (placed >= max) break;
       if (seen.has(i)) continue; seen.add(i);
@@ -550,12 +583,13 @@
       if (!isLit && !shown(i)) continue;
       const isWord = G.bit[G.lang[i]] > 0;          // the four languages upright, every older form in italic
       const big = isLit && i === focus.idx;
+      if (!isLit && G.names.has(i)) { if (headLabel(i, x, y, heads.get(i) || 0)) placed++; continue; }
       const fs = big ? 15 * FS : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS;
       const txt = G.labels[i];
       ctx.letterSpacing = "0.01px";   // any spacing at all switches off the italic's swash ligatures, which garble old spellings
       ctx.font = (big ? "700 " : isWord ? "" : "italic ") + fs + "px " + fam;
       const w = ctx.measureText(txt).width;
-      const dot = Math.max(1, Math.min(34, (1 + G.emph[i] / 40) * (isLit ? Math.max(2.4, Math.min(8, cam.s * 0.34)) : Math.max(0.9, Math.min(7, cam.s * 0.3)))));
+      const dot = Math.max(1, Math.min(24, (1 + G.emph[i] / 40) * (isLit ? Math.max(2.4, Math.min(8, cam.s * 0.34)) : Math.max(0.9, Math.min(7, cam.s * 0.3)))));
       const dr = Math.max(1.5, dot * 0.43), pr = Math.max(big ? 15 : 4, dr + 3);   // a name never sits under a dot, and vice versa
       // try right, then left, then above
       const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
@@ -605,6 +639,9 @@
     }
   }
 
+  // the word a family goes by: English if it is shown and has one, else the next language shown
+  function nameOf(root) { const n = G.names.get(root); if (n) for (let k = 0; k < 4; k++) if (n[k] >= 0 && !(hideBits & (1 << k))) return n[k]; return -1; }
+
   // glosses come from the per-node detail chunks; fetched on demand, drawn when they land
   const GLOSS_ZOOM = 9;
   const OPT = { showQuiet: false };
@@ -634,7 +671,7 @@
     }
     if (glide) {
       const now = performance.now(), dt = Math.min(40, now - glide.t); glide.t = now;
-      cam.x -= (glide.vx * dt) / cam.s; cam.y -= (glide.vy * dt) / cam.s;
+      cam.x -= (glide.vx * dt) / cam.s; cam.y -= (glide.vy * dt) / cam.s; hold();
       const k = Math.exp(-dt / 330); glide.vx *= k; glide.vy *= k; // the same friction a phone list uses
       dirty = true;
       if (Math.hypot(glide.vx, glide.vy) < 0.015) { glide = null; if (onInteract) onInteract(false); }
@@ -654,6 +691,16 @@
     if (!anim.dur) { cam.x = x; cam.y = y; cam.s = s; anim = null; done(); }
     dirty = true;
     return p;
+  }
+  // the map can't be flung off the screen or shrunk to a dot
+  function hold() {
+    cam.s = Math.max(fitScale() * 0.7, Math.min(80, cam.s));
+    const p = within(cam.x, cam.y, cam.s); cam.x = p[0]; cam.y = p[1];
+  }
+  // the further out, the nearer the middle: with the whole chart in view there is nowhere else to go
+  function within(x, y, s) {
+    const far = Math.hypot(x, y), lim = focus ? G.info.dust.outer : G.info.radius * Math.max(0.12, Math.min(1, 1.25 - fitScale() / s));
+    return far > lim ? [x * lim / far, y * lim / far] : [x, y];
   }
   function fitScale() { return Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom) / (2 * G.info.radius) * 0.98; }
 
@@ -688,8 +735,25 @@
     }
     return bd < rad ? best : -1;
   }
+  // what a tap means depends on how close you are: far out it goes into a language group, then a family; a word opens
+  // only once its family is large enough to read. → { word } | { family: root } | { region } | null (nothing there)
+  const READABLE = 62;                             // a family's radius on the screen, in px, from which its words can be told apart
+  function at(px, py) {
+    const inside = (h) => px >= h[0] && px <= h[2] && py >= h[1] && py <= h[3], [wx, wy] = toWorld(px, py);
+    const famOf = (i) => { const t = G.treeOf.get(G.tree[i]); return t && t.R * cam.s < READABLE && !(focus && focus.lit.has(i) && cam.s > 2) ? { family: t.root } : { word: i }; };
+    for (let k = labelHits.length - 1; k >= 0; k--) if (inside(labelHits[k])) return famOf(labelHits[k][4]);
+    for (const h of regionHits) if (inside(h) && h[4].r * cam.s < Math.min(W, H) * 0.42) return { region: h[4] };
+    if (cam.s < 1.2) {
+      const G0 = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r + 6 / cam.s);
+      if (G0 && G0.r * cam.s < Math.min(W, H) * 0.42) return { region: G0 };
+      let best = null, bd = 14; for (const t of G.trees) { const d = (Math.hypot(t.x - wx, t.y - wy) - t.R) * cam.s; if (d < bd) { bd = d; best = t; if (d < 0) break; } }
+      return best ? { family: best.root } : null;
+    }
+    const i = pick(px, py); return i >= 0 ? famOf(i) : null;
+  }
   function bindInput() {
     const pts = new Map();
+    let tapped = { t: -1e9, x: 0, y: 0, hit: false };
     let start = null, pinch = null, moved = false, pinched = false, samples = [];
     lab.parentElement.addEventListener("pointerdown", (e) => {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
@@ -715,7 +779,7 @@
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         pinched = true;
-        cam.s = Math.max(0.05, Math.min(80, pinch.s * d / pinch.d));
+        cam.s = Math.max(fitScale() * 0.7, Math.min(80, pinch.s * d / pinch.d));
         const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const w = toWorld(mid[0], mid[1]);
         cam.x += pinch.w[0] - w[0]; cam.y += pinch.w[1] - w[1];
@@ -723,7 +787,7 @@
       } else if (start) {
         const dx = e.clientX - start.x, dy = e.clientY - start.y;
         if (Math.abs(dx) + Math.abs(dy) > 6) { if (!moved && onInteract) onInteract(true); moved = true; }
-        cam.x = start.cx - dx / cam.s; cam.y = start.cy - dy / cam.s;
+        cam.x = start.cx - dx / cam.s; cam.y = start.cy - dy / cam.s; hold();
         const now = performance.now(); samples.push([now, e.clientX, e.clientY]);
         while (samples.length > 2 && now - samples[0][0] > 100) samples.shift();
         dirty = true;
@@ -750,8 +814,9 @@
       if (was && start && !moved && performance.now() - start.t < 450 && e.type === "pointerup") {
         if (labStale) { lastInput = 0; draw(); } // names still riding a transform: place them before hit-testing
         const r = glc.getBoundingClientRect();
-        const i = pick(e.clientX - r.left, e.clientY - r.top);
-        if (i >= 0 && onTap) onTap(i);
+        const x = e.clientX - r.left, y = e.clientY - r.top, now = performance.now(), twice = now - tapped.t < 350 && Math.hypot(x - tapped.x, y - tapped.y) < 24;
+        tapped = { t: now, x, y, hit: twice ? tapped.hit : false };
+        if (!twice && !(viewport && (y < insets.top || y > H - insets.bottom))) { const hit = at(x, y); tapped.hit = !!hit; if (onTap) onTap(hit); }
       }
       start = null;
     };
@@ -771,17 +836,19 @@
         const px = e.clientX - r.left, py = e.clientY - r.top;
         const before = toWorld(px, py);
         const k = e.ctrlKey && e.deltaMode === 0 ? 0.01 : 0.0016;   // pinch deltas are small
-        cam.s = Math.max(0.05, Math.min(80, cam.s * Math.exp(-dy * k)));
+        cam.s = Math.max(fitScale() * 0.7, Math.min(80, cam.s * Math.exp(-dy * k)));
         const after = toWorld(px, py);
         cam.x += before[0] - after[0]; cam.y += before[1] - after[1];
       } else {
         cam.x += dx / cam.s; cam.y += dy / cam.s;
       }
+      hold();
       if (anim && anim.done) anim.done();
       anim = null; dirty = true;
     };
     lab.parentElement.addEventListener("wheel", (e) => { e.preventDefault(); RM.wheel(e); }, { passive: false });
     lab.parentElement.addEventListener("dblclick", (e) => {
+      if (tapped.hit) return;                    // the first tap already went somewhere
       const r = glc.getBoundingClientRect();
       const [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
       flyTo(wx, wy, Math.min(80, cam.s * 2.2), 450);
@@ -824,6 +891,9 @@
     if (!isWord) for (const k of kids.slice(0, 40)) for (const g of downAll(k).slice(0, 20)) { weak.push([g, k, G.parent[g] === k && borrowed(g)]); add(g); }
     if (extra) for (const e of extra) { strong.push([e[0], e[1]]); add(e[0]); add(e[1]); }
     let root = idx; while (G.parent[root] >= 0) root = G.parent[root];
+    // a tie to a family elsewhere on the map is a short stub pointing its way, not a line across everything between
+    const here = G.treeOf.get(root), stub = here ? Math.max(3, here.R * 0.22) : 3;
+    for (const w of weak) { const a = G.tree[w[0]] === root, b = G.tree[w[1]] === root; if (G.tree[w[0]] !== G.tree[w[1]] && span(w[0], w[1]) > stub * 3) { w[3] = stub; w[4] = b && !a; } }
     return { idx, lit, order, geo: litGeo(strong, weak, order, idx), root, extra: extra || null };
   }
 
@@ -948,14 +1018,13 @@
     if (!(o && o.fromTrace)) { traceToken++; traceTarget = -1; } // a plain focus supersedes a running trace
     light(buildFocus(idx, null));
     if (!o || o.fly !== false) {
-      // frame the node with its lineage: zoom so the nearest ancestors fit
-      const anc = RM.lineage(idx).slice(0, 4);
-      let span = 6;
-      for (const a of anc) span = Math.max(span, Math.hypot(G.xy[a * 2] - G.xy[idx * 2], G.xy[a * 2 + 1] - G.xy[idx * 2 + 1]));
-      const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
-      const s = Math.max(1.2, Math.min(28, (avail * 0.42) / span));
+      // the word and its whole line of descent, with room for their names; its whole family where that is still readable
+      const aw = W - aim.left - aim.right, ah = H - aim.top - aim.bottom, t = G.treeOf.get(focus.root), pts = [idx, ...RM.lineage(idx).slice(0, 12)];
       dirty = true;
-      return flyTo(G.xy[idx * 2], G.xy[idx * 2 + 1], s, o && o.dur);
+      if (t && Math.min(aw, ah) / (2 * t.R) * 0.86 >= 5.5) return flyTo(t.x, t.y, Math.min(22, Math.min(aw, ah) / (2 * t.R) * 0.86), o && o.dur);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const i of pts) { x0 = Math.min(x0, G.xy[i * 2]); x1 = Math.max(x1, G.xy[i * 2]); y0 = Math.min(y0, G.xy[i * 2 + 1]); y1 = Math.max(y1, G.xy[i * 2 + 1]); }
+      const s = Math.max(1.6, Math.min(pts.length > 1 ? 22 : 14, (aw - Math.min(180, aw * 0.45)) / Math.max(2, x1 - x0), (ah - Math.min(110, ah * 0.35)) / Math.max(2, y1 - y0)));
+      return flyTo((x0 + x1) / 2, (y0 + y1) / 2, s, o && o.dur);
     }
     dirty = true;
     return Promise.resolve();
@@ -988,15 +1057,23 @@
     while (q.length && pts.length < 400) { const x = q.shift(); for (let k = G.kidStart[x]; k < G.kidStart[x + 1]; k++) { pts.push(G.kids[k]); q.push(G.kids[k]); } }
     RM.fit(pts, 800); return new Promise((res) => setTimeout(res, 820));
   };
+  // the language group a point's family belongs to, or the one under the middle of the screen (i < 0)
+  RM.regionOf = function (i) { const x = i >= 0 ? G.xy[i * 2] : cam.x, y = i >= 0 ? G.xy[i * 2 + 1] : cam.y; return G.regions.find((R) => Math.hypot(R.x - x, R.y - y) <= R.r + 2) || null; };
   RM.frameRegion = function (i) {
-    if (!G || i < 0) return Promise.resolve();
-    const x = G.xy[i * 2], y = G.xy[i * 2 + 1];
-    let best = null, bd = Infinity;
-    for (const R of G.regions) { const d = Math.hypot(R.x - x, R.y - y) / R.r; if (d < bd) { bd = d; best = R; } }
-    if (!best || bd > 1.2) return RM.overview();
+    if (!G) return Promise.resolve();
+    const best = typeof i === "object" ? i : RM.regionOf(i);
+    if (!best) return RM.overview();
     const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
     return flyTo(best.x, best.y, avail / (2 * best.r) * 0.95, 850);
   };
+  // how far in you are, with nothing chosen: 0 the whole chart, 1 a language group, 2 closer
+  RM.level = function () { if (!G || cam.s <= fitScale() * 1.15) return 0; const R = RM.regionOf(-1), s = R ? Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom) / (2 * R.r) * 0.95 : 0; return cam.s <= Math.max(s, fitScale()) * 1.15 ? 1 : 2; };
+  RM.zoom = function (k, dx, dy) {   // steps add up while a key is held
+    if (!G) return; const from = anim && anim.step ? { x: anim.x1, y: anim.y1, s: anim.s1 } : cam;
+    const s = Math.max(fitScale() * 0.7, Math.min(80, from.s * (k || 1))), p = within(from.x + (dx || 0) * W / from.s, from.y + (dy || 0) * H / from.s, s), q = flyTo(p[0], p[1], s, 220);
+    if (anim) anim.step = true; return q;
+  };
+  RM.nameOf = function (i) { const j = G && i >= 0 ? nameOf(i) : -1; return j >= 0 ? G.labels[j] : ""; };   // the familiar word a family goes by, for its oldest form
   RM.label = function (i) { return G ? G.labels[i] : ""; };
   // hide languages (bits: 1 English, 2 French, 4 German, 8 Latin); nothing moves
   RM.setHidden = function (bits) {
@@ -1032,6 +1109,13 @@
       G.chunks.set(c, fetch("graph/n/" + c + ".json?v=" + V).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((m) => { G.chunkData.set(c, m); return m; }));
     }
     return G.chunks.get(c).then((m) => m[i] || {});
+  };
+  // the whole entry of a point marked f: { s: senses, e: etymology text } (graph/f/), read when its card opens
+  const entryData = new Map();
+  RM.entry = function (i) {
+    const c = Math.floor(i / G.info.chunk);
+    if (!entryData.has(c)) entryData.set(c, fetch("graph/f/" + c + ".json?v=" + V).then((r) => { if (!r.ok) throw r.status; return r.json(); }).catch(() => { entryData.delete(c); return {}; }));
+    return entryData.get(c).then((m) => m[i] || {});
   };
   // where a node sits on screen right now (CSS px inside the map), for the callout
   RM.screenOf = function (i) {

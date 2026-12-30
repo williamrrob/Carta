@@ -17,6 +17,7 @@ Ranking (no context, so it's a best guess; runners-up are kept for the tap card)
     spelling (est 0.9 → être, donne 2.5 → donner, gewesen → sein; livre 0.75 stays "book", fils 0.26
     stays "son"). Frequency can't see meaning (bois 2.3 → boire, though "wood" is commoner), hence
     the hand-checked overrides and the runner-up shown on the tap card;
+     In German a capitalised word that has a noun entry is never taken for a verb's form (Stellung, Treffen);
   4 otherwise the exact entry.
   review/reader-overrides.tsv (lc, surface, entry key) settles words checked by hand: it only
   chooses among existing entries.
@@ -139,7 +140,7 @@ class Resolver:
         if e.get("nm"): return True
         if DEMOTE_TAGS & set(e.get("q") or []): return True
         gs = e.get("g") or [""]
-        return all(re.search(r"\bspelling of\b|\bform of\b|\bobsolete\b|\barchaic\b", g, re.I) for g in gs)
+        return all(re.search(r"\bspelling of\b|\bform of\b(?! address)|\bobsolete\b|\barchaic\b", g, re.I) for g in gs)
 
     def alt_target(self, i):
         """the main spelling an old/variant spelling points to, if it is a known word"""
@@ -197,12 +198,15 @@ class Resolver:
                 if l not in lemmas: lemmas.append(l)
             rivals = tuple(sorted(set(lemmas) | ({v} if title else set())))
             if title: tstrength = max(tstrength, self.agg_other(v, v, rivals) / fs if fs > 0 else 0)
+            # German: a capitalised word with a noun entry of its own is that noun (Stellung, Anzug), not the verb
+            # that lists it as a form
+            noun = self.lc == "de" and v[:1].isupper() and any("noun" in (self.E[i].get("p") or []) and not self.demoted(i) for i in title)
             for l in lemmas:
                 ratio = self.agg_other(l, v, rivals) / fs if fs > 0 else 1
                 for j in self.entries_for(l)[:1]:
                     closed_l = bool(CLOSED & set(self.E[j].get("p") or []))   # cette → ce, des → un
-                    add(j, "form", (0.6 if closed_l else 1 if ratio >= 0.8 and ratio > tstrength else 3) + vpen - min(ratio, 50) / 1000)
-            if v in self.over:
+                    add(j, "form", (0.6 if closed_l else 1 if ratio >= 0.8 and ratio > tstrength and not (noun and l[:1].islower()) else 3) + vpen - min(ratio, 50) / 1000)
+            if v in self.over and not (v != s and self.lc == "de" and not initial and s in self.nouns):   # wolle → wollen says nothing about Wolle
                 add(self.over[v], "override", -1)
         # a capitalised word that the dictionary has as a person or place: the name (Paris, Jean, Dieu),
         # except at a sentence start where the lower-case word is a pronoun/article/preposition (Le)

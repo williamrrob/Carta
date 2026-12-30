@@ -139,7 +139,7 @@ function build(word, lines) {
       // drop the "Etymology tree" diagram that precedes the prose (it ends with the "English <word>" line)
       let t = et;
       if (t.startsWith("Etymology tree")) { const tag = "\nEnglish " + word + "\n"; const k = t.indexOf(tag); t = k >= 0 ? t.slice(k + tag.length) : t.replace(/^Etymology tree[\s\S]*?\n\n/, ""); }
-      ety = t.replace(/\s+/g, " ").trim().slice(0, 400);
+      ety = t.replace(/\s+/g, " ").trim();
     }
     if (!ipa) for (const s of (o.sounds || [])) if (s.ipa) { ipa = s.ipa; break; }
     for (const s of (o.synonyms || [])) if (s.word) syn.push(s.word);

@@ -108,7 +108,7 @@
         box.append(how);
       }
       const li = el("li", "step" + (k ? "" : " here")), t = k ? link(c, go, "term") : el("b", "term", inf.label);
-      const when = k || !inf.four ? year(inf.year) : firstUse(rec && rec.e);
+      const when = k || !inf.four ? year(inf.year) : firstUse(rec.e);
       li.append(mark(inf), t);
       const g = k ? glossOf(c, d) : ""; if (g) li.append(el("span", "gl", g));
       li.append(el("span", "sc at", K.langName(inf.lang) + (when ? " · " + when : "")));
@@ -164,7 +164,7 @@
         [...bars.children].forEach((x, k) => x.classList.toggle("on", k === i && open !== i)); list.textContent = "";
         if (open === i) { open = -1; return; } open = i;
         const eras = await (chart.eras = chart.eras || fetch("eras.json?v=" + K.V.words).then((r) => r.json()).catch(() => ({})));
-        if (open === i && eras[i]) list.append(words("Words that peaked " + when(i) + "–" + (when(i) + 24), eras[i].slice(0, 60), go));
+        if (open === i && eras[i]) list.append(words("Words that peaked " + when(i) + "–" + (when(i) + 24), eras[i], go));
       }, when(i) + " to " + (when(i) + 24) + ": " + v + " percent of its peak");
       const f = el("i"); f.style.height = Math.max(1.5, v) + "%"; b.append(f); bars.append(b);
     });
@@ -182,8 +182,19 @@
   // the word's record (words/), one per spelling: a word that only shares the spelling (d.o) keeps to its own meaning
   const record = async (inf, d) => (inf.isWord && !d.o ? K.word(inf.label) : null);
 
+  // the whole entry of a word that has no record in words/ (graph/f/): every sense by part of speech, a sense under the one it belongs to
+  function entrySenses(runs) {
+    const box = document.createDocumentFragment();
+    for (const [pos, list] of runs) {
+      const ol = el("ol", "senses" + (list.length === 1 ? " one" : "")); let n = 0;
+      for (const s of list) { const li = el("li"); if (!n++ && pos) li.append(el("i", "pos", pos + " ")); if (Array.isArray(s)) li.append(el("span", "over", s[0].replace(/[:.]?$/, ":") + " "), text(s[1])); else li.append(text(s)); ol.append(li); }
+      box.append(ol);
+    }
+    return box;
+  }
+
   async function build(i, go, o) {
-    const inf = RM().info(i), L = inf.four, d = await RM().details(i), rec = await record(inf, d);
+    const inf = RM().info(i), L = inf.four, d = await RM().details(i), [rec, full] = await Promise.all([record(inf, d), d.f ? RM().entry(i) : {}]);
     const card = el("article", "card"); card.lang = L ? L.lc : "";
     // headword
     const head = el("header", "chead"), top = el("div", "ctop");
@@ -209,10 +220,11 @@
       senses.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
       if (senses.length === 1) ol.classList.add("one");
       mean.append(ol);
-    } else if ((d.g || (d.o && d.sd)) && !ab) mean.append(el("p", "sense", d.g || d.sd));
+    } else if (full.s && !ab) mean.append(entrySenses(full.s));
+    else if ((d.g || (d.o && d.sd)) && !ab) mean.append(el("p", "sense", d.g || d.sd));
     if (rec && rec.rel && rec.rel.l) { const j = RM().find(rec.rel.l), p = el("p", "run"); p.append(text((rec.rel.t || "from") + " "), j >= 0 ? link(j, go) : text(rec.rel.l)); mean.append(p); }
-    if (rec && rec.s && rec.s.length) mean.append(words("Synonyms", rec.s.slice(0, 14), go));
-    if (rec && rec.a && rec.a.length) mean.append(words("Opposites", rec.a.slice(0, 8), go));
+    if (rec && rec.s && rec.s.length) mean.append(words("Synonyms", rec.s, go));
+    if (rec && rec.a && rec.a.length) mean.append(words("Opposites", rec.a, go));
     if (rec && rec.vars && rec.vars.length) mean.append(words("Also spelled", rec.vars, go));
     const twins = RM().spelledAlike(i).filter((j) => j !== i && RM().info(j).parent >= 0);
     if (twins.length) {
@@ -222,7 +234,7 @@
     }
     if (mean.firstChild) card.append(mean);
     // where it came from
-    const line = await lineage(i, d, rec, go), prose = rec && rec.e ? window.EtymParse.display(inf.label, rec.e) : "";
+    const line = await lineage(i, d, { e: full.e || (rec && rec.e) }, go), own = full.e || (rec && rec.e), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
     let more = null;
     if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); more.append(el("p", null, prose)); }
     if (line || more) card.append(section("Where it came from", line, more));
@@ -238,7 +250,8 @@
     if (dbl.length || split.length) {
       const ul = el("ul", "dbl");
       dbl.forEach((p) => { const li = el("li"), v = p[1] != null ? RM().info(p[1]) : null; li.append(button("lk", p[0], () => o.fork(i, [p]))); if (v) li.append(el("span", "gl", " parted at " + v.label), el("span", "from", " " + v.lang)); ul.append(li); });
-      split.slice(0, 12).forEach((p) => { const li = el("li"); li.append(link(p[0], go), text(" and "), link(p[1], go)); ul.append(li); });
+      const put = (list) => list.forEach((p) => { const li = el("li"); li.append(link(p[0], go), text(" and "), link(p[1], go)); ul.append(li); });
+      put(split.slice(0, 12)); if (split.length > 12) { const li = el("li"), b = button("lk all", "… all " + split.length, () => { li.remove(); put(split.slice(12)); }); li.append(b); ul.append(li); }
       card.append(section("Doublets", el("p", "note", split.length ? "These reached English from this one form by different roads." : "The same source, come into English by another road. Tap one to see the fork on the map."), ul));
     }
     // examples (French, German): easiest first; one can be your next excerpt in Learn
@@ -268,8 +281,11 @@
     // the line of descent in brief: the oldest form, up to three stages, the word; a stage spelled like the one before it is dropped
     let chain = [i].concat(RM().lineage(i)).reverse().map((j) => RM().info(j)); chain = chain.filter((x, k) => !k || k === chain.length - 1 || x.label.toLowerCase() !== chain[k - 1].label.toLowerCase());
     if (chain.length > 5) chain = [chain[0], null, ...chain.slice(-3)];
+    // an older form means little by itself: the familiar words that came from it
+    const kin = inf.four ? [] : [...new Set([RM().nameOf(i), ...(d.en || []).slice(0, 12)].filter(Boolean))].filter((w, k, all) => !all.some((v, n) => n < k && (w === v + "s" || w === v + "es"))).slice(0, 4);
+    if (kin.length) { const more = (d.ne || 0) - kin.length; box.append(el("p", "co-kin", "Gave us " + kin.join(", ") + (more > 0 ? " and " + more.toLocaleString("en") + " more" : ""))); }
     if (chain.length > 1) { const p = el("p", "co-chain"); chain.forEach((x, k) => { if (k) p.append(el("span", "arr", " → ")); p.append(x ? el(k === chain.length - 1 ? "b" : "i", null, x.label) : text("…")); }); box.append(p); }
-    else if (d.ne) box.append(el("p", "co-chain", d.ne + (d.ne === 1 ? " English word comes" : " English words come") + " from this"));
+    else if (d.ne && !kin.length) box.append(el("p", "co-chain", d.ne + (d.ne === 1 ? " English word comes" : " English words come") + " from this"));
     const a = el("div", "co-acts"); acts(d).forEach((b) => a.append(b)); box.append(a);
     return box;
   }

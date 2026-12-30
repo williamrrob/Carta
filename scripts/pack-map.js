@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /* Packs what the map loads first into one file a third the size:   node scripts/pack-map.js
  *
- *   graph/{xy,tree,links,lang,meta,edgekind,quiet,drawn,langmask}.bin  →  graph/map.pack
+ *   graph/{xy,tree,links,lang,meta,edgekind,quiet,drawn,langmask,names}.bin  →  graph/map.pack
  *
  * The .bin files are what the other scripts read and write; the app reads only the pack (unpack() in
- * graph.js is the other half of this file). Run it last, after build-map-geometry.js and
- * build-division-index.js. Everything is kept exactly, except that positions are rounded to 1/64.
+ * graph.js is the other half of this file). Run it last, after build-map-geometry.js,
+ * build-map-names.js and build-division-index.js. Everything is kept exactly, except that positions are rounded to 1/64.
  * Format: gzip of [Uint32 length][JSON {n, links, parts: [[name, bytes]…]}][parts…]. Numbers wider than
  * a byte are stored a byte-plane at a time; positions as the step from the parent's, a link's child as
  * the step from the link before it (links sorted by child, their order for one child unchanged). */
@@ -22,7 +22,7 @@ const parts = {
   x: step(0), y: step(1), tree: planes(tree),
   child: planes(zig(Int32Array.from(order, (k, i) => links[k * 2] - (i ? links[order[i - 1] * 2] : 0)))), parent: planes(Int32Array.from(order, (k) => links[k * 2 + 1])),
   kind: Buffer.concat([Buffer.from(kinds.subarray(0, N)), Buffer.from(Uint8Array.from(order, (k) => kinds[N + k]))]),
-  lang: planes(new Uint16Array(bin("lang.bin"))), meta: Buffer.from(bin("meta.bin")), quiet: Buffer.from(bin("quiet.bin")), drawn: Buffer.from(bin("drawn.bin")), mask: Buffer.from(bin("langmask.bin")),
+  lang: planes(new Uint16Array(bin("lang.bin"))), meta: Buffer.from(bin("meta.bin")), quiet: Buffer.from(bin("quiet.bin")), drawn: Buffer.from(bin("drawn.bin")), mask: Buffer.from(bin("langmask.bin")), names: planes(new Int32Array(bin("names.bin"))),
 };
 let head = JSON.stringify({ n: N, links: L, parts: Object.entries(parts).map(([k, b]) => [k, b.length]) }); while ((head.length + 4) % 4) head += " ";
 const len = Buffer.alloc(4); len.writeUInt32LE(head.length);

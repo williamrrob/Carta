@@ -1,19 +1,40 @@
 1. Points per language (all points / drawn)
    language   old map              new map
-   en          499555 / 377523      499457 / 422440
-   fr          103993 / 59919       103651 / 68861
-   de          103912 / 83460       103887 / 84687
-   la           61410 / 44178        64975 / 50740
-   other       154504 / 152817      146139 / 146052
-   (new map total 918109 points, 716896 drawn after the layout's phrase rule; old 923374)
-   English dictionary entries not on the map (no page in words/, not an ancestor): 421185; kept as ancestors: 18248
-   per-language detail: {"ancestors":{"points":146139,"drawn":146052,"entries":65738,"folded":0,"quiet":0,"unconnected":0},"en":{"points":459516,"drawn":422440,"entries":453513,"folded":339151,"quiet":16279,"unconnected":23549},"fr":{"points":103651,"drawn":68861,"entries":89519,"folded":38328,"quiet":887,"unconnected":34157},"de":{"points":103887,"drawn":84687,"entries":92667,"folded":56786,"quiet":470,"unconnected":18820},"la":{"points":64975,"drawn":50740,"entries":40520,"folded":24928,"quiet":14,"unconnected":14223}}
+   en          499457 / 377083      499087 / 422068
+   fr          103651 / 59895       103615 / 68842
+   de          103887 / 83434       103831 / 84651
+   la           57045 / 44101        64308 / 50122
+   other       154069 / 152383      145285 / 145198
+   (new map total 916126 points, 715798 drawn after the layout's phrase rule; old 918109)
+   English dictionary entries not on the map (no page in words/, not an ancestor): 421174; kept as ancestors: 18259
+   per-language detail: {"ancestors":{"points":145285,"drawn":145198,"entries":65640,"folded":0,"quiet":0,"unconnected":0},"en":{"points":459190,"drawn":422068,"entries":453569,"folded":339185,"quiet":16282,"unconnected":23591},"fr":{"points":103615,"drawn":68842,"entries":89519,"folded":38324,"quiet":887,"unconnected":34140},"de":{"points":103831,"drawn":84651,"entries":92673,"folded":56784,"quiet":470,"unconnected":18800},"la":{"points":64308,"drawn":50122,"entries":40521,"folded":24939,"quiet":14,"unconnected":14174}}
 
-2. Citations: exact 2400489 · by a language rule 226760 · bare 536802 · ambiguous 213916 (affixes 92951, words 120965)
-   homographs 433964: by id 71982, by Descendants list 11939, by gloss 27471, affix by what it forms 55381, by part of speech 53275; Descendants-tree items ambiguous 14274
+2. Citations: exact 2406838 · by a language rule 227423 · bare 529295 · ambiguous 216062 (affixes 93837, words 122225)
+   homographs 437170: by id 72083, by Descendants list 11976, by gloss 28287, affix by what it forms 55244, by part of speech 53518; Descendants-tree items ambiguous 15139
 
-3. Of the 12000 starting words, 11997 (100.0%) reach an ancestor at least as old as before;
-   11979 (99.8%) have a primary line at least as many steps long. 0 are missing from the new map.
+3. Of the 12000 starting words, 11158 (93.0%) reach an ancestor at least as old as before;
+   10812 (90.1%) have a primary line at least as many steps long. 810 are missing from the new map.
+   Twenty that got worse (word: old oldest ancestor → new oldest; old/new primary steps):
+     pda: Proto-Indo-European (-4000) → not on the new map; 14/0
+     apc: Proto-Indo-European (-4000) → not on the new map; 12/0
+     austin: Proto-Indo-European (-4000) → not on the new map; 11/0
+     xl: Proto-Indo-European (-4000) → not on the new map; 11/0
+     otc: Proto-Indo-European (-4000) → not on the new map; 11/0
+     adp: Proto-Indo-European (-4000) → not on the new map; 11/0
+     html: Proto-Indo-European (-4000) → not on the new map; 10/0
+     ip: Proto-Indo-European (-4000) → not on the new map; 10/0
+     hz: Proto-Indo-European (-4000) → not on the new map; 10/0
+     vcr: Proto-Indo-European (-4000) → not on the new map; 10/0
+     iq: Proto-Indo-European (-4000) → not on the new map; 10/0
+     roi: Proto-Indo-European (-4000) → not on the new map; 10/0
+     cli: Proto-Indo-European (-4000) → not on the new map; 10/0
+     spf: Proto-Indo-European (-4000) → not on the new map; 10/0
+     april: Proto-Indo-European (-4000) → not on the new map; 9/0
+     ii: Proto-Indo-European (-4000) → not on the new map; 9/0
+     fri: Proto-Indo-European (-4000) → not on the new map; 9/0
+     thursday: Proto-Indo-European (-4000) → not on the new map; 9/0
+     md: Proto-Indo-European (-4000) → not on the new map; 9/0
+     indiana: Proto-Indo-European (-4000) → not on the new map; 9/0
 
 4. Checks
    PASS  *h₃reǵ- is one family — 1 PIE point(s) [Proto-Indo-European|h₃reǵ-]; descend from it: Latin rēx ✓, Latin regō ✓, English right ✓, German recht ✓, English regal ✓
@@ -26,26 +47,26 @@
    PASS  French chanter resolves to one Latin verb — Latin ancestors: Latin|canto cantō, Latin|cano canō
    PASS  English schadenfreude is borrowed from German — German|Schadenfreude (bor)
 
-5. Families that still look like duplicates (same language and form once marks and * are ignored, one of them a bare citation): 158 groups (plus 117 groups of the dictionary's own homographs). Largest twenty, with family sizes:
-   Proto-Indo-European: werǵ- (1546) · werg- [bare] (4)
-   Proto-Indo-European: pewǵ- (990) · pewg- [bare] (8)
-   Proto-Indo-European: gʰreh₁- (820) · ǵʰreh₁- [bare] (162)
-   Proto-Indo-European: seǵʰ- (603) · segʰ- [bare] (3)
-   Proto-Indo-European: ḱerd- (594) · kerd- [bare] (5)
-   Proto-Indo-European: gʰes- [bare] (304) · ǵʰes- (276)
-   Proto-Indo-European: ḱen- [bare] (443) · ken- (133)
-   Proto-Indo-European: nu (559) · nū [bare] (4)
-   Proto-Indo-European: weǵ- (425) · weg- [bare] (63)
-   Proto-Indo-European: kewk- (458) · ḱewk- [bare] (24)
-   Proto-Indo-European: līnom [bare] (384) · linom [bare] (8)
-   Proto-Germanic: keukô [bare] (323) · keukǭ [bare] (51)
-   Proto-Indo-European: gew- (319) · gēw- [bare] (24)
-   Proto-Indo-European: ǵʰel- [bare] (188) · gʰel- (82)
-   Proto-Indo-European: gʰrey- (211) · gʰrēy- [bare] (48)
-   Arabic: قَهْوَة [bare] (237) · قَهْوَة (3)
-   Proto-Indo-European: kewb- [bare] (141) · ḱewb- [bare] (89)
-   Proto-Indo-European: derḱ- (192) · derk- [bare] (15)
-   Proto-Indo-European: ḱeh₃- [bare] (165) · keh₃- (37)
-   Proto-Indo-European: klewH- [bare] (98) · ḱlewH- (56)
+5. Families that still look like duplicates (same language and form once marks and * are ignored, one of them a bare citation): 144 groups (plus 77 groups of the dictionary's own homographs). Largest twenty, with family sizes:
+   Proto-Indo-European: werǵ- (1529) · werg- [bare] (4)
+   Proto-Indo-European: pewǵ- (1023) · pewg- [bare] (8)
+   Proto-Indo-European: gʰreh₁- (683) · ǵʰreh₁- [bare] (162)
+   Proto-Indo-European: gʰes- [bare] (337) · ǵʰes- (337)
+   Proto-Indo-European: ḱerd- (637) · kerd- [bare] (5)
+   Proto-Indo-European: ḱen- [bare] (477) · ken- (135)
+   Proto-Indo-European: nu (575) · nū [bare] (5)
+   Proto-Indo-European: kewk- (483) · ḱewk- [bare] (24)
+   Proto-Indo-European: līnom [bare] (386) · linom [bare] (8)
+   Proto-Germanic: keukô [bare] (334) · keukǭ [bare] (52)
+   Proto-Indo-European: gew- (357) · gēw- [bare] (24)
+   Proto-Indo-European: gʰrey- (238) · gʰrēy- [bare] (53)
+   Arabic: قَهْوَة [bare] (245) · قَهْوَة (3)
+   Proto-Indo-European: meh₂ḱ- (223) · meh₂k- [bare] (8)
+   Proto-Indo-European: kewb- [bare] (154) · ḱewb- [bare] (75)
+   Proto-Indo-European: derḱ- (193) · derk- [bare] (17)
+   Proto-Indo-European: ḱeh₃- [bare] (158) · keh₃- (45)
+   Proto-Indo-European: klewH- [bare] (100) · ḱlewH- (79)
+   Arabic: قِلْي (102) · قِلْي [bare] (61)
+   Proto-Indo-European: gʰays- [bare] (124) · ǵʰays- [bare] (10)
 
-6. IPA for the 25,000 most common English words: 19648 (78.6%); 23752 of them are dictionary points; 4104 points lack IPA, e.g. pm, jan, details, terms, posted, uk, hours, cd, conditions, windows, june, november
+6. IPA for the 25,000 most common English words: 19650 (78.6%); 23754 of them are dictionary points; 4104 points lack IPA, e.g. pm, jan, details, terms, posted, uk, hours, cd, conditions, windows, june, november

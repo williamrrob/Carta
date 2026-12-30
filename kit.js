@@ -38,8 +38,9 @@
     return shards.get(key);
   }
   const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
-  const word = (w) => shard("words", w).then((s) => own(s, w));
-  const usage = (w) => shard("usage", w).then((s) => own(s, w));
+  // names are filed in lower case there (america)
+  const word = (w) => shard("words", w).then((s) => own(s, w) || own(s, w.toLowerCase()));
+  const usage = (w) => shard("usage", w).then((s) => own(s, w) || own(s, w.toLowerCase()));
 
   // ---- bookmarks: English words share the quiz's list; other points are kept by spelling and
   // language, so a rebuilt map still finds them ----
@@ -47,9 +48,10 @@
   const saved = {
     en: () => store.get("rootwork.saved", []),
     others: () => store.get("carta.marks", []),
-    has: (w, l) => (l === "English" ? saved.en().includes(w) : saved.others().some((m) => m.w === w && m.l === l)),
+    at: (w) => { const a = saved.en(), k = a.indexOf(w); return k >= 0 ? k : a.indexOf(w.toLowerCase()); },   // America was once saved as "america"
+    has: (w, l) => (l === "English" ? saved.at(w) >= 0 : saved.others().some((m) => m.w === w && m.l === l)),
     toggle(w, l) {
-      const en = l === "English", a = en ? saved.en() : saved.others(), k = en ? a.indexOf(w) : a.findIndex((m) => m.w === w && m.l === l);
+      const en = l === "English", a = en ? saved.en() : saved.others(), k = en ? saved.at(w) : a.findIndex((m) => m.w === w && m.l === l);
       if (k >= 0) a.splice(k, 1); else if (en) a.push(w); else a.unshift({ w, l, d: Date.now() });
       store.set(en ? "rootwork.saved" : "carta.marks", a); touch(); return k < 0;
     },

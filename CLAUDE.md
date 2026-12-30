@@ -40,13 +40,17 @@ saved progress depends on them.
 3. **Never open a `words/*.json` shard** (up to 2 MB). `node scripts/word.js get <word> [field]`; writes go
    through word.js too. Questions about the whole dictionary: `npm run build:sqlite`, then `npm run find`.
 4. Don't author dictionary content: `node scripts/word.js draft <word>` builds an entry from the source.
-5. No "Wiktionary" in the interface. No second source. No generated text.
+5. The dictionary is right; if the app disagrees with it, the import is wrong. Nothing served as an entry is cut
+   short (`test/entries.test.js`): only labels, search rows and the callout shorten.
+6. Quality before speed: one user, no deadline, nothing to keep compatible except saved progress. Navigation, a
+   meaningful map and whole, correct entries come first.
+7. No "Wiktionary" in the interface. No second source. No generated text.
 
 ## The data
 
 | Served | Made by |
 |---|---|
-| `graph/map.pack` (what the map draws), `labels.json`, `info.json`, `n/` (each point's details), `doublets.json` | the map build |
+| `graph/map.pack` (what the map draws), `labels.json`, `info.json`, `n/` (each point's details), `f/` (whole entries: every sense and the etymology text, read when a card opens), `doublets.json` | the map build |
 | `graph/sorted4.bin` (Search), `graph/forms/` (inflected forms), `graph/ex/` (examples) | `build-division-index.js`, `build-examples-index.js` |
 | `reader/<fr|de>/`: `lex.json`, `q/` excerpts by difficulty, `forms/`, `phrases.json`, `works/` | the reader build |
 | `reader/<fr|de>/gram/` (each form's readings, a lemma's own forms), `reader/grammar/terms.json` (grammar terms; not shown yet) | `build-grammar.py` |
@@ -69,12 +73,13 @@ the others carry `o: 1` and their own meaning (`sd`) in `graph/n/`, and the card
 4. `node --max-old-space-size=6000 scripts/build-lexeme-graph.js <slim dir>` → `g/`
 5. `node --max-old-space-size=6000 scripts/build-map-index.js` → numbers the points. **Every index in
    `graph/` and `reader/` changes**, so the rest must follow.
-6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it).
+6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it, then pack-map).
 7. `python3 scripts/mark-unadapted.py <English dump>` → foreign words English only quotes.
 8. The reader: `python3 scripts/build-reader.py pool-from-served all`, then `all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
    `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes),
    then `build-grammar.py <slim dir> all`, last, since it reads the served files. It needs the FORMS=1 extraction.
-9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/pack-map.js`,
+9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/build-map-names.js` (the
+   familiar word each family goes by; `SHOW=1` lists them), `node scripts/pack-map.js`,
    `npm run stamp`, `npm test`.
 10. `node scripts/report-lexeme-graph.js <old graph dir>` → counts and checks against the previous map.
 
@@ -85,6 +90,9 @@ checks they agree.
 pouvoir); pronouns, articles and prepositions win on an exact match; an inflection wins when its lemma is
 frequent (gewesen → sein); else the exact entry. `review/reader-overrides.tsv` settles hand-checked words by
 choosing among entries. In quotation data `w` is `[start, length, id, runner-up?]`; −1 unknown, −2 a name.
+
+**English records** (`words/`): `restore-full-text.py <vendor-data dir>` finds cut or garbled text in the extracts and puts the
+whole of it back. A name is filed in lower case (*america*); the map's label has it as written.
 
 **Definitions** (`definitions.py`): the extraction keeps every real sense as `gl` ([gloss, flag]: 1 = a grammatical
 function, 2 = only points at another word). The shown line drops pointers beside a real meaning and puts meanings

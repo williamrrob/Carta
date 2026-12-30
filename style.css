@@ -88,6 +88,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .co-word { font: 400 32px/1.15 var(--display); overflow-wrap: anywhere; } .old.co-word, .old.cword { font-style: italic; font-family: var(--text); font-size: 28px; }
 .co-say { color: var(--muted); font-size: 14px; letter-spacing: .04em; }
 .co-def { margin-top: 4px; font-size: 15.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.co-kin { margin-top: 6px; line-height: 1.45; }
 .co-chain { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.45; } .co-chain b { font-weight: 400; color: var(--ink); }
 .co-acts { display: flex; gap: 8px; margin-top: 12px; } .co-acts .btn { flex: 1 1 0; }
 .trace-cap { position: fixed; z-index: 2; left: 10px; right: 10px; top: calc(var(--sat) + 68px); padding: 9px 16px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; background: var(--paper); border: 1px solid var(--ink); font-size: 15px; line-height: 1.35; opacity: 0; pointer-events: none !important; transition: opacity .3s; }
@@ -113,7 +114,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .mean { display: flex; flex-direction: column; gap: 8px; }
 .senses { counter-reset: s; display: flex; flex-direction: column; gap: 7px; } .senses li { counter-increment: s; padding-left: 26px; position: relative; }
 .senses li::before { content: counter(s) "."; position: absolute; left: 0; font-variant-numeric: lining-nums; } .senses.one li { padding-left: 0; } .senses.one li::before { content: none; }
-.pos { color: var(--muted); } .ex { font-style: italic; }
+.pos, .over { color: var(--muted); } .senses + .senses { margin-top: 12px; } .ex { font-style: italic; }
 .run { font-size: 15.5px; line-height: 1.65; } .run + .run { margin-top: 6px; } .run-cap { margin-right: 10px; }
 .line { position: relative; padding-left: 22px; } .line::before { content: ""; position: absolute; left: 5px; top: 12px; bottom: 14px; border-left: 1px solid var(--ink); }
 .step { position: relative; line-height: 1.4; } .step .mk { position: absolute; left: -22px; top: 6px; box-shadow: 0 0 0 3px var(--paper); } .step .mk1 { background: var(--paper); }
