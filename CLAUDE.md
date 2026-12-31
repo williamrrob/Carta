@@ -46,7 +46,8 @@ saved progress depends on them.
    short (`test/entries.test.js`): only labels, search rows and the callout shorten.
 6. Quality before speed: one user, no deadline, nothing to keep compatible except saved progress. Navigation, a
    meaningful map and whole, correct entries come first.
-7. No "Wiktionary" in the interface. No second source. No generated text.
+7. Vulgar words are words: neither hidden nor promoted anywhere.
+8. No "Wiktionary" in the interface. No second source. No generated text.
 
 ## The data
 
@@ -71,8 +72,11 @@ the others carry `o: 1` and their own meaning (`sd`) in `graph/n/`, and the card
    `pip install wordfreq` and gzipped English, French and German extracts.
 2. `[FORMS=1] node scripts/extract-kaikki.js <dump> <out> <k> <n>` → slim records, slice k of n. FORMS=1 for
    English, French and German also keeps inflected forms.
+   Then `node --max-old-space-size=4000 scripts/extract-formpages.js <vendor-data dir> <slim dir>/formpages.jsonl` (12 s): the pages
+   of the older languages that only say "accusative of …", so a cited *gentem* stands under *gēns*.
 3. `npm run build:sqlite`
-4. `node --max-old-space-size=6000 scripts/build-lexeme-graph.js <slim dir>` → `g/`
+4. `node --max-old-space-size=6000 scripts/build-lexeme-graph.js <slim dir>` → `g/`. `TRACE="Arabic|قهوة"` prints which entries
+   say where a form comes from; in step 5 `TRACEX=<key>` and `TRACEC=<key>` print who carried a line to or from a point.
 5. `node --max-old-space-size=6000 scripts/build-map-index.js` → numbers the points. **Every index in
    `graph/` and `reader/` changes**, so the rest must follow.
 6. `node scripts/build-map-geometry.js` → where points stand (20 s; safe to run alone after changing it, then pack-map).
@@ -89,6 +93,12 @@ the others carry `o: 1` and their own meaning (`sd`) in `graph/n/`, and the card
 
 `graph/info.json` carries a build stamp; the reader's files carry the same one, and `test/reader-map.test.js`
 checks they agree.
+
+**How a word gets its source** (`build-lexeme-graph.js`, `build-map-index.js`): what an entry says of itself comes first, then
+lists of descendants, then what other entries say in passing. A cited form is matched to a page by its spelling, long marks,
+meaning and the sources the citing text goes on to name; where they disagree it gets a point of its own, so *order* isn't put
+under a namesake of *ōrdō*. Where a text says "unknown", nothing else supplies a source. Change a rule, then compare the
+lines of common words before and after: most mistakes show up as lines that jump to an unrelated word.
 
 **How the reader reads a word** (`reader_resolve.py`): obsolete and "spelling of" entries lose (peut →
 pouvoir); pronouns, articles and prepositions win on an exact match; an inflection wins when its lemma is

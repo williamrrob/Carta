@@ -57,6 +57,8 @@ for (const f of fams) {
   const g0 = det(f.r).g || det(f.r).sd; if (g0) { add(g0, 1); for (const w of g0.toLowerCase().match(/\p{L}+/gu) || []) said.add(w); }
   if (!about.size) for (let k = 1; k < f.nodes.length && k < 60; k++) if (four[lang[f.nodes[k]]] < 0 && f.depth[k] <= 2) add(det(f.nodes[k]).g, 0.6);
   const cands = [[], [], [], []];
+  const common = new Map(); for (const i of f.nodes) if (four[lang[i]] === 0 && zipf[i] > 3.4 && labels[i].length > 2) common.set(labels[i], Math.max(common.get(labels[i]) || 0, zipf[i]));
+  const plainer = (w, z) => { for (let a = 0; a < w.length; a++) for (let b = a + 3; b <= w.length; b++) if (b - a < w.length && (a === 0 || b === w.length)) { const c = common.get(w.slice(a, b)); if (c && c > z - 0.6) return true; } return false; };
   f.nodes.forEach((i, k) => {
     const l = four[lang[i]]; if (l < 0) return;
     const w = labels[i]; if (affix(w) || /\s/.test(w) || w.length < 2) return;
@@ -74,6 +76,8 @@ for (const f of fams) {
     if (fold(i)) s -= 1.5;
     if (l === 0 && z > 5.2) s -= (z - 5.2);                             // of, that, be: common, but they name nothing
     if (l === 3) s += Math.log2(1 + (kids[i] ? kids[i].length : 0)) * 0.5;   // Latin has no counts: the word more came from
+    if (l === 0 && !said.has(w)) { s -= Math.max(0, w.length - 6) * 0.12; if (w.length > 5 && /(?:tion|sion|al|ity|ous|ly|ile|ive|ure|ment|ance|ence|ant|ent|ate|ic|or)$/.test(w)) s -= 0.5; }   // a plain word before a learned one: bite, not fissile
+    if (l === 0 && plainer(w, z)) s -= 1.2;                              // foot, not afoot or footpath
     if ((kind[i] & 7) === 4) s -= 0.8;                                    // built with another word
     cands[l].push([s, i]);
   });

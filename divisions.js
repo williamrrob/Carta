@@ -105,16 +105,16 @@
     async function find(raw) {
       // "water!", “water”, ﬁsh: the marks round a word and joined letters aren't part of it
       const typed = raw.normalize("NFKC").trim().replace(/^[^\p{L}\p{N}*'-]+|[^\p{L}\p{N}.'-]+$/gu, "");
-      let q = K.fold(typed); const t = ++token; q0 = raw.trim();
+      const q = K.fold(typed), t = ++token; q0 = raw.trim();
       if (!q) { results = []; total = 0; draw(); return; }
       try { await loadSorted(); } catch (e) { if (t === token) count.textContent = "Couldn’t load the index"; return; }
       if (t !== token) return;
-      { const m = /^(?:l|d|j|m|t|s|n|c|qu)'(?=\p{L}{2})(.+)$/u.exec(q); if (m && !K.fold(RM.label(sorted[lower(q)] ?? 0)).startsWith(q)) q = m[1]; }   // l'amour
       const exact = [], pre = [];
       for (let k = lower(q); k < sorted.length; k++) { const f = K.fold(RM.label(sorted[k])); if (!f.startsWith(q)) break; (f === q ? exact : pre).push(sorted[k]); }
       const bare = q.replace(/\./g, "");            // e.g., et al.: the entries have no full stops
       if (bare && bare !== q) for (let k = lower(bare); k < sorted.length && K.fold(RM.label(sorted[k])) === bare; k++) exact.push(sorted[k]);
       const at = (w, ok) => { const a = []; for (let k = lower(w); k < sorted.length && K.fold(RM.label(sorted[k])) === w; k++) if (ok(RM.info(sorted[k]))) a.push(sorted[k]); return a; };
+      { const m = !exact.length && /^(?:l|d|j|m|t|s|n|c|qu)'(\p{L}{2}.*)$/u.exec(q); if (m) for (const i of at(m[1], (f) => f.four && f.four.lc === "fr")) exact.push(i); }   // l'amour is amour
       const F = window.CartaForms, ways = F.respelled(q);
       for (const [lang, w] of ways) for (const i of at(w, (f) => f.four && f.four.name === lang)) if (!exact.includes(i)) exact.push(i);   // maedchen, uinum
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));

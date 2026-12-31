@@ -739,7 +739,7 @@
   // what a tap means depends on how close you are: far out it goes into a language group, then a family; a word opens
   // only once its family is large enough to read. → { word } | { family: root } | { region } | null (nothing there)
   // a language group is open once it takes up most of the room there is (frameRegion fits it at 0.475); from then on a tap means a family in it
-  const opened = (R) => R.r * cam.s >= Math.min(W - insets.left - insets.right, H - insets.top - insets.bottom) * 0.36;
+  const opened = (R) => cam.s > fitScale() * 1.12 && R.r * cam.s >= Math.min(W - insets.left - insets.right, H - insets.top - insets.bottom) * 0.36;
   const READABLE = 62;                             // a family's radius on the screen, in px, from which its words can be told apart
   function at(px, py) {
     const inside = (h) => px >= h[0] && px <= h[2] && py >= h[1] && py <= h[3], [wx, wy] = toWorld(px, py);

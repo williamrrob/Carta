@@ -128,7 +128,7 @@ T.learn = async (p, wide) => {
   if (wide) await p.click(".foot .go"); else await p.tap(".foot .go");
   await p.waitForSelector(".ln-result > *"); assert.strictEqual(await p.textContent(".foot .go"), "Next", "one press on Check checks");
   if (await p.locator(".ln-wbw").count()) await p.waitForSelector(".ln-wbw .ln-form", { state: "attached" });   // each word's form line
-  const n = (await st()).n; await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
+  const n = (await st()).n; await p.waitForTimeout(500);   /* Next stands where Check was: a double click is not both */ await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
   await p.waitForSelector(".ln-ex"); await p.click(".phead .close"); await p.click(".lrow:nth-of-type(3) .big >> nth=1"); await p.waitForSelector(".opt");
   assert.strictEqual(await p.locator(".opt").count(), 4); await p.click(".opt >> nth=0"); assert.strictEqual(await p.locator(".opt.right").count(), 1); await p.click(".quiz .close");
   await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.match(await p.textContent(".ln-src"), /1 of/); await p.click(".phead .close");
