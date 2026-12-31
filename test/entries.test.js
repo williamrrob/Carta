@@ -46,9 +46,11 @@ if (tb && lb) {
     const top = (i) => { while (par[i] >= 0) i = par[i]; return i; }, fam = new Set(at("English", w).map(top));
     assert(at("English", f).some((i) => fam.has(top(i))), f + " is not with " + w);
   }
-  comes("German", "Lehrer", "German lehren");
+  comes("German", "Lehrer", "Middle High German lērer"); comes("German", "Fahrer", "German fahren");
   assert(!at("English", "add").some((i) => line(i).includes("Proto-Indo-European h₃reǵ-")), "add has nothing to do with straightening");
-  for (let i = 0; i < par.length; i++) if (par[i] >= 0) assert(!/^[-‐]/.test(labels[par[i]]) || /^[-‐]/.test(labels[i]), labels[i] + " hangs from the ending " + labels[par[i]]);
+  // no word hangs from a bare ending (-os, -tiō); one that is a word in disguise (-graph, -φάγος) leads on to that word
+  const end = (i) => /^[-‐]/.test(labels[i]), word = (i) => { for (let n = 0; i >= 0 && n < 40; i = par[i], n++) if (!end(i)) return true; return false; };
+  for (let i = 0; i < par.length; i++) if (par[i] >= 0 && end(par[i]) && !end(i)) assert(word(par[i]), labels[i] + " hangs from the ending " + labels[par[i]]);
   assert.strictEqual(at("English", "america").length, 0); assert(at("English", "America").length > 0);
   console.log("origins: loanwords, roots and endings stand where they should");
 }

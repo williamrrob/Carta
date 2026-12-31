@@ -6,7 +6,7 @@ assert(F.regular("boxes").includes("box")); assert(F.regular("stopped").includes
 assert.strictEqual(F.fold("aujourd’hui"), "aujourd'hui"); assert.strictEqual(F.fold("ὕδωρ"), "υδωρ");
 assert.deepStrictEqual(F.respelled("maedchen")[0], ["German", "madchen"]); assert(F.respelled("uinum").some((x) => x[0] === "Latin" && x[1] === "vinum"));
 const has = (f, k) => { const p = path.join(__dirname, "../graph/forms", f + ".json"); return fs.existsSync(p) && k in JSON.parse(fs.readFileSync(p, "utf8")); };
-assert(has("en", "geese"), "geese leads to goose"); assert(has("la-a", "ama"), "amavit leads to amo");
+assert(has("en", "geese"), "geese leads to goose"); assert(has("la-a", "am"), "amavit leads to amo");
 console.log("Search knows a word by its forms.");
 
 const Check = require("../check.js"), en = JSON.parse(fs.readFileSync(path.join(__dirname, "../reader/en.json"), "utf8")), C = Check(en);

@@ -119,7 +119,7 @@
       const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
       let byForm = [];
       if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", spelt = [q, ...ways.filter((x) => x[0] === "Latin").map((x) => x[1])];
-        const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => file("la-" + F.shardOf(w)))]); if (t !== token) return;
+        const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => (/^[a-z]/.test(w) ? file("la-" + w[0]) : null))]); if (t !== token) return;
         const isEn = (f) => f.isWord, add = (a) => { for (const i of a || []) if (!exact.includes(i) && !byForm.includes(i)) byForm.push(i); };
         if (!exact.some((i) => RM.info(i).isWord)) { add(en && en[q]); if (!byForm.length) for (const w of F.regular(q)) add(at(w, isEn)); }
         add(fr[q]); add(de[q]); for (const [l, w] of ways) if (l === "German") add(de[w]);

@@ -27,6 +27,12 @@ for (const line of fs.readFileSync(path.join(ROOT, "review", "ranks.tsv"), "utf8
 for (let i = 0; i < N; i++) if (four[lang[i]] === 0) { const r = enRank.get(labels[i].toLowerCase()); if (r) zipf[i] = Math.max(0, 7.7 - Math.log10(r)); }
 for (const lc of ["fr", "de"]) for (const x of JSON.parse(fs.readFileSync(path.join(ROOT, "reader", lc, "lex.json"), "utf8"))) if (x[6] >= 0) zipf[x[6]] = Math.max(zipf[x[6]], x[3] / 10);
 
+// Counts ignore capitals, so harry and garland are mostly the names Harry and Garland; and a word lately taken from far off
+// (dal, from Hindi) says little about an old family.
+const alsoName = new Set(); for (let i = 0; i < N; i++) if (four[lang[i]] === 0 && /^\p{Lu}\p{Ll}/u.test(labels[i])) alsoName.add(labels[i].toLowerCase());
+const HOME = /^(?:(?:Old |Middle |Anglo-)?(?:English|French|Norman)|.*Latin|Old Norse|Ancient Greek|Proto-.*|(?:Old |Middle )?(?:High |Low )?(?:German|Dutch|Saxon)|Old Dutch|Italian)$/;
+const far = (i) => { const p = parent[i]; return p >= 0 && !HOME.test(info.langs[lang[p]]); };
+
 // ---- families -------------------------------------------------------------------------------------
 const kids = Array.from({ length: N }, () => null); for (let i = 0; i < N; i++) if (parent[i] >= 0 && drawn(i)) (kids[parent[i]] || (kids[parent[i]] = [])).push(i);
 const fams = []; const affix = (t) => /^\*?[-‐]|[-‐]$/.test(t);
@@ -62,6 +68,9 @@ for (const f of fams) {
     if (l > 0 && def.length && about.has(def[0])) s += 1.4;
     if (/^\p{Lu}/u.test(w) && l !== 2) s -= 2.5;                         // a name
     if (d.o && !named) s -= 1.5;                                                    // shares its spelling with a commoner word: its count is mostly the other's
+    if (l === 0 && !named && hit < 0.5 && alsoName.has(w) && z < 4.4 && (kids[i] || []).length < 12) s -= 1.6;
+    if (l === 0 && !named && far(i)) s -= 1;
+    if (w.length < 3 && !named) s -= 1.5;                                // id: mostly the abbreviation
     if (fold(i)) s -= 1.5;
     if (l === 0 && z > 5.2) s -= (z - 5.2);                             // of, that, be: common, but they name nothing
     if (l === 3) s += Math.log2(1 + (kids[i] ? kids[i].length : 0)) * 0.5;   // Latin has no counts: the word more came from
