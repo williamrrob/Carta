@@ -71,7 +71,7 @@
   function star(on, flip) {
     const b = button("star"), show = (v) => { b.textContent = v ? "★" : "☆"; b.setAttribute("aria-pressed", String(!!v)); b.setAttribute("aria-label", v ? "Saved. Tap to remove" : "Save"); };
     show(on());
-    b.addEventListener("click", (e) => { e.stopPropagation(); Promise.resolve(flip()).then((v) => { show(v == null ? on() : v); if (v === null) b.setAttribute("aria-label", b.title = "Couldn’t save: this device is out of storage"); }); });
+    b.addEventListener("click", (e) => { e.stopPropagation(); Promise.resolve(flip()).then((v) => { show(v == null ? on() : v); if (v === null) { b.setAttribute("aria-label", b.title = "Couldn’t save: this device is out of storage"); if (!(b.nextSibling && b.nextSibling.className === "note nospace")) { const n = el("span", "note nospace", "No room left on this device"); b.after(n); setTimeout(() => n.remove(), 6000); } } }); });
     return b;
   }
   const starWord = (w, l) => star(() => saved.has(w, l), () => saved.toggle(w, l));

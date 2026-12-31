@@ -58,7 +58,8 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
   something (*hydro-*) stays in the family it came from.
 - An inflected form (*paid*, *men*) stands with its word, even where the dictionary's line for the form stops short.
 - What the map infers from a descendant's entry gives way to what an entry says of itself. Where the dictionary says nobody
-  knows (*donkey*), the word heads its own family; where it says perhaps, the card says so.
+  knows (*donkey*), the word heads its own family; where it says perhaps, the card says so, at the step the doubt is about.
+- A compound that ends in a participle is built on that participle (*handmade* on *made* of *make*), not on a rarer word so spelled.
 - A tie to a family elsewhere is a short stub, not a line across everything between.
 
 ## Word, callout, card
@@ -81,16 +82,18 @@ rule from the dictionary's IPA, with one fixed hint per foreign sound.
 - Tapped and missed words return on a schedule, with an ease per word; reading past a due word without
   tapping moves it on; five passes and it's learned. The level follows recent checks.
 - At most 300 words are being learned at once; the quiz asks only those that are due, and says how many.
-- With the keyboard up the excerpt keeps its place above it: the source line goes, long excerpts set smaller. On a phone
-  on its side the two stand side by side.
+- With the keyboard up the excerpt keeps its place above it: the source line goes, long excerpts set smaller. A long answer scrolls
+  in its own box. On a phone on its side the two stand side by side, and a word's window shares the right half with your English.
 - Nothing you began is lost: leave an excerpt or a story for another and it waits with your English. An example tapped on a
-  card opens at once. When nothing loads, the page says so and offers another try.
+  card opens at once. A new level keeps it too. When nothing loads, the page says so and offers another try; when the device
+  has no room left, Learn says so and keeps your work until Carta closes.
 - There is one quiz page for all languages.
 
 ## Search and Saved
 
 Search is words only, inflected forms understood; the living languages rank above Latin. A form of a common word comes before
-a rare word so spelled (*made* of *make*), and a form always leads to its word as well (*mice*, *mouse*). Opening a result
+a rare word so spelled (*made* of *make*), a common word before a rare one that is only spelled like its form (*mouse* for *mice*), and endings can be
+looked up (*-ment*). Opening a result
 swaps the page for the map and leaves it as a strip at the foot; the other results stay marked. Saved holds
 words, excerpts, words being learned, and Settings (slang layer, reading speed, reset a level, updates, sync).
 

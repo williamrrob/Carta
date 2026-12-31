@@ -14,4 +14,6 @@ const mark = (sense, mine, ref) => { const r = C.judge([{ id: 1, senses: [].conc
 for (const [s, m] of [["to have", "he had a dog"], ["man", "two men came"], ["to stop", "she stopped"], ["colour", "the color red"], ["happy", "full of happiness"], ["to begin", "it started to rain"], ["house", "the hosue was old"]]) assert.strictEqual(mark(s, m, "x " + s.replace(/^to /, "")), "got", s + " in “" + m + "”");
 assert.strictEqual(mark("flower", "the river flows", "the flower"), "missed", "flow is not flower");
 assert.strictEqual(mark("dog", "a cat sat", "the dog sat"), "missed"); assert.strictEqual(mark("dog", "a cat sat", "the animal sat"), "open", "the translation shown doesn't say it either");
+for (const [s, m] of [["set of people", "the people of the town"], ["easy; simple, plain; straightforward; just, simply", "I just forgot"], ["silence", "if I stay silent"], ["hostilely", "with hostility"], ["to throw", "she flung it away"], ["today; nowadays", "these days"], ["ice-cold", "an icy breath"]]) assert.strictEqual(mark(s, m, "x " + s), "got", s + " in " + m);
+for (const [s, m] of [["plant", "the animal slept"], ["late spring", "it was a late autumn"]]) assert.strictEqual(mark(s, m, s), "missed", s + " isn't in " + m);
 console.log("Check marks meaning, not wording.");

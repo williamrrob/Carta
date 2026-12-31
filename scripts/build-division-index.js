@@ -19,7 +19,7 @@ const G = path.join(ROOT, "graph");
 
 const { fold } = require("../forms.js");
 const LANGS4 = (name) => name === "English" || name === "French" || name === "German" || /(^|\s)Latin$/.test(name);
-const isWord = (t) => t && !/^[-*]|-$/.test(t) && !/\s{2,}/.test(t);
+const isWord = (t) => t && !/^\*/.test(t) && !/^-+$/.test(t) && !/\s{2,}/.test(t);   // endings and beginnings too: -ment, un-
 
 const info = JSON.parse(fs.readFileSync(path.join(G, "info.json"), "utf8"));
 const labels = JSON.parse(fs.readFileSync(path.join(G, "labels.json"), "utf8"));

@@ -101,7 +101,7 @@
     function lower(q) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (K.fold(RM.label(sorted[m])) < q) lo = m + 1; else hi = m; } return lo; }   // first index whose folded label is ≥ q
     // a word you are likely to mean: one with descendants, near the length you typed, of the four languages themselves
     function likely(i, n) { const f = RM.info(i); return Math.log2(1 + f.under) * 1.6 - (f.label.length - n) * 0.7 + (f.lang === (f.four && f.four.name) ? 2 : 0) + (f.four && f.four.lc !== "la" ? 4 : 0) - (/^[-*]|[- ]/.test(f.label) ? 3 : 0) - (/^\p{Lu}/u.test(f.label) && f.lang !== "German" ? 1.5 : 0); }
-    const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); };
+    const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); }, one = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);   // "constructor" is a word, not a property
     async function find(raw) {
       // "water!", “water”, ﬁsh: the marks round a word and joined letters aren't part of it
       const typed = raw.normalize("NFKC").trim().replace(/^[^\p{L}\p{N}*'-]+|[^\p{L}\p{N}.'-]+$/gu, "");
@@ -120,17 +120,18 @@
       for (const [lang, w] of ways) for (const i of at(w, (f) => f.four && f.four.name === lang)) if (!exact.includes(i)) exact.push(i);   // maedchen, uinum
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
       const bit = (i) => { const f = RM.info(i).four; return f ? K.LANGS.indexOf(f) : 9; };
-      const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || RM.chief(b) - RM.chief(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
-      let byForm = [];
+      const main = (i) => RM.info(i).isWord && RM.find(RM.label(i)) === i;   // un- "not" before un- "the digit one"
+      const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || RM.chief(b) - RM.chief(a) || bit(a) - bit(b) || main(b) - main(a) || RM.under(b) - RM.under(a));
+      let byForm = [], only = 0;
       if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", spelt = [q, ...ways.filter((x) => x[0] === "Latin").map((x) => x[1])];
         const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => (/^[a-z]/.test(w) ? file("la-" + w[0]) : null))]); if (t !== token) return;
         const isEn = (f) => f.isWord, add = (a) => { for (const i of a || []) if (!exact.includes(i) && !byForm.includes(i)) byForm.push(i); };
-        add(en && en[q]);   // mice is a form of mouse even where mice has an entry of its own
+        const own = one(en, q); if (own) { add(own.filter((i) => i >= 0)); if (own.includes(-1)) only = 1; }   // mice is a form of mouse even where mice has an entry of its own; -1: that entry says no more than whose form it is
         if (!byForm.length && !exact.some((i) => RM.info(i).isWord)) add(F.regular(q).flatMap((w) => at(w, isEn)).sort((a, b) => RM.under(b) - RM.under(a)));   // biggest: big before bigg
-        if (elided) add(((await formShard("fr", /^[a-z]/.test(elided) ? elided[0] : "_"))[elided]) || []); if (t !== token) return;
-        add(fr[q]); add(de[q]); for (const [l, w] of ways) if (l === "German") add(de[w]);
+        if (elided) add(one(await formShard("fr", /^[a-z]/.test(elided) ? elided[0] : "_"), elided)); if (t !== token) return;
+        for (const [l, w] of ways) if (l === "German") add(one(de, w)); if (/[äöüß]/i.test(typed)) add(one(de, q)); add(one(fr, q)); add(one(de, q));   // Füße is German before it is the French fusse
         // a Latin form is a stem and one of the endings its word takes
-        if (sets) spelt.forEach((w, n) => { const sh = la[n] || {}; for (let c = w.length; c > 0; c--) { const a = sh[w.slice(0, c)]; if (a) for (let x = 0; x < a.length; x += 2) if (has(sets, a[x + 1], w.slice(c))) add([a[x]]); } });
+        if (sets) spelt.forEach((w, n) => { const sh = la[n] || {}; for (let c = w.length; c > 0; c--) { const a = one(sh, w.slice(0, c)); if (a) for (let x = 0; x < a.length; x += 2) if (has(sets, a[x + 1], w.slice(c))) add([a[x]]); } });
       }
       // the older forms and other languages, as spelled or in Latin letters (ὕδωρ, hudor, wed-)
       const old = [], oldPre = [], qx = q.replace(/^\*/, "");
@@ -142,7 +143,9 @@
       }
       // one line per English spelling (the card tells its histories apart); other languages' namesakes differ in meaning
       const seen = new Set(), all = [];
-      for (const [i, form] of [...exact.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
+      // the word as you spelled it, then the words it is a form of, then its namesakes; a rare namesake of a common word's form (mice "to be distracted", Goes) comes after that word; Füße is a form of Fuß before it is anything spelled fusse
+      const marks = /[^\x00-\x7f]/.test(typed), lit = (i) => !marks || RM.label(i).toLowerCase() === typed.toLowerCase(), first0 = only ? -1 : exact.findIndex(lit), little = (i) => byForm.length && !RM.chief(i) && RM.under(i) < 10 && byForm.some((j) => RM.info(j).isWord === RM.info(i).isWord && RM.under(j) * 0.5 > RM.under(i)), first = first0 >= 0 && little(exact[first0]) ? -1 : first0, top = first < 0 ? [] : [exact[first]], rest = exact.filter((i) => !top.includes(i));
+      for (const [i, form] of [...top.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...rest.map((i) => [i, 0]), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
       total = all.length; results = all.slice(0, 200); draw();
     }
     const said = () => total + (total === 1 ? " result" : " results");

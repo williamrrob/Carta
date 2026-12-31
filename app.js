@@ -82,7 +82,7 @@
     const lit = o.marks || null;
     if (o.trace && RM.traceLength(i) > 2) {
       capRoom = true; setSheet("none");
-      await RM.trace(i, { step: Math.max(600, Math.min(1000, 4800 / RM.traceLength(i))), onStep: (s) => { if (my === token) caption(s); } });
+      await RM.trace(i, { step: Math.max(1000, Math.min(1500, 9000 / RM.traceLength(i))), onStep: (s) => { if (my === token) caption(s); } });
       if (my !== token) return;
       setSheet("callout");
     } else {

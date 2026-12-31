@@ -122,7 +122,7 @@ T.learn = async (p, wide) => {
   const st = () => p.evaluate(() => JSON.parse(localStorage["carta.read.de"]));
   await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex");
   let s0 = await st(); const first = await p.textContent(".ln-ex");
-  await p.waitForTimeout(500); await p.dblclick(".ln-skip"); await p.waitForFunction((t) => { const e = document.querySelector(".ln-ex"); return e && e.textContent !== t; }, first);
+  await p.waitForTimeout(800); await p.dblclick(".ln-skip"); await p.waitForFunction((t) => { const e = document.querySelector(".ln-ex"); return e && e.textContent !== t; }, first);
   let s1 = await st(); assert.strictEqual(Object.keys(s1.known).length, Object.keys(s0.known).length, "Skip teaches nothing"); assert.strictEqual(Object.keys(s1.seen).length, 1, "but the excerpt won't return");
   // (a new word the dictionary lacks can't be learned: tap on to one it has)
   for (let k = 0; k < 6; k++) { await p.click(".ln-w.ln-new >> nth=" + k); await p.waitForSelector(".ln-inlay:not([hidden]) .ln-co-w"); s1 = await st(); if (Object.keys(s1.learn).length) break; } assert.strictEqual(Object.keys(s1.learn).length, 1, "a tapped word is one you're learning");
@@ -130,7 +130,7 @@ T.learn = async (p, wide) => {
   if (wide) await p.click(".foot .go"); else await p.tap(".foot .go");
   await p.waitForSelector(".ln-result > *"); assert.strictEqual(await p.textContent(".foot .go"), "Next", "one press on Check checks");
   if (await p.locator(".ln-wbw").count()) await p.waitForSelector(".ln-wbw .ln-form", { state: "attached" });   // each word's form line
-  const n = (await st()).n; await p.waitForTimeout(500);   /* Next stands where Check was: a double click is not both */ await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
+  const n = (await st()).n; await p.waitForTimeout(800);   /* Next stands where Check was: a double click is not both */ await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
   await p.waitForSelector(".ln-ex"); await p.click(".phead .close");
   // the quiz asks only words that are due: none a minute after they were met
   assert(await p.locator(".lrow:nth-of-type(3) .big >> nth=1").isDisabled(), "nothing is due yet");
@@ -149,6 +149,18 @@ T.drafts = async (p) => {
   await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.strictEqual(await p.textContent(".ln-ex"), ex); assert.strictEqual(await p.inputValue(".ln-you"), "Half of it", "and so does the excerpt");
   const q = await p.evaluate(async () => { const b = await (await fetch("reader/de/q/2.json")).json(); CartaLearn.queue("de", b[7]); CartaLearn.open("de"); return b[7].t; });
   await p.waitForFunction((t) => (document.querySelector(".ln-ex") || {}).textContent === t, q); assert((await st()).queue.some((x) => x.dr === "Half of it"), "the one you were on waits its turn"); await p.click(".phead .close");
+};
+// a new level keeps what you were writing; a device with no room left says so and forgets nothing while Carta is open
+T.room = async (p) => {
+  await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); await p.fill(".ln-you", "Half of it");
+  await p.evaluate(() => CartaLearn.resetLevel("de")); const s = await p.evaluate(() => JSON.parse(localStorage["carta.read.de"])); assert(s.reset && s.queue.some((x) => x.dr === "Half of it"), "the unfinished English waits");
+  await p.reload(); await p.evaluate(() => RootMap.ready); await p.waitForSelector(".lrow"); await p.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+  await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); const ex = await p.textContent(".ln-ex"); await p.fill(".ln-you", "Kept"); await p.waitForSelector(".ln-nospace"); await p.waitForTimeout(400);
+  await p.click(".phead .close"); await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.strictEqual(await p.textContent(".ln-ex"), ex); assert.strictEqual(await p.inputValue(".ln-you"), "Kept"); await p.click(".phead .close");
+};
+// a form leads to its word before a rare namesake; any word may be typed, "constructor" too
+T.forms = async (p) => {
+  await goTo(p, "Search"); for (const [q, w] of [["goes", "go"], ["mice", "mouse"], ["Füße", "Fuß"], ["better", "better"], ["left", "left"], ["constructor", "constructor"], ["-ment", "-ment"]]) { await p.fill(".q input", q); await p.waitForFunction((w) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent === w; }, w).catch(() => assert.fail(q + " doesn't lead to " + w)); }
 };
 T.offline = async (p) => {
   await p.evaluate(() => { const f = window.fetch; window.down = true; window.fetch = (u, ...a) => (window.down && /reader\/fr\/index/.test(u) ? Promise.reject(new TypeError("offline")) : f(u, ...a)); }); await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(2) .big"); await p.waitForSelector('.btn:has-text("Try again")');

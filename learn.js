@@ -148,7 +148,7 @@
   }
   // whole works read in order (scripts/build-works.py): reader/<lc>/works/<slug>.json = [{id, t, ps: [excerpt…]}]
   const WORKS = { de: [{ slug: "kafka", name: "Kafka", author: "Franz Kafka" }] };
-  function works(l, slug) { const d = D[l]; d.works = d.works || {}; if (!d.works[slug]) d.works[slug] = get(l + "/works/" + slug + ".json").catch(() => { delete d.works[slug]; return []; }); return d.works[slug]; }
+  function works(l, slug) { const d = D[l]; d.works = d.works || {}; if (!d.works[slug]) d.works[slug] = get(l + "/works/" + slug + ".json").catch((e) => { delete d.works[slug]; throw e; }); return d.works[slug]; }   // no connection: an error, never "no more of this story"
   // paragraph k of a work, as an excerpt (a copy: the excerpt's words are converted in place later)
   function workPara(slug, list, id, k) {
     const w = list.find((x) => x.id === id); if (!w || k >= w.ps.length) return null;
@@ -159,9 +159,12 @@
 
   // ---- progress (as the reader kept it) ----
   const SKEY = (lc) => "carta.read." + lc;
-  function loadState(l) { try { const s = JSON.parse(localStorage.getItem(SKEY(l))); if (s && s.v === 2) return s; } catch (e) {} return null; }
+  const mem = {};   // no room left on this device: what couldn't be stored lasts while Carta is open
+  function loadState(l) { if (mem[l]) return mem[l]; try { const s = JSON.parse(localStorage.getItem(SKEY(l))); if (s && s.v === 2) return s; } catch (e) {} return null; }
   // mt (and m on a word, a time on a word you know) let two devices' copies be merged: sync.js
-  function save() { if (st) { st.mt = Date.now(); try { localStorage.setItem(SKEY(lc), JSON.stringify(st)); full = false; } catch (e) { full = true; } if (window.CartaSync) CartaSync.touch(); } }
+  function store(l, s) { try { localStorage.setItem(SKEY(l), JSON.stringify(s)); delete mem[l]; full = false; } catch (e) { mem[l] = s; full = true; } sayFull(); return !full; }
+  function save() { if (st) { st.mt = Date.now(); store(lc, st); if (window.CartaSync) CartaSync.touch(); } }
+  function sayFull() { const f = page && page.querySelector(".ln-bottom > .foot"); if (!f) return; const n = page.querySelector(".ln-nospace"); if (!full) { if (n) n.remove(); } else if (!n) f.before(el("p", "note ln-nospace", "This device is out of storage: what you write is kept only until Carta closes.")); }
   let full = false, turns = 0, inWorks = false;   // full: this device has no room left, said on the page
   const LEVELS = { fr: [[0, "None yet", 999, "Mostly cognates to start"], [1, "A little", 55, "The few hundred commonest words"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]],
     de: [[0, "None yet", 999, "Mostly cognates to start"], [1, "High school, rusty", 52, "The commonest words come back fast"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]] };
@@ -349,7 +352,7 @@
   // ---- state of the division ----
   let page, scroll, lc = null, st = null, cur = null, view = "landing", tapped = null, inlayOpen = false, checked = null;
   let tappedHere = new Set(), draftT = 0;
-  const keepDraft = () => { clearTimeout(draftT); if (st && st.cur) try { localStorage.setItem(SKEY(lc), JSON.stringify(st)); } catch (e) {} };
+  const keepDraft = () => { clearTimeout(draftT); if (st && st.cur && lc) store(lc, st); };
   const tapHere = (K) => { tappedHere.add(K); st.tap = [...tappedHere]; };
   addEventListener("pagehide", () => { if (view === "tr") keepDraft(); });
   const S = { get() { try { return JSON.parse(localStorage.getItem("carta.learn")) || {}; } catch (e) { return {}; } }, set(v) { try { localStorage.setItem("carta.learn", JSON.stringify(v)); } catch (e) {} } };
@@ -373,7 +376,7 @@
     row("English", "", [big("Quiz", nEn ? nw(nEn) + " saved" : "ten half-forgotten words", quizEn)]);
     for (const l of ["fr", "de"]) {
       const s = loadState(l), n = s ? Object.values(s.learn || {}).filter((x) => typeof x === "number" || isDue(x)).length : 0, any = s && Object.keys(s.learn || {}).length;
-      const acts = [big("Translate", s && s.cur && !s.cur.wk ? "continue" : s ? "a new excerpt" : "start here", () => translate(l)),
+      const acts = [big("Translate", s && (s.cur && !s.cur.wk || (s.queue || []).some((x) => x.dr)) ? "continue" : s ? "a new excerpt" : "start here", () => translate(l)),
         big("Quiz", n ? nw(n) + " due" : any ? "nothing due yet" : "once you’ve met some words", () => quiz(l), !n)];
       for (const W of WORKS[l] || []) acts.push(big(W.name, s && s.work && s.work.slug === W.slug ? "continue" : "stories, in order", () => shelf(l, W)));
       row(LANG[l].own, s ? "Level " + levelOf(l, s) : "", acts);
@@ -385,17 +388,17 @@
   // ---- a shelf of works (Kafka): each piece, how far you are; tap one to read on from there ----
   async function shelf(l, W) {
     view = "shelf"; lc = l; remember(); closeInlay(); stopSpeech();
-    page.classList.remove("ln-holed");
-    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
+    const turn = ++turns; waiting("Loading…", () => shelf(l, W));
     let list;
     try { await load(l); list = await works(l, W.slug); } catch (e) { list = []; }
+    if (turn !== turns || view !== "shelf") return;   // closed while it loaded
     st = loadState(l);
     scroll.innerHTML = "";
     const box = el("div", "block ln-landing");
     const h = el("header", "phead"); h.appendChild(el("h1", "sc", W.name));
     h.appendChild(button("close", "×", landing, "Close"));
     box.appendChild(h);
-    if (!list.length) { box.appendChild(el("p", "note", "Couldn’t load the stories.")); scroll.appendChild(box); return; }
+    if (!list.length) { box.append(el("p", "note", "Couldn’t load the stories. Are you online?"), button("btn", "Try again", () => shelf(l, W))); scroll.appendChild(box); return; }
     box.appendChild(el("p", "note", W.author + ", a paragraph at a time, shortest stories first."));
     const wp = (st && st.wp) || {};
     for (const w of list) {
@@ -409,7 +412,9 @@
     scroll.scrollTop = 0;
   }
   async function readWork(l, W, id, again) {
-    lc = l; await load(l);
+    lc = l; view = "tr"; const turn = ++turns; waiting("Loading…", () => readWork(l, W, id, again));
+    try { await load(l); } catch (e) { if (turn === turns && view === "tr") stuck(() => readWork(l, W, id, again)); return; }
+    if (turn !== turns || view !== "tr") return;
     st = loadState(l);
     if (!st || st.reset) { await translate(l, true); if (view === "tr") then = () => readWork(l, W, id, again); return; }   // placement first, then the story you chose
     st.wp = st.wp || {};
@@ -447,14 +452,22 @@
     return h;
   }
 
+  // on its way: always with a way out, and after a while another try
+  let slow = 0;
+  function waiting(t, again) {
+    clearTimeout(slow); page.classList.remove("ln-holed"); scroll.innerHTML = ""; const b = el("div", "block"), turn = turns; b.append(header(false), el("p", "note", t)); scroll.appendChild(b);
+    slow = setTimeout(() => { if (turn === turns && b.isConnected) b.append(el("p", "note", "This is taking a while. Are you online?"), button("btn", "Try again", again)); }, 12000);
+  }
   // nothing came: say so, with a way out and another try
   function stuck(again) {
     scroll.innerHTML = ""; const b = el("div", "block");
     b.append(header(false), el("p", "note", "Couldn’t load the excerpts. Are you online?"), button("btn", "Try again", again)); scroll.appendChild(b);
   }
+  // English you went on mending after Check is the English that is kept with it
+  function mend() { const x = st.fin && st.tx && st.tx[st.tx.length - 1]; if (x && st.cur && x.t === st.cur.t && (st.draft || "").trim()) x.you = st.draft; }
   // leaving an excerpt you haven't finished: it waits with your English (a paragraph of a work at its place, any other at the head of the queue)
   function park() {
-    const c = st.cur; if (!c || !c.t) return; const mine = { dr: st.draft || "", tp: st.tap || [] };
+    const c = st.cur; if (!c || !c.t) return; mend(); const mine = { dr: st.draft || "", tp: st.tap || [] };
     if (c.wk) { st.wp = st.wp || {}; if (st.fin) { st.wp[c.wk] = Math.max(st.wp[c.wk] || 0, c.wi + 1); if (st.wd) delete st.wd[c.wk]; } else if (mine.dr || mine.tp.length) (st.wd = st.wd || {})[c.wk] = Object.assign({ i: c.wi }, mine); }
     else if (st.fin) st.seen[keyOf(c)] = 1;
     else if (mine.dr || mine.tp.length) (st.queue = st.queue || []).unshift(Object.assign({}, c, mine));
@@ -464,15 +477,14 @@
   // ---- translate ----
   async function translate(l, inWork) {
     view = "tr"; lc = l; remember();
-    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
-    const turn = ++turns;
+    const turn = ++turns; waiting("Loading…", () => translate(l, inWork));
     try { await Promise.all([load(lc), loadCheck()]); } catch (e) { if (turn === turns && view === "tr") stuck(() => translate(l, inWork)); return; }
     if (turn !== turns || view !== "tr") return;   // you closed it, or asked for something else, while it loaded
     st = loadState(lc);
     if (!st || st.reset) return placement();
     inWorks = !!inWork && !!st.work;
     if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) park(); save(); }
-    if (asked && asked.lc === lc) { const q = asked.q; asked = null; if (st.cur && st.cur.t === q.t) {} else { park(); st.queue = (st.queue || []).filter((x) => x.t !== q.t); st.queue.unshift(q); } save(); }   // the example you tapped comes now, not after the one you were on
+    if (asked && asked.lc === lc) { const q = asked.q; asked = null; if (st.cur && st.cur.t === q.t) {} else { park(); const kept = (st.queue || []).find((x) => x.t === q.t); st.queue = (st.queue || []).filter((x) => x.t !== q.t); st.queue.unshift(kept || q); } save(); }   // the example you tapped comes now, not after the one you were on
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
     checked = null; tapped = null; tappedHere = new Set(st.cur && st.tap || []);   // what you looked up or missed here still counts as that
@@ -491,15 +503,17 @@
       st.n++;
     }
     // skipped: it won't come round again, but nothing is learned from it: no word counts as read
-    if (commit && cur) { st.seen[keyOf(cur)] = 1; save(); }   // saved before the wait below: a sync landing meanwhile reads what's stored
+    // done with before the wait below: closed meanwhile, it doesn't come back to be counted again; and a sync landing reads what's stored
+    if (commit && cur) { mend(); st.seen[keyOf(cur)] = 1; if (cur.wk) { st.wp = st.wp || {}; st.wp[cur.wk] = Math.max(st.wp[cur.wk] || 0, cur.wi + 1); } st.cur = null; st.draft = ""; st.tap = []; st.checked = null; st.fin = 0; save(); }
     const note = (t, again) => { scroll.innerHTML = ""; page.classList.remove("ln-holed"); const b = el("div", "block"); b.append(header(false), el("p", "note", t)); if (again) b.append(button("btn", "Try again", () => next())); scroll.appendChild(b); };
-    const turn = ++turns; note("Finding an excerpt…");
+    const turn = ++turns; waiting("Finding an excerpt…", () => next());
     // an example queued from a word card comes first
     let q = null;
     if (st.work && inWorks) {   // reading a work: its next paragraph (Skip and Next both move on)
-      const W = st.work, list = await works(lc, W.slug), key = W.slug + "/" + W.id;
+      const W = st.work, key = W.slug + "/" + W.id; let list;
+      try { list = await works(lc, W.slug); } catch (e) { if (turn === turns && view === "tr") note("Couldn’t load the story. Are you online?", true); return; }
+      if (turn !== turns || view !== "tr") return;
       st.wp = st.wp || {};
-      if (commit && cur && cur.wk === key) st.wp[key] = Math.max(st.wp[key] || 0, cur.wi + 1);
       q = workPara(W.slug, list, W.id, st.wp[key] || 0);
       if (!q) { st.work = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
     }
@@ -524,6 +538,11 @@
     const top = el("div", "block ln-top");
     top.appendChild(header(true));
     const p = el("p", "ln-ex" + (q.t.length > 170 ? " ln-long" : "")); p.lang = lc;
+    // while the keyboard is up a tap would first close it, the page would move, and the click would land on another word: take it as the finger lifts
+    let down = null;
+    p.addEventListener("touchstart", (e) => { const t = e.touches[0]; down = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now(), w: e.target.closest(".ln-w") } : null; }, { passive: true });
+    p.addEventListener("touchend", (e) => { const t = e.changedTouches[0], d = down; down = null; if (!d || !d.w || !page.classList.contains("ln-typing") || Date.now() - d.t > 600 || Math.hypot(t.clientX - d.x, t.clientY - d.y) > 10) return; e.preventDefault(); d.w.click(); });
+    p.addEventListener("mousedown", (e) => { if (page.classList.contains("ln-typing") && e.target.closest(".ln-w")) e.preventDefault(); });
     let at = 0;
     q.w.forEach(([s, e, i, alt], k) => {
       if (s > at) p.appendChild(document.createTextNode(q.t.slice(at, s)));
@@ -593,12 +612,11 @@
     if (checked) {
       const leg = el("span", "ln-legend");
       leg.innerHTML = '<span class="ln-k ln-k-got">blue</span> you translated it · <span class="ln-k ln-k-miss">red</span> you missed it; you’ll see it again';
-      const n = button("btn go", "Next"); const at = Date.now(); n.addEventListener("click", () => { if (Date.now() - at < 450) return; stopSpeech(); next("read"); });   // it stands where Check was: a double click is not "next"
-      if (full) leg.textContent = "This device is out of storage: progress isn’t being saved.";
+      const n = button("btn go", "Next"); const at = Date.now(); n.addEventListener("click", () => { if (Date.now() - at < 700) return; stopSpeech(); next("read"); });   // it stands where Check was: a double click is not "next"
       f.append(leg, n);
     } else {
-      const ta = page.querySelector(".ln-you");
-      const sk = button("ln-skip sc", "Skip"); const at = Date.now(); sk.addEventListener("click", () => { if (Date.now() - at < 450) return; stopSpeech(); next("skip"); });
+      sayFull(); const ta = page.querySelector(".ln-you");
+      const sk = button("ln-skip sc", "Skip"); const at = Date.now(); sk.addEventListener("click", () => { if (Date.now() - at < 700) return; stopSpeech(); next("skip"); });
       const c = button("btn go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
       f.append(sk, c);
     }
@@ -816,8 +834,7 @@
   let quizWord = "";
   async function quiz(l) {
     view = "quiz"; lc = l; remember(); closeInlay(); stopSpeech();
-    page.classList.remove("ln-holed");
-    scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
+    ++turns; waiting("Loading…", () => quiz(l));
     try { await load(lc); } catch (e) { if (view === "quiz") stuck(() => quiz(l)); return; }
     if (view !== "quiz" || lc !== l) return;
     st = loadState(lc); if (!st) return landing();
@@ -920,8 +937,9 @@
     words(l) { const s = loadState(l); return s ? s.learn : {}; },
     lex(l) { return load(l).then(() => D[l].lex); },
     // "I know this" taken back: the word goes back on your pile
-    undoKnow(l, k) { const s = loadState(l); if (!s) return; delete s.known[k]; s.learn[k] = { n: 1, s: 0, due: Date.now(), m: Date.now() }; s.undo = null; s.mt = Date.now(); try { localStorage.setItem(SKEY(l), JSON.stringify(s)); } catch (e) {} if (st && lc === l) st = s; },
-    resetLevel(l) { const s = loadState(l); if (!s) return; s.reset = 1; s.cur = null; try { localStorage.setItem(SKEY(l), JSON.stringify(s)); } catch (e) {} if (lc === l) st = s; },
+    undoKnow(l, k) { const s = loadState(l); if (!s) return; delete s.known[k]; s.learn[k] = { n: 1, s: 0, due: Date.now(), m: Date.now() }; s.undo = null; s.mt = Date.now(); store(l, s); if (st && lc === l) st = s; },
+    // your unfinished English waits at the head of the queue; an open Learn goes back to its front page, and asks there how much you have
+    resetLevel(l) { const open = lc === l && st && view !== "landing"; if (open && view === "tr") keepDraft(); const s = open ? st : loadState(l), was = st; if (!s) return; st = s; park(); st = was; s.reset = 1; s.mt = Date.now(); store(l, s); if (lc === l) st = s; if (open) { ++turns; closeInlay(); view = "landing"; remember(); } },
     open(l) { window.CartaDiv.go("Learn"); translate(l); },
     // a word card's example: it becomes your next excerpt
     queue(l, q) { asked = { lc: l, q: Object.assign({}, q) }; return true; },

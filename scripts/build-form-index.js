@@ -33,15 +33,17 @@ for (const f of fs.readdirSync(GD)) if (/^[0-9a-f]{2}\.json$/.test(f)) { const j
 const mine = (i, pos, g) => { const r = REC.get(KEYS[i]) || {}, sn = r.sn || []; const says = sn.some((s) => s[0] === pos && s[1].some((x) => (Array.isArray(x) ? x[x.length - 1] : x) === g)); return (says ? 4 : 0) + (r.g === g ? 2 : 0) + (sn.some((s) => s[0] === pos) ? 1 : 0); };
 (async () => {
   { // English
-    const at = points("English"), out = new Map();
+    const at = points("English"), out = new Map(), formOnly = new Map();   // formOnly: does every meaning on a word's pages only say whose form it is
     await each("English", (r) => {
+      { const all = (r.senses || []).length > 0 && r.senses.every((s) => (s.form_of || []).length || (s.alt_of || []).length); formOnly.set(r.word, (formOnly.get(r.word) ?? true) && all); }
       const F0 = r.senses && r.senses.find((s) => !(s.form_of || []).length), g0 = F0 && F0.glosses && F0.glosses[F0.glosses.length - 1], same = at.get(fold(r.word)); if (!same || !r.forms) return; const w = fold(r.word), is = same.filter((i) => labels[i] === r.word).map((i) => [i, mine(i, r.pos, g0)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]); if (!is.length) return;   // go, not the game of Go
       for (const x of r.forms) {
         const T = x.tags || []; if (!x.form || /\s/.test(x.form) || T.some((t) => SKIP.test(t)) || !T.some((t) => /^(?:plural|past|participle|present|gerund|comparative|superlative|third-person)$/.test(t))) continue;
-        const f = fold(x.form); if (f === w || f === "-" || regular(f).includes(w)) continue;
+        const f = fold(x.form); if (f === w || f === "-" || (regular(f).includes(w) && !at.has(f))) continue;   // the page undoes boxes itself, but goes has an entry of its own
         const a = out.get(f) || []; if (!a.includes(is[0])) a.push(is[0]); out.set(f, a);
       }
     });
+    for (const [f, a] of out) { const own = (at.get(f) || []).filter((i) => fold(labels[i]) === f); if (own.length && own.every((i) => formOnly.get(labels[i]) === true)) a.push(-1); }
     console.log("en:", out.size, "irregular forms,", put("en.json", Object.fromEntries(out)) >> 10, "KB");
   }
   { // Latin

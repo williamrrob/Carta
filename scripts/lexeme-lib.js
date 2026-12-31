@@ -146,8 +146,9 @@ function relations(rec) {
   // classic chain, honouring connectors: "from A, from B" = rec→A, A→B; "+ C" = co-component; "and D" = parallel source
   let cur = self, child = undefined, curRef = null;
   const firstSteps = [];
-  let dead = false;
+  let dead = false, tree = false;
   for (const tp of rec.et || []) {
+    const afterTree = tree; tree = !!tp.tree;
     const n = tp.n, a = tp.a || [];
     if (n === "ety" || n === "etymon") {
       if (a[0] !== L) continue;
@@ -164,10 +165,11 @@ function relations(rec) {
     if (CHAIN[n]) {
       // a new sentence that doesn't continue the line ("… Compare Old Norse X"): the rest of the
       // classic chain is not read as steps back
-      if (tp.j === "." || (tp.j === "~" && cur !== self)) dead = true;
+      if ((tp.j === "." && !(afterTree && cur === self)) || (tp.j === "~" && cur !== self)) dead = true;   // the full stop before the first source is only the end of the diagram above it
       if (dead) continue;
       const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "";
       let shown = 0, term = LATIN_AGE[scan(a[2]).head] ? "" : cited(uncoded(scan(a[2]).head, c));   // "NL." where the word should be
+      if (/^(?:fro|frm|xno|fro-nor|la|enm|ang|goh|gmh|gmq|osx|odt|dum|grc)$/.test(term) && !junk(disp) && disp !== term && /^(?:xno|fro|frm|enm|la)/.test(c || "")) term = disp;   // der|en|xno|fro|vikare: the parent language's code stands before the word
       if (junk(term) && !junk(disp) && !/\s\S+\s/.test(disp)) { term = cited(firstSpelling(disp)); shown = 1; }   // named only by the way it is shown (it has no page of its own)
 
       if (/^la\b/.test(c || "") && !junk(disp) && slip(term, disp)) term = disp;
@@ -185,6 +187,8 @@ function relations(rec) {
         const was = out.findIndex((r) => r.from === child && r.to === cur);
         if (was >= 0) { const e = out[was]; out.splice(was, 1, { ...e, to: ref, k: CHAIN[n] }, { ...e, from: ref, to: cur, inferred: true }); if (child === self) { firstSteps.splice(firstSteps.indexOf(cur), 1, ref); } child = ref; continue; }
       }
+      // back at the language the line began with ("… from Latin recuperāre. The noun is from Middle English recover"): another word's line
+      if (cur !== self && CHAIN[n] === "inh" && firstSteps.length && c === firstSteps[0].c && c !== cur.c && c !== L) { dead = true; continue; }
       add(cur, ref, CHAIN[n], "tpl", cur !== self);
       if (cur === self) firstSteps.push(ref);
       child = cur; cur = ref; curRef = ref;

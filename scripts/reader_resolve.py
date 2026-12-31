@@ -307,6 +307,18 @@ class Resolver:
                 raw = text[t[0]:t[1]]
                 if raw[:1].isupper() and not t[3] and "noun" not in p and not (CLOSED | {"num", "name"}) & p: self.prefer(t, text, {"noun"})
                 a = low[k - 1] if near(k) else ""; cap = nxt is not None and text[T[nxt][0]].isupper()
+                # rechts "on the right" has an entry of its own: written small it isn't the noun Recht
+                if raw[:1].islower() and e["t"][:1].isupper():
+                    j = next((x for x in self.entries_for(raw) if not self.demoted(x) and not self.E[x].get("nm")), None)
+                    if j is not None: t[2] = [j]; i = j; e = self.E[i]; p = self.pos_of(i)
+                # die Falle is the trap; in diesem Falle, zu Tode: the old dative, after a word that shows one
+                if raw[:1].isupper() and raw.endswith("e") and e["t"] == raw[:-1]:
+                    j = next((x for x in self.entries_for(raw) if "noun" in self.pos_of(x) and not self.demoted(x) and not self.E[x].get("nm")), None)
+                    if j is not None:
+                        for m in range(k - 1, max(-1, k - 6), -1):
+                            if re.search(r"[.!?;:]", text[T[m][1]:t[0]]): break
+                            if low[m] in ("im", "am", "zum", "vom", "beim") or re.match(r"(?:d|ein|kein|mein|dein|sein|ihr|unser|eur|dies|jen|jed|welch|solch|manch)em$", low[m]): break
+                            if re.match(r"(?:die|der|zur|(?:ein|kein|mein|dein|sein|ihr|unser|eur|dies|jen|jed|welch)er?e?)$", low[m]) and low[m] not in ("ein", "kein", "mein", "dein", "sein", "unser"): t[2] = [j, i]; break
                 if low[k] == "den" and near(k): self.prefer(t, text, {"article"}); continue   # after a comma it may be the relative
                 if low[k] == "den" and cap: self.prefer(t, text, {"article"}); continue
                 if low[k] == "einer" and raw[:1].islower() and nxt is not None and low[nxt] not in ("der", "von", "ist", "war", "hat", "aus", "in", "auf", "und", "nach"): self.prefer(t, text, {"article"}); continue

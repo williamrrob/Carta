@@ -92,13 +92,17 @@
     return "";
   }
 
+  const inf0 = (j) => RM().info(j).year;
   async function lineage(i, dOwn, rec, go) {
     const chain = [i].concat(RM().lineage(i)); if (chain.length < 2 && !(dOwn.up || []).length) return null;
     const ds = await Promise.all(chain.map((c, k) => (k ? RM().details(c) : dOwn)));
     const box = el("ol", "line");
     for (let k = chain.length - 1; k >= 0; k--) {
       const c = chain[k], p = chain[k + 1], d = ds[k], inf = RM().info(c), up = d.up || [];
-      const kind = p != null ? kindOf(d, p) : "", maybe = d.q && p != null ? "perhaps " : "", named = new Set(p != null ? [nameKey(p)] : []), rest = up.filter((u) => u[0] !== p && !(chain.includes(u[0]) && !PART.has(u[1])) && !named.has(nameKey(u[0])) && named.add(nameKey(u[0])));   // a root the line reaches further on isn't named twice
+      const kind = p != null ? kindOf(d, p) : "", maybe = d.q && p != null ? "perhaps " : "", named = new Set(p != null ? [nameKey(p)] : []), rest = up.filter((u) => u[0] !== p && !chain.includes(u[0]) && !named.has(nameKey(u[0])) && named.add(nameKey(u[0])));   // a root the line reaches further on isn't named twice
+      // of what else is said of it: no bare ending, nothing the line already names, nothing younger than the word or come from it (boss, Japanese ボス)
+      const said = new Set(chain.map(nameKey)), later = chain.slice(0, k + 1);
+      for (let n = rest.length - 1; n >= 0; n--) { const [j, how] = rest[n], f = RM().info(j); if (!PART.has(how) && (/^[-‐]|^\*?-/.test(f.label) || said.has(nameKey(j)) || (f.year && inf0(c) && f.year > inf0(c) + 60) || RM().lineage(j).some((q) => later.includes(q)))) rest.splice(n, 1); }
       if (p != null || rest.length) {       // what happened on the way here
         const how = el("li", "how"), parts = rest.filter((u) => PART.has(u[1])), also = rest.filter((u) => !PART.has(u[1]));
         const list = (lead, us) => { how.append(text(lead)); us.forEach((u, n) => { if (n) how.append(text(" + ")); how.append(link(u[0], go)); }); };
@@ -106,7 +110,8 @@
         if (p == null) { if (parts.length) list("built from ", parts); }
         else if (parts.length) list(maybe + (PART.has(kind) ? "built with " : (STEP[kind] || "became") + "; built from "), parts);
         else how.append(text(maybe + (PART.has(kind) ? "built on it" : STEP[kind] || "became")));
-        if (also.length) { how.append(text((p != null || parts.length ? "; " : "") + "also from ")); also.forEach((u, n) => { if (n) how.append(text(", ")); how.append(link(u[0], go)); }); }
+        // Irish clann, also from clann (Scottish Gaelic)
+        if (also.length) { how.append(text((p != null || parts.length ? "; " : "") + "also from ")); also.forEach((u, n) => { if (n) how.append(text(", ")); how.append(link(u[0], go)); if (chain.some((x) => RM().info(x).label === RM().info(u[0]).label)) how.append(text(" (" + K.langName(RM().info(u[0]).lang) + ")")); }); }
         box.append(how);
       }
       const li = el("li", "step" + (k ? "" : " here")), t = k ? link(c, go, "term") : el("b", "term", inf.label);
@@ -278,7 +283,7 @@
         const r = el("div", "exrow"), p = el("p", "ex", "“" + t + "”"); p.lang = lc; if (a) p.append(el("span", "sc by", a));
         const q = () => fetch("reader/" + lc + "/q/" + band + ".json?v=" + K.V.reader).then((x) => x.json()).then((b) => b[k]);
         const acts = el("div", "exacts");
-        acts.append(button("btn", "Translate", () => q().then((x) => { window.CartaLearn.queue(lc, x); window.CartaLearn.open(lc); })), K.star(() => K.excerpts.has(t), () => q().then((x) => K.excerpts.toggle(lc, x))));
+        acts.append(button("btn", "Translate", (e) => { const b = e.currentTarget; q().then((x) => { window.CartaLearn.queue(lc, x); window.CartaLearn.open(lc); }).catch(() => { b.textContent = "Couldn’t load it"; setTimeout(() => { b.textContent = "Translate"; }, 2500); }); }), K.star(() => K.excerpts.has(t), () => q().then((x) => K.excerpts.toggle(lc, x)).catch(() => K.excerpts.has(t))));
         r.append(p, acts); return r;
       })));
     }

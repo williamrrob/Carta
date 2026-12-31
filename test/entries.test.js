@@ -57,6 +57,11 @@ if (tb && lb) {
   assert(first("big").some(([, l]) => l.length && !l.some((s) => /^Old Norse/.test(s))), "big (large) is not bygg (barley)"); assert(!first("computer").some(([, l]) => l.includes("Latin puer")), "computer has nothing to do with puer");
   comes("German", "Lehrer", "Middle High German lērer"); comes("German", "Fahrer", "German fahren");
   assert(!at("English", "add").some((i) => line(i).includes("Proto-Indo-European h₃reǵ-")), "add has nothing to do with straightening");
+  // compounds in a participle: handmade is made by hand, not of a grub
+  { const up = (w) => at("English", w).flatMap((i) => ((J("graph", "n", Math.floor(i / info.chunk) + ".json")[i] || {}).up || []).map((u) => u[0])), says = (i) => { const d = J("graph", "n", Math.floor(i / info.chunk) + ".json")[i] || {}; return d.sd || d.g || ""; };
+    for (const w of ["handmade", "unmade", "homemade", "newfound"]) assert(up(w).some((i) => /past participle of (?:make|find)/.test(says(i))), w + " is built on a participle: " + up(w).map(says).join(" | "));
+    const q = (w) => at("English", w).some((i) => (J("graph", "n", Math.floor(i / info.chunk) + ".json")[i] || {}).q); for (const w of ["eel", "lion", "pizza", "chocolate"]) assert(!q(w), w + ": the doubt is about an older step"); }
+  assert(info.chief.length > 500, "spellings that stand for a form of a common word: " + info.chief.length);
   // no word hangs from a bare ending (-os, -tiō); one that is a word in disguise (-graph, -φάγος) leads on to that word
   const end = (i) => /^[-‐]/.test(labels[i]), word = (i) => { for (let n = 0; i >= 0 && n < 40; i = par[i], n++) if (!end(i)) return true; return false; };
   for (let i = 0; i < par.length; i++) if (par[i] >= 0 && end(par[i]) && !end(i)) assert(word(par[i]), labels[i] + " hangs from the ending " + labels[par[i]]);

@@ -501,17 +501,18 @@
     {
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       for (const R of G.regions) {
-        const rr = R.r * cam.s, open = opened(R); if (rr < 9 || (open ? rr > Math.min(W, H) * 0.95 : cam.s >= 0.9)) continue;   // an open group keeps its name until you are deep inside it
+        const rr = R.r * cam.s, open = opened(R); if (rr < 9 || (open ? rr > Math.max(Math.min(W, H) * 0.95, W > H ? W * 0.6 : 0) : cam.s >= 0.9)) continue;   // an open group keeps its name until you are deep inside it
         const cx = sx(R.x), cy = sy(R.y); if (cx + rr < 0 || cx - rr > W || cy + rr < insets.top || cy - rr > H - insets.bottom) continue;
-        const words = R.name.toUpperCase().replace(/ & /g, "\u00a0& ").split(" "), lines = [];
+        let words = R.name.toUpperCase().replace(/ & /g, "\u00a0& ").split(" "); const lines = [];
         let fs = Math.max(9, Math.min(17, rr * 0.13)), sp = fs * 0.2; const set = () => { ctx.font = fs + "px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = sp + "px"; }; set();
-        { const wide = Math.max(...words.map((w) => ctx.measureText(w).width)); if (!open && wide > rr * 1.8 && fs > 9) { fs = Math.max(9, fs * rr * 1.8 / wide); sp = fs * 0.2; set(); } }   // set small enough to stay inside its own circle
+        { let wide = Math.max(...words.map((w) => ctx.measureText(w).width)); const slim = () => words.some((w) => w.includes("-")) && wide > rr * 1.8; if (slim()) { words = words.flatMap((w) => { const k = w.lastIndexOf("-") + 1; return k ? [w.slice(0, k), w.slice(k)] : [w]; }); wide = Math.max(...words.map((w) => ctx.measureText(w).width)); }   // PROTO-INDO- / EUROPEAN
+          if (wide > rr * 1.8 && fs > 9) { fs = Math.max(9, fs * rr * 1.8 / wide); sp = fs * 0.2; set(); } }   // set small enough to stay inside its own circle
         const room = Math.max(rr * 1.7, 40);
         for (const w of words) { const l = lines.length && lines[lines.length - 1] + " " + w; if (l && ctx.measureText(l).width <= room) lines[lines.length - 1] = l; else lines.push(w); }
         const w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * fs * 1.25;
-        let x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)); const y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
+        let x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
         const over = (x, v) => G.regions.some((Q) => Q !== R && Math.hypot(Math.max(0, Math.abs(sx(Q.x) - x) - w / 2), Math.max(0, Math.abs(sy(Q.y) - v) - h / 2)) < Q.r * cam.s - 2);
-        if (open && over(x, y0)) { const x1 = [0.12, 0.24, 0.36, 0.48].flatMap((d) => [x - d * w, x + d * w]).find((q) => q > w / 2 + 6 && q < W - w / 2 - 6 && !over(q, y0)); if (x1 != null) x = x1; }   // to one side, off its neighbours
+        if (open && over(x, y0)) { const x1 = [0.12, 0.24, 0.36, 0.48].flatMap((d) => [x - d * w, x + d * w]).find((q) => q > w / 2 + 6 && q < W - w / 2 - 6 && !over(q, y0)); if (x1 != null) x = x1; else { const dip = rr * rr - (w / 2 + 4) ** 2; if (dip < 0) continue; y0 = Math.max(insets.top + h / 2 + 6, cy - Math.sqrt(dip) + h / 2 + 4); x = cx; if (y0 > cy || x < w / 2 + 6 || x > W - w / 2 - 6) continue; } }   // to one side, off its neighbours; no room there: inside, at the top of its own ground
         if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr + h) continue;
         // beside its own middle if a bigger group's name is there already
         const y = (open ? [y0] : [y0, y0 - h * 1.1, y0 + h * 1.1]).find((v) => Math.hypot(x - cx, v - cy) <= rr + (open ? h : 0) && free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3) && (open || !over(x, v))); if (y == null) continue;   // and never on somebody else's ground
@@ -567,6 +568,7 @@
       const w = Math.max(w1, w2), h = f1 * 1.15 + (B ? f2 * 1.1 : 0), air = near ? 2 : 5, up = near ? Math.max(5, Math.min(12, (1 + G.emph[i] / 40) * Math.min(7, cam.s * 0.3) * 0.5 + 2)) : 0;
       // centred on the family; close in, it stands clear of the mark at the centre
       const spots = up ? [[x - w / 2, y - up - h], [x - w / 2, y + up], [x + up + 2, y - h / 2], [x - up - 2 - w, y - h / 2]] : [[x - w / 2, y - h / 2]];
+      if (x > 0 && x < W && w < W - 8) for (const s of spots) s[0] = Math.max(4, Math.min(W - 4 - w, s[0]));   // its family is on the screen: so is all of its name
       const s = spots.find((s) => free(s[0] - air, s[1] - air / 2, s[0] + w + air, s[1] + h + air / 2)); if (!s) return false;
       take(s[0] - air, s[1] - air / 2, s[0] + w + air, s[1] + h + air / 2); if (up) take(x - 4, y - 4, x + 4, y + 4);
       labelHits.push([s[0] - 6, s[1] - 5, s[0] + w + 6, s[1] + h + 5, i]);
@@ -598,6 +600,7 @@
       const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
       // a lit word is never cut by the edge of the screen: it moves to where it fits, above or below its dot if need be
       if (isLit && w < W - 8) { const x0 = Math.max(4, Math.min(W - 4 - w, x - w / 2)); spots.push([x0, y - pr - fs - 1, x0 + w, y - pr], [x0, y + pr, x0 + w, y + pr + fs + 1]); for (let k = spots.length - 1; k >= 0; k--) if (spots[k][0] < 3 || spots[k][2] > W - 3) spots.splice(k, 1); }
+      if (!isLit && x > 0 && x < W && w < W / 2) { const whole = spots.filter((s) => s[0] >= 3 && s[2] <= W - 3); if (whole.length) spots.splice(0, 3, ...whole); }   // nor is any word cut whose dot is on the screen
       let ok = null;
       if (cam.s >= READ_ZOOM && !isLit && !free(x - dr, y - dr, x + dr, y + dr)) continue;
       for (const s of spots) if (free(s[0], s[1], s[2], s[3])) { ok = s; break; }
@@ -763,7 +766,7 @@
   function bindInput() {
     const pts = new Map();
     let tapped = { t: -1e9, x: 0, y: 0, hit: false };
-    let start = null, pinch = null, moved = false, pinched = false, samples = [];
+    let start = null, pinch = null, moved = false, pinched = false, samples = [], spent = false;   // spent: this touch stopped a trace, and is nothing else
     lab.parentElement.addEventListener("pointerdown", (e) => {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
       pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -771,7 +774,8 @@
       anim = null;
       if (glide) { glide = null; if (onInteract) onInteract(false); } // a touch catches the sliding map
       if (pts.size === 1) { samples = []; pinched = false; }
-      if (focus && focus.tracing) { traceToken++; const i = focus.idx; RM.focus(chainEnd(i), { fly: false }); }
+      if (pts.size === 1) spent = false;
+      if (focus && focus.tracing) { spent = true; traceToken++; const i = focus.idx; RM.focus(chainEnd(i), { fly: false }); }
       if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: performance.now() }; moved = false; }
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
@@ -820,6 +824,7 @@
         samples = [];
       }
       if (pts.size === 1) { const [p] = [...pts.values()]; start = { x: p[0], y: p[1], cx: cam.x, cy: cam.y, t: performance.now() }; return; }
+      if (spent) { start = null; return; }
       if (was && start && !moved && performance.now() - start.t < 450 && e.type === "pointerup") {
         if (labStale) { lastInput = 0; draw(); } // names still riding a transform: place them before hit-testing
         const r = glc.getBoundingClientRect();
