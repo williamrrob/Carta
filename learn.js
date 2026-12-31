@@ -155,13 +155,14 @@
     const p = w.ps[k];
     return Object.assign({}, p, { w: p.w.map((x) => x.slice()), wk: slug + "/" + id, wi: k, wn: w.ps.length, r: p.r + " · " + (k + 1) + " of " + w.ps.length });
   }
-  function band(b) { const d = D[lc]; if (!d.bands.has(b)) d.bands.set(b, get(lc + "/q/" + b + ".json").catch(() => [])); return d.bands.get(b); }
+  function band(b) { const d = D[lc]; if (!d.bands.has(b)) d.bands.set(b, get(lc + "/q/" + b + ".json").catch((e) => { d.bands.delete(b); throw e; })); return d.bands.get(b); }   // no connection: an error, never an empty band
 
   // ---- progress (as the reader kept it) ----
   const SKEY = (lc) => "carta.read." + lc;
   function loadState(l) { try { const s = JSON.parse(localStorage.getItem(SKEY(l))); if (s && s.v === 2) return s; } catch (e) {} return null; }
   // mt (and m on a word, a time on a word you know) let two devices' copies be merged: sync.js
-  function save() { if (st) { st.mt = Date.now(); try { localStorage.setItem(SKEY(lc), JSON.stringify(st)); } catch (e) {} if (window.CartaSync) CartaSync.touch(); } }
+  function save() { if (st) { st.mt = Date.now(); try { localStorage.setItem(SKEY(lc), JSON.stringify(st)); full = false; } catch (e) { full = true; } if (window.CartaSync) CartaSync.touch(); } }
+  let full = false, turns = 0, inWorks = false;   // full: this device has no room left, said on the page
   const LEVELS = { fr: [[0, "None yet", 999, "Mostly cognates to start"], [1, "A little", 55, "The few hundred commonest words"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]],
     de: [[0, "None yet", 999, "Mostly cognates to start"], [1, "High school, rusty", 52, "The commonest words come back fast"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]] };
   const levelOf = (l, s) => Math.max(0, LEVELS[l].filter((x) => s.z <= x[2]).length - 1);
@@ -172,8 +173,9 @@
   const isDue = (x) => x && x.due <= Date.now();
   function lapse(x) { if (x.s > 0 || x.n > 0) x.e = Math.max(0.55, (x.e || 1) - (x.s > 0 ? 0.2 : 0.1)); x.n++; x.s = 0; x.m = Date.now(); }
   // read past it (or picked it in the quiz) once it had faded a little: it held
-  function held(w, x, now) {
-    x.s++; x.m = Date.now();
+  // written in your own English it counts twice: that is recall, not just reading past
+  function held(w, x, now, typed) {
+    x.s += typed ? 2 : 1; x.m = Date.now();
     if (x.s >= INT.length) { delete st.learn[w]; st.known[w] = Date.now(); st.grad = (st.grad || 0) + 1; }
     else { x.e = Math.min(1.6, (x.e || 1) + 0.04); x.due = now + INT[x.s] * (x.e || 1) * (0.85 + Math.random() * 0.3); }
   }
@@ -183,8 +185,9 @@
     if (h.length < 4) return;
     const avg = h.slice(-5).reduce((a, b) => a + b, 0) / Math.min(5, h.length);
     st.z0 = st.z0 || st.z;
+    if (st.z > 70 && (avg >= 0.8 || st.n >= 40)) { st.z = st.z0 = 62; st.hist = []; return; }   // past the very start: the commonest little words count as known
     // about four words in five coming across is the right difficulty: well above it goes up, well below it comes down again
-    if (avg >= 0.88 && st.z > 26) { st.z = st.z > 70 ? 62 : st.z - 2; st.hist = []; }
+    if (avg >= 0.88 && st.z > 26) { st.z -= 2; st.hist = []; }
     else if (avg < 0.68 && st.z < Math.max(st.z0, 45) + 12) { st.z += 2; st.hist = []; }
   }
   function known(i) {
@@ -193,6 +196,14 @@
     if (x) return x.s >= 2;
     if (st.known[w]) return true;
     return L[3] >= st.z || (L[5] === 1 && L[3] >= 25);
+  }
+  // The list is for words worth your time, and no longer than reading can bring back: past LIST words, the ones worth least
+  // (rare, missed once, not yet held) go back to being new. You meet them again when you meet them.
+  const LIST = 300;
+  function letGo(now) {
+    const ix = keyIx(), lex = D[lc].lex, all = Object.keys(st.learn); if (all.length <= LIST) return;
+    const worth = (w) => { const x = lrn(w), L = lex[ix.get(w)]; return (L ? L[3] : 0) + x.s * 15 + Math.min(x.n, 5) * 4 + (now - (x.m || 0) < 2 * DAY ? 10 : 0); };
+    for (const w of all.sort((a, b) => worth(a) - worth(b)).slice(0, all.length - LIST)) delete st.learn[w];
   }
   const idOf = (x) => (Array.isArray(x) ? x[2] : x);
   const isName = (i) => i === -2 || (i >= 0 && D[lc].lex[i][7] & 1);
@@ -207,46 +218,60 @@
   // excerpts are in order of difficulty, st.b is the first band that still has enough you don't know, and it moves on as you do.
   function keyIx() { const d = D[lc]; if (!d.keyIx) { d.keyIx = new Map(); d.lex.forEach((L, i) => { if (L && !d.keyIx.has(wk(L))) d.keyIx.set(wk(L), i); }); } return d.keyIx; }
   const some = (a, n) => a[Math.floor(Math.random() * Math.min(a.length, n))];
+  // the first level knows no words yet: short sentences of the commonest words and the ones you'd recognise from English
+  function newcomer(q) { const lex = D[lc].lex; let c = q.w.length / 5; for (const i of unknownIn(q)) { const z = typeof i === "string" ? 0 : lex[i][3]; c += z >= 60 ? 0.25 : 1 + Math.max(0, 50 - z) / 8; } for (const y of q.w) if (isName(idOf(y))) c += 1.5; return c - (q.en ? 0.7 : 0) + (/^[›»–—]/.test(q.t) ? 0.5 : 0); }
   async function pick() {
     const d = D[lc], last = d.idx.bands.length - 1, now = Date.now(), oneOnly = levelOf(lc, st) === 0;   // the first level: one sentence at a time
     const open = (q) => !st.seen[keyOf(q)] && !(oneOnly && MULTI.test(q.t.trim()));
+    const isNew = (i) => typeof i === "string" || !lrn(wk(d.lex[i]));
+    letGo(now);
+    // little new left in the band you are in: on to the next
+    for (let k = 0; k < 3 && (st.b || 0) < last; k++) {
+      let left = 0, fresh = 0; for (const q of await band(st.b || 0)) if (open(q)) { left++; for (const i of unknownIn(q)) if (isNew(i)) { fresh++; break; } }
+      if (fresh >= Math.max(20, left * 0.45)) break; st.b = (st.b || 0) + 1;
+    }
     const from = Math.min(st.b || 0, last);
-    if (!d.where) d.where = await get(lc + "/where.json").catch(() => ({}));
+    if (!d.where) d.where = await get(lc + "/where.json").catch(() => null);
+    const where = d.where || {};
     const late = Object.keys(st.learn).map((k) => [k, lrn(k)]).filter(([k, x]) => isDue(x) && keyIx().has(k))
       .map(([k, x]) => [keyIx().get(k), Math.min(6, (now - x.due) / INT[Math.min(x.s, INT.length - 1)]) + Math.min(x.n, 6) / 2 + Math.max(0, d.lex[keyIx().get(k)][3] - 25) / 8]).sort((a, b) => b[1] - a[1]);
-    if (late.length && Math.random() < Math.min(0.92, 0.6 + late.length / 200)) {   // the longer the list, the less is added to it
+    if (late.length && Math.random() < 0.6 + late.length / 200) {   // the longer the list, the less is added to it
       const w = new Map(late), bands = new Set();
-      for (const [i] of late.slice(0, 16)) { for (const b of (d.where[i] || []).slice().sort((x, y) => Math.abs(x - from) - Math.abs(y - from)).slice(0, 2)) if (bands.size < 10) bands.add(b); }
+      for (const [i] of late.slice(0, 16)) { for (const b of (where[i] || []).slice().sort((x, y) => Math.abs(x - from) - Math.abs(y - from)).slice(0, 2)) if (bands.size < 10) bands.add(b); }
       const c = [];
-      for (const b of bands) for (const q of await band(b)) {
+      for (const b of bands) for (const q of await band(b).catch(() => [])) {
         if (!open(q)) continue;
         let v = 0; for (const i of new Set(q.w.map(idOf))) v += w.get(i) || 0; if (!v) continue;
         const u = unknownIn(q); let fresh = 0; for (const i of u) if (!w.has(i)) fresh++;
-        if (fresh > 4 || u.size / q.w.length > 0.35) continue;
-        c.push([v - fresh * (late.length > 40 ? 3 : 1.5) + (q.en ? 0.5 : 0), q]);
+        if (fresh > (late.length > 60 ? 1 : 4) || u.size / q.w.length > 0.35) continue;
+        c.push([v - fresh * (late.length > 40 ? 4 : 1.5) + (q.en ? 0.5 : 0), q]);
       }
       if (c.length) return some(c.sort((a, b) => b[0] - a[0]), 4)[1];
     }
+    if (oneOnly && st.z > 70) {
+      const c = [];
+      for (let b = from; b <= last && (b < from + 2 || c.length < 40); b++) for (const q of await band(b)) if (open(q) && q.w.length > 2) c.push([newcomer(q), q]);
+      if (c.length) return some(c.sort((a, b) => a[0] - b[0]), 12)[1];
+    }
     const good = [], near = []; let fewest = null, fewestShare = 2;
     for (let b = from; b <= last; b++) {
-      let left = 0, fresh = 0;
-      for (const q of await band(b)) {
-        if (!open(q)) continue; left++;
-        const u = unknownIn(q), n = u.size, cov = 1 - n / q.w.length; let nw = 0; for (const i of u) if (typeof i === "string" || !lrn(wk(d.lex[i]))) nw++;
-        if (nw) fresh++;
+      let qs; try { qs = await band(b); } catch (e) { if (good.length || near.length) break; throw e; }
+      for (const q of qs) {
+        if (!open(q)) continue;
+        const u = unknownIn(q), n = u.size, cov = 1 - n / q.w.length; let nw = 0; for (const i of u) if (isNew(i)) nw++;
         if (nw && n <= 3 && cov >= 0.85) good.push(q); else if (n && n <= 6 && cov >= 0.7) near.push([n, q]);
         else if (n / q.w.length + Math.random() * 0.02 < fewestShare) { fewestShare = n / q.w.length; fewest = q; }
       }
-      if (b === (st.b || 0) && b < last && fresh < Math.max(20, left * 0.3)) st.b = b + 1;   // little new left here: start further on next time
       if (good.length >= 25 && b >= from + 2) break;
       if (b >= from + 12 && (good.length || near.length)) break;
     }
     // an excerpt the dictionary also gives in English comes first more often than not
     if (good.length) { const tr = good.filter((q) => q.en); return tr.length > 4 && Math.random() < 0.6 ? some(tr, 25) : some(good, 60); }
     if (near.length) { near.sort((a, b) => a[0] - b[0] || (b[1].en ? 1 : 0) - (a[1].en ? 1 : 0)); return some(near, 8)[1]; }
-    if (!fewest && from) { st.b = 0; return pick(); }   // everything from here on read: whatever was passed over
+    if (!fewest && from) { st.b = 0; return fewestOf(open); }   // everything from here on read: whatever was passed over
     return fewest;
   }
+  async function fewestOf(open) { for (let b = 0; b < D[lc].idx.bands.length; b++) { const q = (await band(b)).find(open); if (q) return q; } return null; }
 
   // ---- the meaning check: every content word's sense should turn up in your English (the comparing is check.js) ----
   const SKIP_POS = /^(article|det|pron|prep|postp|conj|particle|contraction|intj|interfix|punct|num)/i;
@@ -347,9 +372,9 @@
     const nw = (n) => n + (n === 1 ? " word" : " words"), nEn = K.saved.en().length;
     row("English", "", [big("Quiz", nEn ? nw(nEn) + " saved" : "ten half-forgotten words", quizEn)]);
     for (const l of ["fr", "de"]) {
-      const s = loadState(l), n = s ? Object.keys(s.learn || {}).length : 0;
+      const s = loadState(l), n = s ? Object.values(s.learn || {}).filter((x) => typeof x === "number" || isDue(x)).length : 0, any = s && Object.keys(s.learn || {}).length;
       const acts = [big("Translate", s && s.cur && !s.cur.wk ? "continue" : s ? "a new excerpt" : "start here", () => translate(l)),
-        big("Quiz", n ? nw(n) : "once you’ve met some words", () => quiz(l), !n)];
+        big("Quiz", n ? nw(n) + " due" : any ? "nothing due yet" : "once you’ve met some words", () => quiz(l), !n)];
       for (const W of WORKS[l] || []) acts.push(big(W.name, s && s.work && s.work.slug === W.slug ? "continue" : "stories, in order", () => shelf(l, W)));
       row(LANG[l].own, s ? "Level " + levelOf(l, s) : "", acts);
     }
@@ -407,7 +432,7 @@
     for (const [, label, z, sub] of LEVELS[lc]) {
       const b = button("big ln-level"); b.append(el("span", null, label), el("i", null, sub));
       // a reset level keeps your words; only the stretch starts again
-      b.addEventListener("click", () => { st = st ? Object.assign(st, { z, z0: z, hist: [], reset: 0 }) : { v: 2, z, known: {}, learn: {}, seen: {}, author: null, n: 0 }; save(); next(); });
+      b.addEventListener("click", () => { st = st ? Object.assign(st, { z, z0: z, hist: [], reset: 0, b: 0, bt: Date.now() }) : { v: 2, z, known: {}, learn: {}, seen: {}, author: null, n: 0 }; save(); next(); });
       box.appendChild(b);
     }
     scroll.appendChild(box);
@@ -427,6 +452,7 @@
     try { await Promise.all([load(lc), loadCheck()]); } catch (e) { scroll.innerHTML = '<div class="block"><p class="note">Couldn’t load the excerpts.</p></div>'; return; }
     st = loadState(lc);
     if (!st || st.reset) return placement();
+    inWorks = !!inWork && !!st.work;
     if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) st.cur = null; save(); }
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
@@ -439,7 +465,7 @@
       for (const y of cur.w) {
         const i = idOf(y); if (i < 0) continue;
         const w = wk(D[lc].lex[i]), x = lrn(w);
-        if (x) { if (!tappedHere.has(w) && x.due <= now) held(w, x, now); }
+        if (x) { if (!tappedHere.has(w) && x.due <= now) held(w, x, now, checked && checked.res[i] === true); }
         else if (!known(i)) st.known[w] = 1;
       }
       st.days = st.days || {}; st.days[today()] = (st.days[today()] || 0) + 1;
@@ -447,10 +473,11 @@
     }
     // skipped: it won't come round again, but nothing is learned from it: no word counts as read
     if (commit && cur) { st.seen[keyOf(cur)] = 1; save(); }   // saved before the wait below: a sync landing meanwhile reads what's stored
-    scroll.innerHTML = '<div class="block">' + '<p class="note">Finding an excerpt…</p></div>';
+    const note = (t, again) => { scroll.innerHTML = ""; page.classList.remove("ln-holed"); const b = el("div", "block"); b.append(header(false), el("p", "note", t)); if (again) b.append(button("btn", "Try again", () => next())); scroll.appendChild(b); };
+    const turn = ++turns; note("Finding an excerpt…");
     // an example queued from a word card comes first
     let q = null;
-    if (st.work) {   // reading a work: its next paragraph (Skip and Next both move on)
+    if (st.work && inWorks) {   // reading a work: its next paragraph (Skip and Next both move on)
       const W = st.work, list = await works(lc, W.slug), key = W.slug + "/" + W.id;
       st.wp = st.wp || {};
       if (commit && cur && cur.wk === key) st.wp[key] = Math.max(st.wp[key] || 0, cur.wi + 1);
@@ -458,7 +485,8 @@
       if (!q) { st.work = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
     }
     if (!q && st.queue && st.queue.length) q = st.queue.shift();
-    if (!q) q = await pick();
+    if (!q) try { q = await pick(); } catch (e) { if (turn === turns && view === "tr") { st.cur = null; save(); note("Couldn’t load the excerpts. Are you online?", true); } return; }
+    if (turn !== turns || view !== "tr") return;   // you left, or asked again, while it loaded
     cur = q; tappedHere = new Set(); checked = null; tapped = null;
     if (q && !q.conv) { q.w = q.w.map((x) => [x[0], x[0] + x[1], x[2], x[3]]); q.conv = 1; }
     st.cur = q; st.draft = ""; st.checked = null; st.tap = []; st.fin = 0; save();
@@ -473,7 +501,7 @@
     const q = cur;
     const top = el("div", "block ln-top");
     top.appendChild(header(true));
-    const p = el("p", "ln-ex"); p.lang = lc;
+    const p = el("p", "ln-ex" + (q.t.length > 170 ? " ln-long" : "")); p.lang = lc;
     let at = 0;
     q.w.forEach(([s, e, i, alt], k) => {
       if (s > at) p.appendChild(document.createTextNode(q.t.slice(at, s)));
@@ -543,7 +571,8 @@
     if (checked) {
       const leg = el("span", "ln-legend");
       leg.innerHTML = '<span class="ln-k ln-k-got">blue</span> you translated it · <span class="ln-k ln-k-miss">red</span> you missed it; you’ll see it again';
-      const n = button("btn go", "Next"); n.addEventListener("click", () => { stopSpeech(); next("read"); });
+      const n = button("btn go", "Next"); const at = Date.now(); n.addEventListener("click", () => { if (Date.now() - at < 450) return; stopSpeech(); next("read"); });   // it stands where Check was: a double click is not "next"
+      if (full) leg.textContent = "This device is out of storage: progress isn’t being saved.";
       f.append(leg, n);
     } else {
       const ta = page.querySelector(".ln-you");
@@ -770,9 +799,9 @@
     try { await load(lc); } catch (e) { return; }
     st = loadState(lc); if (!st) return landing();
     const byKey = new Map(); D[lc].lex.forEach((L, i) => { if (L && !byKey.has(wk(L))) byKey.set(wk(L), i); });
-    // most-missed first, then the ones due soonest
-    const words = Object.keys(st.learn).map((k) => [k, lrn(k)]).filter(([k]) => byKey.has(k))
-      .sort((a, b) => (isDue(b[1]) - isDue(a[1])) || (b[1].n - a[1].n) || (a[1].due - b[1].due)).slice(0, 5);
+    // only what is due, the most-missed first
+    const words = Object.keys(st.learn).map((k) => [k, lrn(k)]).filter(([k, x]) => byKey.has(k) && isDue(x))
+      .sort((a, b) => (b[1].n - a[1].n) || (a[1].due - b[1].due)).slice(0, 5);
     if (!words.length) return landing();
     const items = words.map(([k, x]) => { const i = byKey.get(k), L = D[lc].lex[i]; return { word: L[0], lc, ctx: x.ctx, k, i }; });
     window.CartaQuiz.run(scroll, { cap: LANG[lc].own + " · Quiz", items, choices: (it) => choices(it.i), close: landing, onWord: (it) => { quizWord = it.word; toMap(mapIndex(D[lc].lex[it.i])); },

@@ -55,7 +55,9 @@
       n: Math.max(A.n || 0, B.n || 0), mt: Math.max(A.mt || 0, B.mt || 0) };
     if (newer.z0 != null) o.z0 = newer.z0;
     if (newer.hist) o.hist = newer.hist;
-    if (A.b || B.b) o.b = Math.max(A.b || 0, B.b || 0);   // how far into the excerpts you are
+    // how far into the excerpts you are: the furthest, unless a level was chosen afresh since (bt)
+    const bt = Math.max(A.bt || 0, B.bt || 0), bs = [A, B].filter((x) => (x.bt || 0) === bt); if (bt) o.bt = bt;
+    if (A.b || B.b) o.b = Math.max(...bs.map((x) => x.b || 0));
     const grad = Math.max(A.grad || 0, B.grad || 0); if (grad) o.grad = grad;
     if (A.days || B.days) { o.days = Object.assign({}, B.days); for (const k in A.days || {}) o.days[k] = Math.max(o.days[k] || 0, A.days[k]); }
     // whole works (Learn → Kafka): how far you are in each, the furthest wins; which one is open, the newer side's

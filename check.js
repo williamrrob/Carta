@@ -31,7 +31,9 @@
     .forEach((l) => { const a = l.split(" "); for (const w of a) (IRR[w] = IRR[w] || new Set()).add(a[0]); });
   const CONTR = { "won't": ["will", "not"], "can't": ["can", "not"], "shan't": ["shall", "not"], "let's": ["let", "us"], "i'm": ["i", "be"] };
   const TAIL = { "n't": "not", "'ll": "will", "'ve": "have", "'re": "be", "'d": "would", "'m": "be" };
-  const SMALL = new Set("the a an of to in on at by for from with and or as be is are was were it its this that these those one someone something someplace sth sb somebody oneself used form esp especially etc".split(" "));
+  const SMALL = new Set(("the a an of to in on at by for from with and or as be is are was were it its this that these those one someone something someplace sth sb somebody oneself used form esp especially etc " +
+    "am been being have has had having do does did doing done who whom whose which what when where while why how if then than so not no nor but because there here he she they them their his her him we us you your i me my our " +
+    "will would shall should can could may might must all any some more most very much many such other another own too also only just about into out up off over").split(" "));
   const VOWEL = /[aeiouy]/;
   function spell(w) { return w.replace(/our(?=$|s$|ed$|ing$|able$|ful$|ite$)/, "or").replace(/is(e[sd]?|ing|ation)$/, "iz$1").replace(/yse/, "yze").replace(/([bcdt])re$/, "$1er").replace(/ll(ed|ing|er)$/, "l$1").replace(/ae|oe(?=[dlmst])/, "e"); }
   const memo = new Map();
@@ -57,7 +59,9 @@
   const SUF = /(?:iness|ness|ement|ment|ization|isation|ation|ition|tion|sion|ion|ating|ated|ator|ate|ility|ity|fulness|ful|less|able|ible|ative|itive|tive|ive|ical|ial|al|ious|eous|ous|ance|ence|ancy|ency|ant|ent|ically|ally|er|or|ist|ism|ary|ery|ory|age|ship|hood|dom|ish|ic|en|ing|ed|es|ly|s|y|e|i)$/;
   // words that only look made from another: a flower doesn't flow
   const WHOLE = new Set("flower number matter letter corner tower shower power master butter better bitter finger summer winter river silver order offer proper paper temper former rather either gather mother father brother sister station nation passion mission portion fashion moment comment cement parent patient present content accent talent agent season reason person prison lesson poison country county party story city pity duty body busy early only ugly holy family belly jelly rally tally bully folly silly several general mineral animal capital hospital metal medal total mental dental rental universe university".split(" "));
-  function root(w) { let x = spell(w).replace(/^un(?=[a-z]{5})/, ""); if (WHOLE.has(x) || WHOLE.has(x.replace(/s$/, ""))) return x.replace(/s$/, ""); for (let n = 0; n < 3; n++) { const y = x.replace(SUF, ""); if (y === x || y.length < 4) break; x = y; } return x; }
+  function root(w) { let x = spell(w).replace(/z/g, "s"); if (WHOLE.has(x) || WHOLE.has(x.replace(/s$/, ""))) return x.replace(/s$/, ""); for (let n = 0; n < 3; n++) { const y = x.replace(SUF, ""); if (y === x || y.length < 4) break; x = y; } return x; }
+  // unhappy is not happy, careless not careful
+  const no = (w) => (/^(?:un(?!i|d[eo]r|til|cle)|dis(?!c|t|h|k)|non)[a-z]{4}/.test(w) ? 1 : 0) + (/less(?:ly|ness)?$/.test(w) && w.length > 6 ? 1 : 0);
   function slip(a, b) {   // one letter added, dropped, changed or two swapped; two such in a long word
     const max = b.length >= 9 ? 2 : 1; if (a.length < 4 || b.length < 5 || a[0] !== b[0] || Math.abs(a.length - b.length) > max) return false;
     const d = [...Array(a.length + 1)].map((_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -78,12 +82,13 @@
     }
     return out;
   }
-  // the words that carry a sense: "to give back (something)" → give, back; a sense of small words only keeps them ("to be", "of it")
+  // the words that carry a sense: "to give back (something)" → give, back; a sense of small words only keeps them, if it is among the first and short ("to have", "there is")
   function senseWords(g) {
-    const out = [];
+    const out = []; let n = 0;
     for (const part of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").split(/[;,/:]|\bor\b/)) {
       const all = part.match(/[a-z]+/g) || [], w = all.filter((x) => !SMALL.has(x) && x.length > 1);
-      out.push(...(w.length ? w : all.filter((x) => !/^(?:to|a|an|the)$/.test(x))));
+      const bare = all.filter((x) => !/^(?:to|a|an|the)$/.test(x)); if (all.length) n++;
+      out.push(...(w.length ? w : n <= 3 && bare.length <= 2 ? bare : []));
     }
     return [...new Set(out)];
   }
@@ -94,7 +99,7 @@
     function same(u, g, adj, loose) {
       const U = forms(u), G = forms(g); for (const x of U) if (G.has(x)) return true;
       if (adj) for (const x of compared(u)) if (G.has(x)) return true;
-      if (u.length >= 5 && g.length >= 4 || g.length >= 5 && u.length >= 4) { const a = root(u), b = root(g); if (a.length >= 4 && a === b) return true; }
+      if (u.length >= 5 && g.length >= 4 || g.length >= 5 && u.length >= 4) { const a = root(u), b = root(g); if (a.length >= 4 && a === b && no(u) === no(g)) return true; }
       if (SMALL.has(u) || SMALL.has(g)) return false;
       const A = syns(g); for (const x of U) if (A.has(x)) return true;
       const B = syns(u); for (const x of G) if (B.has(x)) return true;
@@ -109,8 +114,10 @@
       const mine = tokens(text), theirs = ref ? tokens(ref) : null, r = { got: [], missed: [], open: [], mine: new Set() };
       for (const it of items) {
         it.words = [...new Set(it.senses.flatMap(senseWords))]; if (!it.words.length) continue;
-        const hit = find(it, mine, true);
-        if (hit) { r.got.push(it.id); r.mine.add(hit.toLowerCase()); } else if (theirs && !find(it, theirs, false)) r.open.push(it.id); else r.missed.push(it.id);
+        let hit = find(it, mine, true); const told = !hit && theirs && find(it, theirs, false);
+        // or you put it by another word for the one the translation uses
+        if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false)) { hit = t[0]; break; }
+        if (hit) { r.got.push(it.id); r.mine.add(hit.toLowerCase()); } else if (theirs && !told) r.open.push(it.id); else r.missed.push(it.id);
       }
       return r;
     } };

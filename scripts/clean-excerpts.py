@@ -24,18 +24,34 @@ def is_title(en, t):
 
 
 def good_en(en, t, lc, uses):
-    if re.search(r"please add|translation of this quotation|^\W*$", en, re.I): return None
+    if re.search(r"please add|translation of this quotation|^\W*$|^\W*(?:Sous-entendu|c’est-à-dire|C'est-à-dire|Remarque|Anmerkung)\b|^[⁰¹²³⁴-⁹]", en, re.I): return None
+    if re.match(r"^[^.!?]{4,60}: The (?:Story|Life|Tale|History) of [^.!?]{3,60}\.?$", en): return None
+    en = re.sub(r"\s*\[(?:lit(?:erally)?\b|since\b|plural\]|singular\]|the general|detached|note\b)[^\]]*\]", "", en)      # the translator talking to other translators
+    en = re.sub(r"\s*\[(?:plural|singular|literal|sic)\]", "", en)
     en = re.sub(r"\s*https?://\S+", "", en).strip()
     if uses > 1 or is_title(en, t): return None
     if len(re.findall(r"[\u0370-\u05ff\u0900-\uffef]", en.replace("\u2019", ""))) > len(en) * 0.2: return None
     w = words(en); a = sum(x in EN for x in w); b = sum(x in OTHER[lc] for x in w)
-    if b > a and b >= 3: return None
+    if b > a and b >= 3 or a == 0 and len(w) >= 7: return None
     if len(en) > 60 and len(en) > 2.6 * len(t): return None      # the page's whole passage, not this sentence
     return en
 
 
 def clean_ref(r, has_en, lc):
-    s = r
+    s = re.sub(r"\s*\^\(→ WP\)|\^\.(?:pdf|djvu)[^)]*\)|^\{\{|[{}]", "", r); s = re.sub(r"\^\(([^()]*)\)", r"\1", s)
+    s = re.sub(r"\.?\s*br />.*$", "", s)
+    s = re.sub(r"\s*\((?:[^()]*,\s*)?URL\b[^()]*\)\.?|,?\s*\(Please provide[^)]*\)", "", s)
+    s = re.sub(r"\s*Alte Version im Internet-Archiv abrufbar\.?.*$", "", s)
+    s = re.sub(r"\s*#?\*(?:\s.*)?$", "", s) if not re.search(r"\*\*\*?$", s) else s
+    s = re.sub(r"[,;]?\s*(?:→\s*)?(?:\(?lire (?:en ligne|dans Wikisource|sur \S+)\)?|dans la bibliothèque Wikisource)|\s*→\s*$|\s+sur Wikisource\b", "", s)
+    s = re.sub(r"[.,;]?\s*\(?(?:online,?\s*)?(?:abgerufen|aufgerufen) am [^);]*\)?|[.,;]?\s*\(?[Cc]onsulté le [^);]*\)?", "", s, flags=re.I)
+    s = re.sub(r"[.,;]?\s*(?:https?:\s*/\s*/\s*|www\.)[^\s,;)]+", "", s)
+    s = re.sub(r"[.,;]?\s*\(?(?:Zitiert|Zitert|zit\.) nach (?:Google[- ]Books|DWDS|Deutsche[ms] Textarchiv|Wikisource|Projekt Gutenberg)[^()]*\)?\.?", "", s, flags=re.I)
+    s = re.sub(r"\s*(?:Fehler bei|Erstes Vorkommen|Kursiv|›[^‹]*‹ kursiv|Im Original|Die Kursiv|Dort |Hier )[^.]*(?:korrigiert|gedruckt|hervorgehoben|übernommen|kursiv)\b[^.]*\.?.*$", "", s)
+    s = re.sub(r"\s*(?:Englisch|Französisch|Schwedisch|Norwegisch|Dänisch|Italienisch|Spanisch|Russisch|Niederländisch|Isländisch|Original(?:ausgabe)?|Erstmals|Erstausgabe)(?: (?:erschienen|erstmals))? \d{4}(?: (?:erschienen|veröffentlicht))?\.?(?=\s|$)", "", s)
+    s = re.sub(r",?\s*(?:DNB|OCLC|DOI)\s*:?\s*[\dXx/.\-]+", "", s)
+    s = re.sub(r"[.,;]?\s*[Cc]onsulté le\s*$|[.,;]?\s*\((?:[Zz]iti?ert nach Google[^()]*|(?:Zu lesen|E-Book|Online) bei Google Books)\)?|[.,;]?\s*E-Book bei Google Books\.?|[.,;]?\s*zitiert nach Google\s*(?:Books)?\.?$|,\s*Wikisource(?=\))|\s*→ (?:Lire|lire|consulter|voir)\b.*$|[.,]?\s*(?:Texte )?(?:de l’édition de \d{4} )?procurée?(?: en ligne)? par Wikisource\b.*$|\s*\(zit\. nach Wikisource[^)]*\)|\^,?_fr[^,]*", "", s)
+    s = re.sub(r"(,|;)\s*republished as\b.*$", "", s) if not has_en else s
     if not has_en: s = re.sub(r"[;,]?\s*English translation (?:from|by|under|of)\b.*$", "", s)
     s = re.sub(r",?\s*\(?\s*(?:sourced from\s*)?https?://[^\s,)]+\)?", "", s)
     s = re.sub(r",?\s*→\s*[A-Z]{3,5}\b", "", s)
@@ -64,6 +80,24 @@ def strip_label(q):
     for k in ("mt", "en"):
         if q.get(k): q[k] = re.sub(r"^\s*(?:figurative(?:ly)?|transferred|metaphorical(?:ly)?|colloquial(?:ly)?|in a figurative sense)\s*:\s*", "", q[k], flags=re.I).strip().strip("„“”\"")
     return True
+
+
+MARK = [(re.compile(r"\s*\^\(\[\d+\]\)"), ""), (re.compile(r"\s*\^?\(*\^?\(*\[?\s*(?:sans S )?sic\s*\]?\)+|\^\(\[(?:note|sic)[^\]]*\]\)|\{\{\}\}|\^\((?:\d{1,3}|[*†])\)"), ""), (re.compile(r"\^\(([a-zà-ÿ]{1,4})\)"), r"\1"), (re.compile(r"(?<=\w)\^(?=\s|$)"), "")]
+def marks(q):
+    """editorial marks inside the words go, and every word's place moves with them"""
+    hit = False
+    for rx, to in MARK:
+        while True:
+            m = rx.search(q["t"])
+            if not m or m.end() == m.start(): break
+            new = m.expand(to); a, b = m.start(), m.end(); d = len(new) - (b - a); hit = True
+            q["t"] = q["t"][:a] + new + q["t"][b:]; W = []
+            for x in q["w"]:
+                s, e = x[0], x[0] + x[1]
+                if e <= a: W.append(x)
+                elif s >= b: W.append([s + d] + x[1:])
+            q["w"] = W
+    return hit
 
 
 def twins(qs):
@@ -100,6 +134,7 @@ def main(lc, dry):
                 if e is None: del q["en"]
                 else: q["en"] = e
         if strip_label(q): n["labels"] += 1
+        if marks(q): n["marks"] += 1
         r = clean_ref(q.get("r") or "", bool(q.get("en")), lc)
         if r != (q.get("r") or ""): n["source lines"] += 1; seen["r"].append((q["r"], r)); q["r"] = r
     drop = twins(qs); n["twins"] = len(drop)

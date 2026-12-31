@@ -41,7 +41,7 @@ SENT_END = re.compile(r"[.!?…:;«»„“‚‘›‹\"(\[—–]\s*$")
 def norm(s):
     """the form looked up: long s, curly apostrophe and editorial brackets normalised (same length
     is not kept: offsets always refer to the raw text)."""
-    return s.replace("ſ", "s").replace("’", "'").replace("[", "").replace("]", "")
+    return s.replace("ſ", "s").replace("’", "'").replace("ʼ", "'").replace("[", "").replace("]", "")
 
 # German capitalises every noun, so an unknown capitalised word is usually a compound the
 # dictionary lacks (Weinhandlung = Wein + Handlung), not a name. Split it into two dictionary
@@ -91,6 +91,9 @@ class Resolver:
         self.formpos = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
         for fm, ls in self.forms.items():             # some links carry a gloss: "laufen 'to run'" → laufen
             self.forms[fm] = [l if l in self.by_title else re.split(r"\s+['‘’“(]", l)[0].strip() for l in ls]
+        if lc == "fr":   # a regular plural the form pages give only as a verb's (notions "we noted")
+            for t in list(self.by_title):
+                if len(t) > 3 and t[-1] not in "sxz" and t.islower() and t + "s" in self.forms and t not in self.forms[t + "s"] and any("noun" in (self.E[i].get("p") or []) for i in self.by_title[t]): self.forms[t + "s"].append(t)
         self.forms_of = collections.defaultdict(set)  # lemma title → its forms
         for fm, ls in self.forms.items():
             for l in ls: self.forms_of[l].add(fm)
@@ -251,11 +254,14 @@ class Resolver:
     FR_CLIT = set("le la les l' leur".split())
     FR_SUBJ = set("je j' tu il elle on nous vous ils elles ne n' me m' te t' se s' qui y en".split())
     DE_ART = set("der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner mein meine meinen meinem meiner dein deine sein seine seinen seinem seiner ihr ihre ihren ihrem ihrer unser unsere unseren unserem unserer euer eure dieser diese dieses diesen diesem jeder jede jedes jeden jedem welcher welche welches".split())
+    FR_BEFORE_VERB = set("je j' tu il on ils elles ne n' me m' te t' se s' qui y".split())
     def pos_of(self, i): return set(self.E[i].get("p") or [])
-    def prefer(self, tok, text, want, avoid=()):
+    def prefer(self, tok, text, want, avoid=(), lemma=None, form=False, hint=None):
         """put the best reading of a wanted part of speech first, if there is one that is neither old nor a name"""
         w = norm(text[tok[0]:tok[1]]).rstrip("'")
         for i, how in self.readings(w, tok[3]):
+            if hint and hint not in " ".join(self.E[i].get("g") or []): continue
+            if lemma and self.E[i]["t"] != lemma or form and how not in ("form", "override"): continue
             if not want & self.pos_of(i) or self.demoted(i) or self.NOISE.search((self.E[i].get("g") or [""])[0]): continue
             tok[2] = [i] + [x for x in tok[2] if x != i][:1]; return True
         return False
@@ -269,14 +275,43 @@ class Resolver:
         for k, t in enumerate(T):
             if not t[2]: continue
             i = t[2][0]; e = self.E[i]; p = self.pos_of(i)
+            nxt = k + 1 if k + 1 < len(T) and not re.search(r"[^\s'’]", text[t[1]:T[k + 1][0]]) else None
+            if self.lc == "fr" and low[k] in ("cher", "chère", "chers", "chères") and (nxt or k > 0): self.prefer(t, text, {"adj"}); continue   # Cher père, not the river
             if e.get("nm"): continue
             if self.lc == "fr":
+                if low[k] == "a" and t[3] and nxt and text[t[0]] == "A" and text[t[1]:T[nxt][0]].isspace() and low[nxt] not in ("été", "eu"):   # A la fin: À without its accent
+                    j = next(iter(self.entries_for("à")), None)
+                    if j is not None: t[2] = [j]
+                    continue
+                if low[k] == "m" and text[t[1]:t[1] + 1] in ("ᵐ", "ˡ"):   # Mᵐᵉ, Mˡˡᵉ
+                    j = self.by_title.get("Mme" if text[t[1]] == "ᵐ" else "Mlle")
+                    if j: t[2] = [j[0]]
+                    continue
+                if low[k] == "plante" and nxt and low[nxt] in ("des", "du", "de") and re.match(r"\s+(?:des?|du|de (?:ses|mes|leurs|vos|nos|tes))\s+pieds?\b", text[t[1]:]): self.prefer(t, text, {"noun"}, hint="foot"); continue
+                if low[k] == "m" and text[t[1]:t[1] + 1] == "." and self.by_title.get("M."): t[2] = [self.by_title["M."][0]]; continue
+                a = low[k - 1] if near(k) else ""; b = low[k - 2] if a and near(k - 1) else ""
+                if low[k] in ("été", "étés"):
+                    if a in self.FR_ART or a in ("l'", "d'", "en", "cet", "plein", "dernier", "prochain", "bel") or low[k] == "étés": self.prefer(t, text, {"noun"}, lemma=low[k][:3])
+                    continue
+                if low[k] == "revenus" and a not in self.FR_ART and a not in ("les", "de", "d'", "leurs"):
+                    j = next((x for x in self.entries_for("revenir") if "verb" in self.pos_of(x)), None)
+                    if j is not None: t[2] = [j] + t[2][:1]
+                    continue
+                if low[k] in ("parti", "partis") and (a in self.FR_ART or a in ("le", "les", "de", "grand", "bon", "meilleur")): self.prefer(t, text, {"noun"}); continue
+                if low[k] == "enceinte" and (a in self.FR_ART or a in ("l'", "d'", "vaste", "double", "première")): self.prefer(t, text, {"noun"}); continue
+                # after il, qui, se… a word that could be a noun or a verb is the verb: il porte, qui court
+                if p <= {"noun", "adj"} and a in self.FR_BEFORE_VERB and self.prefer(t, text, {"verb"}, form=True): continue
                 if p != {"verb"} or not near(k) or e["t"] == low[k]: continue
-                a = low[k - 1]; b = low[k - 2] if near(k - 1) else ""
                 if a in self.FR_ART or (a in self.FR_CLIT and b not in self.FR_SUBJ): self.prefer(t, text, {"noun", "adj"})
             else:
                 raw = text[t[0]:t[1]]
                 if raw[:1].isupper() and not t[3] and "noun" not in p and not (CLOSED | {"num", "name"}) & p: self.prefer(t, text, {"noun"})
+                a = low[k - 1] if near(k) else ""; cap = nxt is not None and text[T[nxt][0]].isupper()
+                if low[k] == "den" and near(k): self.prefer(t, text, {"article"}); continue   # after a comma it may be the relative
+                if low[k] == "den" and cap: self.prefer(t, text, {"article"}); continue
+                if low[k] == "einer" and raw[:1].islower() and nxt is not None and low[nxt] not in ("der", "von", "ist", "war", "hat", "aus", "in", "auf", "und", "nach"): self.prefer(t, text, {"article"}); continue
+                if low[k] == "laut" and raw[:1].islower() and not (cap or nxt is not None and low[nxt] in ("dem", "der", "den", "einem", "einer", "seinem", "seiner", "ihrem", "ihrer")): self.prefer(t, text, {"adj"}); continue
+                if low[k] in ("lieber", "liebe", "liebes", "lieben") and cap and (t[3] or a in self.DE_ART or not a): self.prefer(t, text, {"adj"}); continue
                 clause = [low[j] for j in range(max(0, k - 12), min(len(T), k + 8)) if not re.search(r"[.!?;:,]", text[min(t[1], T[j][1]):max(t[0], T[j][0])])]
                 if low[k] == "weiß" and raw[:1].islower():
                     be = {"ist", "sind", "war", "waren", "wird", "wurde", "wurden", "werden", "sein", "bin", "bleibt", "blieb"} & set(clause)

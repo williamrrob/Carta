@@ -33,7 +33,7 @@
       }
       function update() {
         var d = vv && vv.scale < 1.05 ? innerHeight - vv.height : 0;   /* zoomed in by hand is not a keyboard */
-        root.style.setProperty("--kb", (d > 120 ? d : 0) + "px"); root.style.setProperty("--vgap", gap() + "px");
+        root.style.setProperty("--kb", (d > 120 ? d : 0) + "px"); root.classList.toggle("kb", d > 120); root.style.setProperty("--vgap", gap() + "px");
       }
       /* iOS doesn't always report the keyboard closing: look again as the focus moves */
       function recheck() { update(); [100, 350, 600].forEach(function (t) { setTimeout(update, t); }); }

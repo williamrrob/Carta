@@ -191,7 +191,7 @@ def build(lc):
     seen = set(); out = []; by_author = collections.Counter(); used = collections.Counter()
     for line in open(pool_path(lc), encoding="utf-8"):
         p = json.loads(line); t, ref, en = p.get("t"), p.get("r") or "", p.get("en")
-        t = re.sub(r"\s+", " ", (t or "")).strip()
+        t = re.sub(r"\s+", " ", re.sub(r"\^\(?(\[sic\])\)?", r"\1", (t or "").replace("ʼ", "’"))).strip()
         if t.startswith("„") and t.endswith("“") and t.count("„") == 1: t = t[1:-1].strip()
         if not t or t in seen: continue
         seen.add(t)
@@ -262,9 +262,18 @@ def build(lc):
     order = sorted(need, key=lambda i: -R.z(R.E[i]["t"]))
     lid = {i: n for n, i in enumerate(order)}
     lex = []; onmap = 0; bad = 0
+    # review/reader-lead.tsv (lc, title, words of a sense): the sense to say first, where the dictionary opens with a rarer one (pas "step")
+    lead = {}
+    for line in open(os.path.join(ROOT, "review", "reader-lead.tsv"), encoding="utf-8"):
+        c = line.rstrip("\n").split("\t")
+        if c[0] == lc and len(c) >= 3: lead[c[1]] = c[2]
+    def led(e, hint):
+        if not hint: return e["gl"]
+        has = lambda x: hint in (x[0] or "")
+        return sorted([sorted(r, key=lambda x: not has(x)) for r in e["gl"]], key=lambda r: not any(has(x) for x in r))
     for i in order:
         e = R.E[i]
-        g = define(e["gl"]) if e.get("gl") else clean("; ".join(list(dict.fromkeys(e.get("g") or []))[:3]))   # scripts/definitions.py
+        g = define(led(e, lead.get(e["t"]))) if e.get("gl") else clean("; ".join(list(dict.fromkeys(e.get("g") or []))[:3]))   # scripts/definitions.py
         m = re.search(r"\b(?:equivalent|diminutive|augmentative|gerund|agent noun|verbal noun) of ([^\s,.;:()]+)$", g)
         if m:                                     # Fahrerin "female equivalent of Fahrer": what Fahrer means, too
             b = next((j for j in R.entries_for(m.group(1)) if not R.demoted(j) and j != i), None)
