@@ -200,7 +200,8 @@
     const head = el("header", "chead"), top = el("div", "ctop");
     top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (L ? "" : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
     const pos = rec && rec.d && rec.d[0] ? [...new Set(rec.d.map((s) => s.p).filter(Boolean))] : [];
-    head.append(top, el("h2", "cword" + (L ? "" : " old"), inf.label));
+    const span = Math.max(...inf.label.split(/[\s-]+/).map((w) => w.length));
+    head.append(top, el("h2", "cword" + (L ? "" : " old") + (span > 22 ? " xlong" : span > 15 ? " long" : ""), inf.label));
     const s = say(i, d, rec), sound = el("div", "csay"), key = el("div");
     if (d.tr) sound.append(el("span", "tr", d.tr));
     if (s.plain) sound.append(el("span", "plain", s.plain));
@@ -234,7 +235,7 @@
     }
     if (mean.firstChild) card.append(mean);
     // where it came from
-    const line = await lineage(i, d, { e: full.e || (rec && rec.e) }, go), own = full.e || (rec && rec.e), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
+    const line = await lineage(i, d, { e: full.e || (!d.o && rec && rec.e) }, go), own = full.e || (!d.o && rec && rec.e), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
     let more = null;
     if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); {
       // some set out their cognates as a bulleted list, which arrives as one run of text with stars

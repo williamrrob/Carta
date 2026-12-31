@@ -1066,6 +1066,13 @@
     const avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom);
     return flyTo(best.x, best.y, avail / (2 * best.r) * 0.95, 850);
   };
+  // the next frame out from here for a point: 1 its family, 2 its group of languages, 0 the whole chart
+  RM.wider = function (i) {
+    if (!G || i < 0) return 0; let r = i; while (G.parent[r] >= 0) r = G.parent[r];
+    const s = (anim ? anim.s1 : cam.s) * 0.85, avail = Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom), t = G.treeOf.get(r), R = RM.regionOf(i);
+    if (t && avail / (2 * t.R) * 0.92 < s) return 1;
+    return R && avail / (2 * R.r) * 0.95 < s ? 2 : 0;
+  };
   // how far in you are, with nothing chosen: 0 the whole chart, 1 a language group, 2 closer
   RM.level = function () { if (!G || cam.s <= fitScale() * 1.15) return 0; const R = RM.regionOf(-1), s = R ? Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom) / (2 * R.r) * 0.95 : 0; return cam.s <= Math.max(s, fitScale()) * 1.15 ? 1 : 2; };
   RM.zoom = function (k, dx, dy) {   // steps add up while a key is held

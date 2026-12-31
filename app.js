@@ -107,9 +107,9 @@
   let stepped = 0;
   function out() {
     if (at < 0) return RM.level() > 1 ? RM.frameRegion(-1) : home();
-    if (stepped >= 2) return home();
     if (sheet !== "none") setSheet("callout");
-    return ++stepped === 1 ? RM.frameFamily(at) : RM.frameRegion(at);
+    const to = RM.wider(at); if (!to) return home();   // always further out than you are now
+    stepped++; return to === 1 ? RM.frameFamily(at) : RM.frameRegion(at);
   }
 
   // where two words part: both lines from the split, in full strength

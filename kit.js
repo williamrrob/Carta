@@ -26,8 +26,8 @@
   const langOf = (name) => LANGS.find((l) => l.name === name) || (/(^|\s)Latin$/.test(name) ? LANGS[3] : null);
   // a language's name as Carta letters it everywhere: the four in their own tongue, the rest in English
   const langName = (name) => { const l = LANGS.find((x) => x.name === name); return l ? l.own : name; };
-  // spelling without accents or case, for search; scripts/build-division-index.js uses the same rule
-  const fold = (s) => String(s).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae");
+  // spelling without accents or case, for search; forms.js, shared with the scripts that build the index
+  const fold = window.CartaForms.fold;
 
   // ---- the English dictionary's files: words/<xx>.json and usage/<xx>.json, by first two letters ----
   const shards = new Map();

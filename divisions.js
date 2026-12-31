@@ -91,15 +91,17 @@
     return b;
   }
 
-  // ---- Search: words in all four languages, inflected forms understood -------------------------
+  // ---- Search: words in all four languages, inflected forms understood; then the older forms and other languages ----
   const search = (function () {
     let input, count, list, sorted = null, sortedP = null, token = 0, results = [], total = 0, q0 = "";
     const forms = new Map();
     const loadSorted = () => (sortedP = sortedP || RM.ready.then(() => RM.fetchGraph("sorted4.bin")).then((r) => r.arrayBuffer()).then((b) => (sorted = new Uint32Array(b))).catch((e) => { sortedP = null; throw e; }));
     function formShard(lc, k) { const key = lc + "-" + k; if (!forms.has(key)) forms.set(key, RM.fetchGraph("forms/" + key + ".json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); return forms.get(key); }
+    const file = (name) => { if (!forms.has(name)) forms.set(name, RM.fetchGraph("forms/" + name + ".json").then((r) => (r.ok ? r.json() : null)).catch(() => { forms.delete(name); return null; })); return forms.get(name); };
     function lower(q) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (K.fold(RM.label(sorted[m])) < q) lo = m + 1; else hi = m; } return lo; }   // first index whose folded label is ≥ q
     // a word you are likely to mean: one with descendants, near the length you typed, of the four languages themselves
     function likely(i, n) { const f = RM.info(i); return Math.log2(1 + f.under) * 1.6 - (f.label.length - n) * 0.7 + (f.lang === (f.four && f.four.name) ? 2 : 0) + (f.four && f.four.lc !== "la" ? 4 : 0) - (/^[-*]|[- ]/.test(f.label) ? 3 : 0) - (/^\p{Lu}/u.test(f.label) && f.lang !== "German" ? 1.5 : 0); }
+    const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); };
     async function find(raw) {
       const q = K.fold(raw.trim()), t = ++token; q0 = raw.trim();
       if (!q) { results = []; total = 0; draw(); return; }
@@ -109,14 +111,32 @@
       for (let k = lower(q); k < sorted.length; k++) { const f = K.fold(RM.label(sorted[k])); if (!f.startsWith(q)) break; (f === q ? exact : pre).push(sorted[k]); }
       const bare = q.replace(/\./g, "");            // e.g., et al.: the entries have no full stops
       if (bare && bare !== q) for (let k = lower(bare); k < sorted.length && K.fold(RM.label(sorted[k])) === bare; k++) exact.push(sorted[k]);
+      const at = (w, ok) => { const a = []; for (let k = lower(w); k < sorted.length && K.fold(RM.label(sorted[k])) === w; k++) if (ok(RM.info(sorted[k]))) a.push(sorted[k]); return a; };
+      const F = window.CartaForms, ways = F.respelled(q);
+      for (const [lang, w] of ways) for (const i of at(w, (f) => f.four && f.four.name === lang)) if (!exact.includes(i)) exact.push(i);   // maedchen, uinum
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
       const bit = (i) => { const f = RM.info(i).four; return f ? K.LANGS.indexOf(f) : 9; };
       const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
       let byForm = [];
-      if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", [fr, de] = await Promise.all([formShard("fr", k), formShard("de", k)]); if (t !== token) return; byForm = [...(fr[q] || []), ...(de[q] || [])].filter((i) => !exact.includes(i)); }
+      if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", spelt = [q, ...ways.filter((x) => x[0] === "Latin").map((x) => x[1])];
+        const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => file("la-" + F.shardOf(w)))]); if (t !== token) return;
+        const isEn = (f) => f.isWord, add = (a) => { for (const i of a || []) if (!exact.includes(i) && !byForm.includes(i)) byForm.push(i); };
+        if (!exact.some((i) => RM.info(i).isWord)) { add(en && en[q]); if (!byForm.length) for (const w of F.regular(q)) add(at(w, isEn)); }
+        add(fr[q]); add(de[q]); for (const [l, w] of ways) if (l === "German") add(de[w]);
+        // a Latin form is a stem and one of the endings its word takes
+        if (sets) spelt.forEach((w, n) => { const sh = la[n] || {}; for (let c = w.length; c > 0; c--) { const a = sh[w.slice(0, c)]; if (a) for (let x = 0; x < a.length; x += 2) if (has(sets, a[x + 1], w.slice(c))) add([a[x]]); } });
+      }
+      // the older forms and other languages, as spelled or in Latin letters (ὕδωρ, hudor, wed-)
+      const old = [], oldPre = [], qx = q.replace(/^\*/, "");
+      if (qx.length >= 2) {
+        const rows = (await file("x-" + F.shardOf(qx))) || []; if (t !== token) return;
+        let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0] < qx) lo = m + 1; else hi = m; }
+        for (; lo < rows.length && rows[lo][0].startsWith(qx); lo++) (rows[lo][0] === qx || rows[lo][0] === qx + "-" ? old : oldPre).push(...rows[lo].slice(1));
+        const by = (a, b) => RM.under(b) - RM.under(a); old.sort(by); oldPre.sort(by);
+      }
       // one line per English spelling (the card tells its histories apart); other languages' namesakes differ in meaning
       const seen = new Set(), all = [];
-      for (const [i, form] of [...exact.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...pre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
+      for (const [i, form] of [...exact.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
       total = all.length; results = all.slice(0, 200); draw();
     }
     const said = () => total + (total === 1 ? " result" : " results");
@@ -130,7 +150,7 @@
     return {
       mount(p) {
         const scroll = el("div", "scroll"), lab = el("label", "q");
-        input = el("input"); input.type = "search"; input.placeholder = "A word in any of the four languages"; input.setAttribute("aria-label", "Word");
+        input = el("input"); input.type = "search"; input.placeholder = "A word, or an older form"; input.setAttribute("aria-label", "Word");
         for (const [k, v] of [["autocapitalize", "none"], ["autocorrect", "off"], ["spellcheck", "false"], ["enterkeyhint", "search"], ["autocomplete", "off"]]) input.setAttribute(k, v);
         lab.append(input); count = el("p", "count sc"); count.setAttribute("role", "status"); list = el("div", "list");
         scroll.append(lab, count, list); p.append(scroll);

@@ -10,14 +10,14 @@
 //                          lemma(s), from reader/<lc>/forms + lex.json. k = first folded
 //                          letter, "_" otherwise. Search uses it so "endors" finds endormir.
 //
-// fold() must stay identical to the one in divisions.js.
+// fold() is forms.js's, which the page uses too.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const G = path.join(ROOT, "graph");
 
-const fold = (s) => String(s).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae");
+const { fold } = require("../forms.js");
 const LANGS4 = (name) => name === "English" || name === "French" || name === "German" || /(^|\s)Latin$/.test(name);
 const isWord = (t) => t && !/^[-*]|-$/.test(t) && !/\s{2,}/.test(t);
 
