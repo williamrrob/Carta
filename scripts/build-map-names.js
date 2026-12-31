@@ -45,7 +45,8 @@ fams.sort((a, b) => b.nodes.length - a.nodes.length || a.r - b.r);
 
 // of the English points spelled alike the one with most built on it has most of the count: train the vehicle, not train "whale oil"
 const under = new Int32Array(N); for (let i = 0; i < N; i++) { let p = parent[i]; for (let n = 0; p >= 0 && n < 60; n++) { under[p]++; p = parent[p]; } }
-const chiefOf = new Map(); for (let i = 0; i < N; i++) if (four[lang[i]] === 0) { const c = chiefOf.get(labels[i]); if (c === undefined || under[i] > under[c]) chiefOf.set(labels[i], i); }
+const chiefOf = new Map(), CHIEFS = JSON.parse(fs.readFileSync(path.join(ROOT, "graph", "info.json"), "utf8")).chief || []; for (let i = 0; i < N; i++) if (four[lang[i]] === 0) { const c = chiefOf.get(labels[i]); if (c === undefined || under[i] > under[c]) chiefOf.set(labels[i], i); }
+for (const i of CHIEFS) if (four[lang[i]] === 0) chiefOf.set(labels[i], i);   // the map's own choice, where it made one
 
 // ---- meanings ---------------------------------------------------------------------------------------
 const chunks = new Map(), det = (i) => { const c = Math.floor(i / info.chunk); let m = chunks.get(c); if (!m) chunks.set(c, (m = JSON.parse(fs.readFileSync(path.join(G, "n", c + ".json"), "utf8")))); return m[i] || {}; };

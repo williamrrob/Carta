@@ -39,7 +39,7 @@
     "am been being have has had having do does did doing done who whom whose which what when where while why how if then than so not no nor but because there here he she they them their his her him we us you your i me my our " +
     "will would shall should can could may might must all any some more most very much many such other another own too also only just about into out up off over").split(" "));
   // little words that say the same, which no list of synonyms has room for; and what is said in two or three words for one
-  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
+  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money|phone call telephone|officer agent|guess hypothesis supposition|annoying tiresome nuisance|people population inhabitants|performer artist|tramp vagabond|suggest denote indicate|should would supposed".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
   const PHRASE = new Map(); ("go on=continue|carry on=continue|keep on=continue|in the end=finally eventually|at last=finally|at length=finally|in fact=actually indeed|of course=naturally certainly|at once=immediately|right away=immediately|straight away=immediately|" +
     "give up=abandon renounce|give in=yield|find out=discover learn|come back=return|go back=return|give back=return|look for=seek search|look at=watch regard|take place=happen occur|get up=rise|stand up=rise|as well=also|no longer=anymore|any more=anymore|" +
     "no one=nobody person|a lot=many much|lots of=many much|a few=some several|all of a sudden=suddenly|all at once=suddenly|right now=now|set off=leave depart|go away=leave depart|go out=leave exit|go in=enter|come in=enter|go up=rise climb|go down=descend|" +
@@ -137,7 +137,7 @@
       if (SMALL.has(u) || SMALL.has(g)) return false;
       if (free !== false && !(APART.has(u + " " + g) || APART.has(g + " " + u))) {
         const A = syns(g), B = syns(u), a = [...U].some((x) => A.has(x)), b = [...G].some((x) => B.has(x));
-        if (a && b || (a || b) && ![...U, ...G].some(wide)) return true;
+        if (a && b || (a || b) && free !== "both" && ![...U, ...G].some(wide)) return true;   // "both": each must name the other
       }
       return !!loose && slip(u, g) && !real(u);
     }
@@ -152,7 +152,7 @@
         it.words = new Map(); for (const g of it.senses) for (const [w, free] of senseWords(g)) it.words.set(w, it.words.get(w) || free); if (!it.words.size) continue;
         let hit = find(it, mine, true); const told = !hit && theirs && find(it, theirs, false);
         // or you put it by another word for the one the translation uses
-        if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false)) { hit = t[0]; break; }
+        if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false, "both")) { hit = t[0]; break; }
         if (hit) { r.got.push(it.id); r.mine.add(hit.toLowerCase()); } else if (theirs && !told) r.open.push(it.id); else r.missed.push(it.id);
       }
       return r;

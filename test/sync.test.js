@@ -50,6 +50,12 @@ m = S._mergeRead(st({ days: { "2026-11-12": 2, "2026-11-11": 1 }, seen: { a: 1 }
 assert.deepStrictEqual(m.days, { "2026-11-12": 4, "2026-11-11": 1 }); assert.deepStrictEqual(Object.keys(m.seen).sort(), ["a", "b"]);
 console.log("ok - a new device adopts the stored progress");
 
+// a story begun again here isn't pushed back to its end by the other device's older reading of it; and the later mended English stays
+m = S._mergeRead(st({ wp: { "s/1": 2 }, wr: { "s/1": T + 50 } }), st({ wp: { "s/1": 30 } })); assert.strictEqual(m.wp["s/1"], 2);
+m = S._mergeRead(st({ wp: { "s/1": 30 } }), st({ wp: { "s/1": 2 }, wr: { "s/1": T + 50 } })); assert.strictEqual(m.wp["s/1"], 2);
+m = S._mergeRead(st({ wp: { "s/1": 3 } }), st({ wp: { "s/1": 5 } })); assert.strictEqual(m.wp["s/1"], 5);
+console.log("ok - a story begun again stays begun again");
+
 // bookmarks: added on either side stay; removed on one side (it was there at the last sync) goes
 const key = (x) => x;
 assert.deepStrictEqual(S._mergeList(["a", "b"], ["b", "c"], null, key), ["a", "b", "c"]);

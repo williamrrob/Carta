@@ -61,10 +61,13 @@
     const grad = Math.max(A.grad || 0, B.grad || 0); if (grad) o.grad = grad;
     if (A.days || B.days) { o.days = Object.assign({}, B.days); for (const k in A.days || {}) o.days[k] = Math.max(o.days[k] || 0, A.days[k]); }
     // whole works (Learn → Kafka): how far you are in each, the furthest wins; which one is open, the newer side's
-    if (A.wp || B.wp) { o.wp = Object.assign({}, B.wp); for (const k in A.wp || {}) o.wp[k] = Math.max(o.wp[k] || 0, A.wp[k]); }
+    if (A.wp || B.wp) { o.wp = Object.assign({}, B.wp); for (const k in A.wp || {}) o.wp[k] = Math.max(o.wp[k] || 0, A.wp[k]);
+      // one begun again (wr): only what was read since then counts
+      const ra = A.wr || {}, rb = B.wr || {}; if (A.wr || B.wr) o.wr = Object.assign({}, rb); for (const k in ra) o.wr[k] = Math.max(o.wr[k] || 0, ra[k]);
+      for (const k in o.wr || {}) { const x = ra[k] || 0, y = rb[k] || 0; if (x !== y) o.wp[k] = ((x > y ? A : B).wp || {})[k] || 0; } }
     if (newer.work) o.work = newer.work;
     if (A.tx || B.tx) {
-      const by = new Map(); for (const x of (B.tx || []).concat(A.tx || [])) by.set(x.d + "|" + (x.t || "").slice(0, 24), x);
+      const by = new Map(); for (const x of (B.tx || []).concat(A.tx || [])) { const k = x.d + "|" + (x.t || "").slice(0, 24), was = by.get(k); if (!was || (x.m || 0) >= (was.m || 0)) by.set(k, x); }
       o.tx = [...by.values()].sort((x, y) => x.d - y.d).slice(-300);
     }
     const AL = A.learn || {}, BL = B.learn || {}, AK = A.known || {}, BK = B.known || {};

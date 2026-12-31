@@ -49,7 +49,7 @@ function scan(s) {
 }
 const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}|[A-Z]L\.):([\s\S]+)$/;   // "goh:skado", "pt-BR:açaí", "NL.:chēmicus"
 // not a word: empty, punctuation only ("+", "?"), a bare language code ("ine-pro:"), markup
-const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t) || /^(?:Borrowed|Inherited|Derived) from |^misspelling |^(?:the )?(?:forms?|words?) (?:themselves|itself)$/.test(t);
+const junk = (t) => !t || /^\*?[a-z]{1,2}-stem$|\||\(\(please/i.test(t) || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t) || /^(?:Borrowed|Inherited|Derived) from |^misspelling |^(?:the )?(?:forms?|words?) (?:themselves|itself)$/.test(t);
 // several spellings cited at once ("silver,selver,sulver", "werre//wyrre", "tri- < trēs"): the first stands for them,
 // without markup left at its end ("dúnn]")
 const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)|\s*[<>]|\[\[|\s~\s/).map((s) => s.trim().replace(/^([^\[]*)\]+$/, "$1")).find((s) => !junk(s)); return alone(x || t); };
@@ -122,6 +122,7 @@ function markAffixes(name, parts) {
   return parts;
 }
 
+const plainOf = (s) => String(s).normalize("NFD").replace(/[\p{M}*\-‐()]/gu, "").toLowerCase();
 function relations(rec) {
   const out = [];
   const self = null;
@@ -132,9 +133,10 @@ function relations(rec) {
     if (depth > 10) return;
     for (const g of groups) {
       const k = kindOf(g.kw); if (!k) continue;
+      if (owner === null && /<unc/.test(g.raw || "") && rec.x && !g.terms.some((q) => plainOf(rec.x).includes(plainOf(q.replace(/^[a-z-]+:/, "").replace(/<[^>]*>/g, ""))))) continue;   // θεράπων, marked as uncertainly from *treb-, where the text says a Pre-Greek root
       const ts = g.terms.filter((x) => !/<unc:1>\s*$/.test(x) || !/^[a-z]{2,3}(?:-[a-z]+)*:/.test(x) || /^ine-pro:/.test(x)).map((x) => etyTerm(x, defLang)).filter((x) => !junk(x.t));   // a loan the page itself marks as uncertain (penny: Latin panna?); an uncertain root stands, and the card says perhaps
       // a phrase shown without a page of its own (strāta, short for via strāta) still says where its word comes from
-      for (const q of g.terms) if (/^(?:[a-z-]+:)?<alt:/.test(q)) { const x = etyTerm(q, defLang); if (x.ety) walkEty(owner, etyGroups(x.ety), x.c || defLang, depth + 1); }
+      for (const q of g.terms) if (/^(?:[a-z-]+:)?(?:<alt:|-<ety:)/.test(q)) { const x = etyTerm(q, defLang); if (x.ety) walkEty(owner, etyGroups(x.ety), x.c || defLang, depth + 1); }
       for (const x of ts) {
         if (/\s/.test(x.t) && x.ety && x.t === x.alt) continue;
         const ref = { c: x.c, t: x.t }; if (x.g) ref.g = x.g; if (x.id) ref.id = x.id;
@@ -155,7 +157,7 @@ function relations(rec) {
       const groups = []; let g = null;
       for (let i = 1; i < a.length; i++) {
         const v = String(a[i] || "").trim(); if (!v) continue;
-        if (v.startsWith(":")) { g = { kw: scan(v.slice(1)).head, terms: [] }; groups.push(g); continue; }
+        if (v.startsWith(":")) { g = { kw: scan(v.slice(1)).head, raw: v, terms: [] }; groups.push(g); continue; }
         if (!g) { g = { kw: "from", terms: [] }; groups.push(g); }
         g.terms.push(v);
       }
@@ -167,9 +169,10 @@ function relations(rec) {
       // classic chain is not read as steps back
       if ((tp.j === "." && !(afterTree && cur === self)) || (tp.j === "~" && cur !== self)) dead = true;   // the full stop before the first source is only the end of the diagram above it
       if (dead) continue;
-      const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "";
+      const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "", kept = /^(\S+)\s+\[[^\]]+\]$/.exec(a[3] || "");   // rupta [via]: the word is rupta
       let shown = 0, term = LATIN_AGE[scan(a[2]).head] ? "" : cited(uncoded(scan(a[2]).head, c));   // "NL." where the word should be
       if (/^(?:fro|frm|xno|fro-nor|la|enm|ang|goh|gmh|gmq|osx|odt|dum|grc)$/.test(term) && !junk(disp) && disp !== term && /^(?:xno|fro|frm|enm|la)/.test(c || "")) term = disp;   // der|en|xno|fro|vikare: the parent language's code stands before the word
+      if (kept && /\s/.test(term)) term = cited(kept[1]);
       if (junk(term) && !junk(disp) && !/\s\S+\s/.test(disp)) { term = cited(firstSpelling(disp)); shown = 1; }   // named only by the way it is shown (it has no page of its own)
 
       if (/^la\b/.test(c || "") && !junk(disp) && slip(term, disp)) term = disp;

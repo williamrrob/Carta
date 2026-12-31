@@ -62,6 +62,16 @@ if (tb && lb) {
     for (const w of ["handmade", "unmade", "homemade", "newfound"]) assert(up(w).some((i) => /past participle of (?:make|find)/.test(says(i))), w + " is built on a participle: " + up(w).map(says).join(" | "));
     const q = (w) => at("English", w).some((i) => (J("graph", "n", Math.floor(i / info.chunk) + ".json")[i] || {}).q); for (const w of ["eel", "lion", "pizza", "chocolate"]) assert(!q(w), w + ": the doubt is about an older step"); }
   assert(info.chief.length > 500, "spellings that stand for a form of a common word: " + info.chief.length);
+  // words whose line went to a lookalike or stopped short
+  const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const [w, to] of [["county", "Latin comitatus"], ["prayer", "Latin prex"], ["retina", "Latin rete"], ["bureau", "Latin burra"], ["interest", "Latin sum"], ["countess", "Latin comes"], ["storebought", "English buy"], ["efficient", "Latin facio"], ["justify", "Latin iustus"], ["hall", "Proto-Germanic hallō"]]) assert(at("English", w).some((i) => line(i).some((s) => plain(s) === plain(to))), w + " goes back to " + to + ": " + at("English", w).map((i) => line(i).join(" ← ")).join(" | "));
+  assert(!at("English", "thug").some((i) => line(i).some((s) => /^Proto-Indo/.test(s))), "thug is only perhaps akin to a root");
+  assert(at("French", "peut").some((i) => line(i).includes("French pouvoir")), "peut is a form of pouvoir");
+  // a word stands for its everyday meaning, and a doubt is said only of the step the dictionary doubts
+  { const D = (i) => J("graph", "n", Math.floor(i / info.chunk) + ".json")[i] || {}, ch = new Set(info.chief), says = (w) => { const i = info.chief.find((k) => info.langs[lang[k]] === "English" && labels[k].toLowerCase() === w); return i === undefined ? "" : D(i).sd || D(i).g || ""; };
+    for (const [w, re] of [["canada", /country in North America/], ["water", /inorganic compound/], ["rock", /naturally occurring/], ["saw", /past of see/], ["made", /past participle of make|past and past participle/], ["round", /ircular/], ["english", /England/]]) assert.match(says(w), re, w + " stands for: " + says(w));
+    const q = (w) => at("English", w).some((i) => D(i).q || D(i).hq); for (const w of ["jam", "puppy", "snug", "job", "donkey"]) assert(q(w), w + ": the dictionary says perhaps"); for (const w of ["podcast", "wig", "query", "cracked"]) assert(!q(w), w + ": the dictionary has no doubt");
+    for (const w of ["noch", "klar", "Platz", "genug"]) assert(at("German", w).length, w + " is written without its punctuation"); }
   // no word hangs from a bare ending (-os, -tiō); one that is a word in disguise (-graph, -φάγος) leads on to that word
   const end = (i) => /^[-‐]/.test(labels[i]), word = (i) => { for (let n = 0; i >= 0 && n < 40; i = par[i], n++) if (!end(i)) return true; return false; };
   for (let i = 0; i < par.length; i++) if (par[i] >= 0 && end(par[i]) && !end(i)) assert(word(par[i]), labels[i] + " hangs from the ending " + labels[par[i]]);

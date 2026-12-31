@@ -10,7 +10,8 @@
   "use strict";
   const K = window.Kit, { el, button } = K, RM = window.RootMap, SP = K.SP;
   const LANG = { fr: { name: "French", own: "Français" }, de: { name: "German", own: "Deutsch" } };
-  const get = (p) => fetch("reader/" + p + "?v=" + K.V.reader).then((r) => { if (!r.ok) throw new Error(p); return r.json(); });
+  const asking = new Set();   // requests not answered yet: "Try again" gives them up and asks anew
+  const get = (p) => { const c = new AbortController(); asking.add(c); return fetch("reader/" + p + "?v=" + K.V.reader, { signal: c.signal }).then((r) => { if (!r.ok) throw new Error(p); return r.json(); }).finally(() => asking.delete(c)); };
   // ---- grammar (scripts/build-grammar.py, PLAN-GRAMMAR.md): the dictionary's readings of each form in Learn's
   // texts, and a lemma's own forms (article and plural, separable split, principal parts) ----
   const GR = {};
@@ -280,7 +281,7 @@
   const SKIP_POS = /^(article|det|pron|prep|postp|conj|particle|contraction|intj|interfix|punct|num)/i;
   const CHECK_MAX_Z = 62;
   let checker = null;   // { lc → CartaCheck }, with the English it knows (reader/en.json)
-  function loadCheck() { return checker ? Promise.resolve() : get("en.json").catch(() => null).then((en) => { checker = window.CartaCheck(en); }); }
+  function loadCheck() { return checker ? Promise.resolve() : get("en.json").catch((e) => { if (e && e.name === "AbortError") throw e; return null; }).then((en) => { checker = window.CartaCheck(en); }); }
   // the same spelling with another origin (Weide 1 "pasture", Weide 2 "willow"): which one an
   // excerpt means isn't in the data, so the card shows them all and Check accepts any of them
   function homsOf(i) {
@@ -352,6 +353,8 @@
   // ---- state of the division ----
   let page, scroll, lc = null, st = null, cur = null, view = "landing", tapped = null, inlayOpen = false, checked = null;
   let tappedHere = new Set(), draftT = 0;
+  // on to another language: what you were writing is kept, and the old one's progress is let go before the new one's has loaded
+  function setLang(l) { if (l !== lc) { if (st && lc && view === "tr") keepDraft(); st = null; cur = null; checked = null; tapped = null; } lc = l; }
   const keepDraft = () => { clearTimeout(draftT); if (st && st.cur && lc) store(lc, st); };
   const tapHere = (K) => { tappedHere.add(K); st.tap = [...tappedHere]; };
   addEventListener("pagehide", () => { if (view === "tr") keepDraft(); });
@@ -387,7 +390,7 @@
 
   // ---- a shelf of works (Kafka): each piece, how far you are; tap one to read on from there ----
   async function shelf(l, W) {
-    view = "shelf"; lc = l; remember(); closeInlay(); stopSpeech();
+    setLang(l); view = "shelf"; remember(); closeInlay(); stopSpeech();
     const turn = ++turns; waiting("Loading…", () => shelf(l, W));
     let list;
     try { await load(l); list = await works(l, W.slug); } catch (e) { list = []; }
@@ -412,14 +415,14 @@
     scroll.scrollTop = 0;
   }
   async function readWork(l, W, id, again) {
-    lc = l; view = "tr"; const turn = ++turns; waiting("Loading…", () => readWork(l, W, id, again));
+    setLang(l); view = "tr"; const turn = ++turns; waiting("Loading…", () => readWork(l, W, id, again));
     try { await load(l); } catch (e) { if (turn === turns && view === "tr") stuck(() => readWork(l, W, id, again)); return; }
     if (turn !== turns || view !== "tr") return;
     st = loadState(l);
     if (!st || st.reset) { await translate(l, true); if (view === "tr") then = () => readWork(l, W, id, again); return; }   // placement first, then the story you chose
     st.wp = st.wp || {};
     const key = W.slug + "/" + id;
-    if (again) st.wp[key] = 0;
+    if (again) { st.wp[key] = 0; (st.wr = st.wr || {})[key] = Date.now(); if (st.wd) delete st.wd[key]; }   // wr: begun again then
     const same = st.work && st.work.slug === W.slug && st.work.id === id && st.cur && st.cur.wk === key;
     st.work = { slug: W.slug, id };
     if (!same) park();
@@ -456,15 +459,16 @@
   let slow = 0;
   function waiting(t, again) {
     clearTimeout(slow); page.classList.remove("ln-holed"); scroll.innerHTML = ""; const b = el("div", "block"), turn = turns; b.append(header(false), el("p", "note", t)); scroll.appendChild(b);
-    slow = setTimeout(() => { if (turn === turns && b.isConnected) b.append(el("p", "note", "This is taking a while. Are you online?"), button("btn", "Try again", again)); }, 12000);
+    slow = setTimeout(() => { if (turn === turns && b.isConnected) b.append(el("p", "note", "This is taking a while. Are you online?"), button("btn", "Try again", () => afresh(again))); }, 12000);
   }
+  function afresh(again) { ++turns; const old = [...asking]; asking.clear(); old.forEach((c) => c.abort()); setTimeout(again, 30); }   // the refusals land first, so nothing hangs on to the old request
   // nothing came: say so, with a way out and another try
   function stuck(again) {
     scroll.innerHTML = ""; const b = el("div", "block");
     b.append(header(false), el("p", "note", "Couldn’t load the excerpts. Are you online?"), button("btn", "Try again", again)); scroll.appendChild(b);
   }
   // English you went on mending after Check is the English that is kept with it
-  function mend() { const x = st.fin && st.tx && st.tx[st.tx.length - 1]; if (x && st.cur && x.t === st.cur.t && (st.draft || "").trim()) x.you = st.draft; }
+  function mend() { const x = st.fin && st.tx && st.tx[st.tx.length - 1]; if (x && st.cur && x.t === st.cur.t && (st.draft || "").trim() && x.you !== st.draft) { x.you = st.draft; x.m = Date.now(); } }
   // leaving an excerpt you haven't finished: it waits with your English (a paragraph of a work at its place, any other at the head of the queue)
   function park() {
     const c = st.cur; if (!c || !c.t) return; mend(); const mine = { dr: st.draft || "", tp: st.tap || [] };
@@ -476,7 +480,7 @@
 
   // ---- translate ----
   async function translate(l, inWork) {
-    view = "tr"; lc = l; remember();
+    setLang(l); view = "tr"; remember();
     const turn = ++turns; waiting("Loading…", () => translate(l, inWork));
     try { await Promise.all([load(lc), loadCheck()]); } catch (e) { if (turn === turns && view === "tr") stuck(() => translate(l, inWork)); return; }
     if (turn !== turns || view !== "tr") return;   // you closed it, or asked for something else, while it loaded
@@ -540,8 +544,9 @@
     const p = el("p", "ln-ex" + (q.t.length > 170 ? " ln-long" : "")); p.lang = lc;
     // while the keyboard is up a tap would first close it, the page would move, and the click would land on another word: take it as the finger lifts
     let down = null;
-    p.addEventListener("touchstart", (e) => { const t = e.touches[0]; down = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now(), w: e.target.closest(".ln-w") } : null; }, { passive: true });
-    p.addEventListener("touchend", (e) => { const t = e.changedTouches[0], d = down; down = null; if (!d || !d.w || !page.classList.contains("ln-typing") || Date.now() - d.t > 600 || Math.hypot(t.clientX - d.x, t.clientY - d.y) > 10) return; e.preventDefault(); d.w.click(); });
+    let slid = 0; p.addEventListener("scroll", () => { slid = Date.now(); }, { passive: true, capture: true });   // a touch that stops a scroll is no tap
+    p.addEventListener("touchstart", (e) => { const t = e.touches[0]; down = e.touches.length === 1 && Date.now() - slid > 90 ? { x: t.clientX, y: t.clientY, t: Date.now(), w: e.target.closest(".ln-w") } : null; }, { passive: true });
+    p.addEventListener("touchend", (e) => { const t = e.changedTouches[0], d = down; down = null; if (!d || !d.w || !page.classList.contains("ln-typing") || Date.now() - d.t > 600 || Math.hypot(t.clientX - d.x, t.clientY - d.y) > 10 || String(window.getSelection() || "")) return; e.preventDefault(); d.w.click(); });
     p.addEventListener("mousedown", (e) => { if (page.classList.contains("ln-typing") && e.target.closest(".ln-w")) e.preventDefault(); });
     let at = 0;
     q.w.forEach(([s, e, i, alt], k) => {
@@ -606,17 +611,19 @@
     };
     go(); requestAnimationFrame(go); setTimeout(go, 120); setTimeout(go, 350); setTimeout(go, 700);
   }
+  let footOf = null, footAt = 0;
   function foot() {
     const f = page.querySelector(".foot"); if (!f) return;
+    const now = (cur && cur.t) + (checked ? "|checked" : ""); if (now !== footOf) { footOf = now; footAt = Date.now(); }
     f.innerHTML = "";
     if (checked) {
       const leg = el("span", "ln-legend");
       leg.innerHTML = '<span class="ln-k ln-k-got">blue</span> you translated it · <span class="ln-k ln-k-miss">red</span> you missed it; you’ll see it again';
-      const n = button("btn go", "Next"); const at = Date.now(); n.addEventListener("click", () => { if (Date.now() - at < 700) return; stopSpeech(); next("read"); });   // it stands where Check was: a double click is not "next"
+      const n = button("btn go", "Next"); n.addEventListener("click", () => { if (Date.now() - footAt < 700) return; stopSpeech(); next("read"); });   // it stands where Check was: a double click is not "next"
       f.append(leg, n);
     } else {
       sayFull(); const ta = page.querySelector(".ln-you");
-      const sk = button("ln-skip sc", "Skip"); const at = Date.now(); sk.addEventListener("click", () => { if (Date.now() - at < 700) return; stopSpeech(); next("skip"); });
+      const sk = button("ln-skip sc", "Skip"); sk.addEventListener("click", () => { if (Date.now() - footAt < 700) return; stopSpeech(); next("skip"); });
       const c = button("btn go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
       f.append(sk, c);
     }
@@ -825,7 +832,7 @@
       (st.tx = st.tx || []).push({ a: cur.a || "", t: cur.t, you: text, got: r.got.length, n, d: Date.now() });
       if (st.tx.length > 300) st.tx.splice(0, st.tx.length - 300);
       st.fin = 1;
-    } else if (!restoring && st.tx && st.tx.length && st.tx[st.tx.length - 1].t === cur.t) st.tx[st.tx.length - 1].you = text;
+    } else if (!restoring && st.tx && st.tx.length && st.tx[st.tx.length - 1].t === cur.t && st.tx[st.tx.length - 1].you !== text) { st.tx[st.tx.length - 1].you = text; st.tx[st.tx.length - 1].m = Date.now(); }
     st.draft = text; st.checked = 1; save();
     foot();
   }
@@ -833,7 +840,7 @@
   // ---- quiz: the words you keep missing, in the sentence where you met them ----
   let quizWord = "";
   async function quiz(l) {
-    view = "quiz"; lc = l; remember(); closeInlay(); stopSpeech();
+    setLang(l); view = "quiz"; remember(); closeInlay(); stopSpeech();
     ++turns; waiting("Loading…", () => quiz(l));
     try { await load(lc); } catch (e) { if (view === "quiz") stuck(() => quiz(l)); return; }
     if (view !== "quiz" || lc !== l) return;
@@ -867,7 +874,7 @@
   }
   function toMap(i) { if (i >= 0) window.CartaDiv.swap(true, () => window.Carta.open(i)); }
   async function quizEn() {
-    view = "quiz"; lc = null; closeInlay(); stopSpeech(); page.classList.remove("ln-holed");
+    setLang(null); view = "quiz"; closeInlay(); stopSpeech(); page.classList.remove("ln-holed");
     scroll.innerHTML = '<div class="block"><p class="note">Finding ten words…</p></div>';
     const items = await window.CartaQuiz.english(); if (view !== "quiz" || lc) return;
     if (!items.length) { scroll.firstChild.firstChild.textContent = "Couldn’t load the words."; return; }

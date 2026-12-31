@@ -102,6 +102,7 @@
     // a word you are likely to mean: one with descendants, near the length you typed, of the four languages themselves
     function likely(i, n) { const f = RM.info(i); return Math.log2(1 + f.under) * 1.6 - (f.label.length - n) * 0.7 + (f.lang === (f.four && f.four.name) ? 2 : 0) + (f.four && f.four.lc !== "la" ? 4 : 0) - (/^[-*]|[- ]/.test(f.label) ? 3 : 0) - (/^\p{Lu}/u.test(f.label) && f.lang !== "German" ? 1.5 : 0); }
     const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); }, one = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);   // "constructor" is a word, not a property
+    const OWN = new Set("them him her us me his its my your our their whom whose this these those she he they we".split(" "));   // forms that are words in their own right
     async function find(raw) {
       // "water!", “water”, ﬁsh: the marks round a word and joined letters aren't part of it
       const typed = raw.normalize("NFKC").trim().replace(/^[^\p{L}\p{N}*'-]+|[^\p{L}\p{N}.'-]+$/gu, "");
@@ -144,8 +145,10 @@
       // one line per English spelling (the card tells its histories apart); other languages' namesakes differ in meaning
       const seen = new Set(), all = [];
       // the word as you spelled it, then the words it is a form of, then its namesakes; a rare namesake of a common word's form (mice "to be distracted", Goes) comes after that word; Füße is a form of Fuß before it is anything spelled fusse
-      const marks = /[^\x00-\x7f]/.test(typed), lit = (i) => !marks || RM.label(i).toLowerCase() === typed.toLowerCase(), first0 = only ? -1 : exact.findIndex(lit), little = (i) => byForm.length && !RM.chief(i) && RM.under(i) < 10 && byForm.some((j) => RM.info(j).isWord === RM.info(i).isWord && RM.under(j) * 0.5 > RM.under(i)), first = first0 >= 0 && little(exact[first0]) ? -1 : first0, top = first < 0 ? [] : [exact[first]], rest = exact.filter((i) => !top.includes(i));
-      for (const [i, form] of [...top.map((i) => [i, 0]), ...byForm.map((i) => [i, 1]), ...rest.map((i) => [i, 0]), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
+      const marks = /[^\x00-\x7f]/.test(typed), lit = (i) => !marks || RM.label(i).toLowerCase() === typed.toLowerCase(), at0 = only ? -1 : exact.findIndex(lit), lead = at0 >= 0 && RM.info(exact[at0]).isWord ? exact.findIndex((i) => lit(i) && RM.info(i).isWord && RM.chief(i) && (RM.label(i) === typed || !/^\p{Lu}{2,}$/u.test(RM.label(i)))) : -1, first0 = lead >= 0 ? lead : at0, little = (i) => RM.info(i).isWord && byForm.length && !RM.chief(i) && RM.under(i) < 10 && !OWN.has(q) && byForm.some((j) => RM.info(j).isWord && RM.under(j) * 0.5 > RM.under(i)), first = first0 >= 0 && little(exact[first0]) ? -1 : first0, top = first < 0 ? [] : [exact[first]], rest = exact.filter((i) => !top.includes(i));
+      // the word itself in a living language comes before what it could be a form of there (schon before schonen), and Latin forms come last
+      const tongue = (i) => (RM.info(i).four || {}).lc, alive = (i) => tongue(i) === "fr" || tongue(i) === "de", itself = rest.filter((i) => alive(i) && lit(i)), F1 = (a) => a.map((i) => [i, 1]), F0 = (a) => a.map((i) => [i, 0]);
+      for (const [i, form] of [...F0(top), ...F1(byForm.filter((i) => RM.info(i).isWord)), ...F0(itself), ...F1(byForm.filter(alive)), ...F0(rest.filter((i) => !itself.includes(i))), ...F1(byForm.filter((i) => !alive(i) && !RM.info(i).isWord)), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
       total = all.length; results = all.slice(0, 200); draw();
     }
     const said = () => total + (total === 1 ? " result" : " results");

@@ -162,6 +162,18 @@ T.room = async (p) => {
 T.forms = async (p) => {
   await goTo(p, "Search"); for (const [q, w] of [["goes", "go"], ["mice", "mouse"], ["Füße", "Fuß"], ["better", "better"], ["left", "left"], ["constructor", "constructor"], ["-ment", "-ment"]]) { await p.fill(".q input", q); await p.waitForFunction((w) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent === w; }, w).catch(() => assert.fail(q + " doesn't lead to " + w)); }
 };
+// short words of the other languages come before English oddities spelled the same; a word written small finds its capital
+T.order = async (p) => {
+  await goTo(p, "Search"); for (const [q, want] of [["der", /Deutsch/], ["mère", /^mèreFrançais/], ["schon", /^schonDeutsch/], ["petit", /Français/], ["spanish", /^Spanish/], ["canada", /^Canada/], ["water", /^waterEnglish/]]) {
+    await p.fill(".q input", ""); await p.fill(".q input", q); await p.waitForFunction((q) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent.toLowerCase().replace(/[^\p{L}]/gu, "").startsWith(q); }, q); await p.waitForTimeout(500);
+    const t = (await p.locator(".list .res").allTextContents()).slice(0, 2).join(" || "); assert.match(t, want, q + ": " + t); }
+};
+// from one language straight to another: the first one's excerpt and English don't come along
+T.switch = async (p) => {
+  await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); const de = await p.textContent(".ln-ex"); await p.fill(".ln-you", "German one"); await p.waitForTimeout(400); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(2) .big >> nth=0"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); assert.notStrictEqual(await p.textContent(".ln-ex"), de); assert.strictEqual(await p.inputValue(".ln-you"), ""); await p.fill(".ln-you", "French one"); await p.waitForTimeout(400); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForFunction((t) => (document.querySelector(".ln-ex") || {}).textContent === t, de); assert.strictEqual(await p.inputValue(".ln-you"), "German one");
+};
 T.offline = async (p) => {
   await p.evaluate(() => { const f = window.fetch; window.down = true; window.fetch = (u, ...a) => (window.down && /reader\/fr\/index/.test(u) ? Promise.reject(new TypeError("offline")) : f(u, ...a)); }); await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(2) .big"); await p.waitForSelector('.btn:has-text("Try again")');
   await p.evaluate(() => { window.down = false; }); await p.click('.btn:has-text("Try again")'); await p.waitForSelector(".ln-level"); await p.click(".phead .close"); await p.waitForSelector(".lrow");
@@ -170,7 +182,7 @@ T.offline = async (p) => {
 T.typing = async (p, wide) => {
   if (wide) return; await p.setViewportSize({ width: 844, height: 390 }); await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); await p.click(".ln-you");
   await p.evaluate(() => { document.querySelector(".app").classList.add("kb"); document.documentElement.classList.add("kb"); document.body.classList.add("kb"); document.documentElement.style.setProperty("--kb", "210px"); document.querySelector(".app").style.setProperty("--kb", "210px"); }); await p.waitForTimeout(300);
-  const r = await p.evaluate(() => ["ln-ex", "ln-you"].map((c) => { const b = document.querySelector("." + c).getBoundingClientRect(); return Math.min(b.bottom, 180) - Math.max(b.top, 0); })); assert(r.every((h) => h > 40), "excerpt and English both show: " + r);
+  const r = await p.evaluate(() => ["ln-ex", "ln-you"].map((c) => { const b = document.querySelector("." + c).getBoundingClientRect(); return (Math.min(b.bottom, 180) - Math.max(b.top, 0)) / Math.min(b.height, 40); })); assert(r.every((h) => h > 0.98), "excerpt and English both show: " + r);
 };
 T.saved = async (p) => {
   await p.evaluate(() => Carta.word("bridge")); await p.waitForFunction(() => /bridge/.test(document.querySelector("#callout").textContent)); await settled(p); await p.click("#callout .star");

@@ -350,11 +350,12 @@
       labStale = true; labCam.n++;
     } else {
       if (lab.style.transform) lab.style.transform = "";
-      drawLabels(ctr);
+      drawLabels(ctr, moving && labCam && Math.abs(k - 1) < 0.02);
       labCam = { ctr: ctr.slice(), s: cam.s, n: 0 };
       labStale = false;
     }
   }
+  let lettered = new Set();   // what is named now: dragging along, a name stays until it leaves the screen
   let labCam = null, labStale = false, lastInput = 0;
 
   // ---- labels (no overlaps: a screen-space occupancy grid) -----------------------
@@ -391,7 +392,7 @@
       uc.fillStyle = g; uc.beginPath(); uc.arc(cx, cy, R * 1.04, 0, 7); uc.fill();
     }
   }
-  function drawLabels(ctr) {
+  function drawLabels(ctr, hold) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const sx = (x) => (x - ctr[0]) * cam.s + W / 2, sy = (y) => (y - ctr[1]) * cam.s + H / 2;
@@ -512,8 +513,9 @@
         const w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * fs * 1.25;
         let x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
         const over = (x, v) => G.regions.some((Q) => Q !== R && Math.hypot(Math.max(0, Math.abs(sx(Q.x) - x) - w / 2), Math.max(0, Math.abs(sy(Q.y) - v) - h / 2)) < Q.r * cam.s - 2);
-        if (open && over(x, y0)) { const x1 = [0.12, 0.24, 0.36, 0.48].flatMap((d) => [x - d * w, x + d * w]).find((q) => q > w / 2 + 6 && q < W - w / 2 - 6 && !over(q, y0)); if (x1 != null) x = x1; else { const dip = rr * rr - (w / 2 + 4) ** 2; if (dip < 0) continue; y0 = Math.max(insets.top + h / 2 + 6, cy - Math.sqrt(dip) + h / 2 + 4); x = cx; if (y0 > cy || x < w / 2 + 6 || x > W - w / 2 - 6) continue; } }   // to one side, off its neighbours; no room there: inside, at the top of its own ground
-        if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr + h) continue;
+        let inside = null; if (open && over(x, y0)) { const x1 = [0.12, 0.24, 0.36, 0.48].flatMap((d) => [x - d * w, x + d * w]).find((q) => q > w / 2 + 6 && q < W - w / 2 - 6 && !over(q, y0)); if (x1 != null) x = x1; else { const dip = rr * rr - (w / 2 + 4) ** 2; if (dip < 0) inside = [[cx, cy]]; else { const lo = Math.max(insets.top + h / 2 + 6, cy - Math.sqrt(dip) + h / 2 + 4), hi = Math.min(H - insets.bottom - h / 2 - 6, cy + Math.sqrt(dip) - h / 2 - 4); inside = [0, 0.15, 0.3, 0.5, 0.75, 1].map((k) => lo + (hi - lo) * k).flatMap((v) => { const half = Math.sqrt(Math.max(0, rr * rr - (Math.abs(v - cy) + h / 2) ** 2)) - w / 2; const a = Math.max(w / 2 + 6, cx - half), b = Math.min(W - w / 2 - 6, cx + half); return half < 0 || a > b || hi < lo ? [] : [[Math.max(a, Math.min(b, cx)), v]]; }); }
+          const at = inside.find(([p, q]) => !over(p, q)); if (!at) continue; [x, y0] = at; } }   // to one side, off its neighbours; no room there: inside, at the top of its own ground
+        if (!inside && (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr + h)) continue;
         // beside its own middle if a bigger group's name is there already
         const y = (open ? [y0] : [y0, y0 - h * 1.1, y0 + h * 1.1]).find((v) => Math.hypot(x - cx, v - cy) <= rr + (open ? h : 0) && free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3) && (open || !over(x, v))); if (y == null) continue;   // and never on somebody else's ground
         take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
@@ -578,7 +580,8 @@
       if (B) texts.push([font(itB, f2), B, s[0] + (w - w2) / 2, s[1] + f1 * 1.15 + f2 * 0.5, `rgba(${ink},${0.68 * a})`]);
       return true;
     };
-    for (const i of cand) {
+    const keep = hold ? cand.filter((i, n) => n < lit.length || lettered.has(i)) : [], now = new Set();
+    for (const i of hold ? keep.concat(cand) : cand) {
       if (placed >= max) break;
       if (seen.has(i)) continue; seen.add(i);
       const x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]);
@@ -588,7 +591,7 @@
       if (!isLit && !shown(i)) continue;
       const isWord = G.bit[G.lang[i]] > 0;          // the four languages upright, every older form in italic
       const big = isLit && i === focus.idx;
-      if (!isLit && G.names.has(i)) { if (headLabel(i, x, y, heads.get(i) || 0)) placed++; continue; }
+      if (!isLit && G.names.has(i)) { if (headLabel(i, x, y, heads.get(i) || 0)) { placed++; now.add(i); } continue; }
       const fs = big ? 15 * FS : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS;
       const txt = G.labels[i];
       ctx.letterSpacing = "0.01px";   // any spacing at all switches off the italic's swash ligatures, which garble old spellings
@@ -600,7 +603,7 @@
       const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
       // a lit word is never cut by the edge of the screen: it moves to where it fits, above or below its dot if need be
       if (isLit && w < W - 8) { const x0 = Math.max(4, Math.min(W - 4 - w, x - w / 2)); spots.push([x0, y - pr - fs - 1, x0 + w, y - pr], [x0, y + pr, x0 + w, y + pr + fs + 1]); for (let k = spots.length - 1; k >= 0; k--) if (spots[k][0] < 3 || spots[k][2] > W - 3) spots.splice(k, 1); }
-      if (!isLit && x > 0 && x < W && w < W / 2) { const whole = spots.filter((s) => s[0] >= 3 && s[2] <= W - 3); if (whole.length) spots.splice(0, 3, ...whole); }   // nor is any word cut whose dot is on the screen
+      if (!isLit && x > 0 && x < W && w < W - 8) { const x0 = Math.max(4, Math.min(W - 4 - w, x - w / 2)); if (w >= W / 2) spots.push([x0, y - pr - fs - 1, x0 + w, y - pr], [x0, y + pr, x0 + w, y + pr + fs + 1]); const whole = spots.filter((s) => s[0] >= 3 && s[2] <= W - 3); if (whole.length) spots.splice(0, spots.length, ...whole); }   // nor is any word cut whose dot is on the screen
       let ok = null;
       if (cam.s >= READ_ZOOM && !isLit && !free(x - dr, y - dr, x + dr, y + dr)) continue;
       for (const s of spots) if (free(s[0], s[1], s[2], s[3])) { ok = s; break; }
@@ -611,7 +614,7 @@
       const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1);
       if (cam.s >= READ_ZOOM) drawDot(x, y, dr, i, isLit ? 1 : a); // a named dot at full strength
       texts.push([ctx.font, txt, ok[0], (ok[1] + ok[3]) / 2, `rgba(${ink},${a})`]);
-      placed++;
+      placed++; now.add(i);
       // up close the map reads like the dictionary: a one-line meaning under the label
       if (!focus && cam.s > GLOSS_ZOOM && placed < 60) {
         const g = glossOf(i);
@@ -626,6 +629,7 @@
         }
       }
     }
+    lettered = now;
     // a soft halo keeps text legible over dots and lines
     ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.lineJoin = "round";
     for (const [f, t, x, y, col] of texts) { ctx.font = f; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); }
@@ -824,7 +828,7 @@
         samples = [];
       }
       if (pts.size === 1) { const [p] = [...pts.values()]; start = { x: p[0], y: p[1], cx: cam.x, cy: cam.y, t: performance.now() }; return; }
-      if (spent) { start = null; return; }
+      if (spent) { start = null; if (e.type === "pointerup") { const r = glc.getBoundingClientRect(); tapped = { t: performance.now(), x: e.clientX - r.left, y: e.clientY - r.top, hit: true }; } return; }   // nor is a second tap straight after it
       if (was && start && !moved && performance.now() - start.t < 450 && e.type === "pointerup") {
         if (labStale) { lastInput = 0; draw(); } // names still riding a transform: place them before hit-testing
         const r = glc.getBoundingClientRect();
@@ -1002,7 +1006,7 @@
       const put = (map, k, i) => { const j = map.get(k); if (j == null || outranks(i, j)) map.set(k, i); };
       if (li >= 0) for (let i = 0; i < G.N; i++) if (G.lang[i] === li) { put(m.exact, G.labels[i], i); put(m.lower, G.labels[i].toLowerCase(), i); }
     }
-    return m.exact.get(w) ?? m.lower.get(String(w).toLowerCase()) ?? -1;
+    const x = m.exact.get(w), y = m.lower.get(String(w).toLowerCase()); return y != null && y !== x && G.chief.has(y) && langName === "English" && w === String(w).toLowerCase() && !(x != null && /^\p{Lu}{2,}$/u.test(G.labels[y])) ? y : x ?? y ?? -1;   // spanish is Spanish, not "to subject to spanishing"; but qv is not QV
   };
   RM.chief = (i) => G.chief.has(i);
   RM.find = function (w) { return RM.findIn("English", w); };
