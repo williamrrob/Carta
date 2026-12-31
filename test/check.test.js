@@ -21,3 +21,5 @@ assert.deepStrictEqual(C.judge([{ id: 1, senses: ["country; state"], noun: true 
 for (const [s, m] of [["to have", "he's gone"], ["to fear", "he was afraid"], ["police officer; policeman", "a cop"], ["furniture", "the furnishings"], ["head", "his haed hurt"], ["to receive", "she recieved it"], ["also, too, as well", "she came as well"]]) assert.strictEqual(mark(s, m, s), "got", m + " says " + s);
 console.log("Check marks meaning, not wording.");
 assert.strictEqual(mark("make-up; makeup", "her make-up ran", "her makeup ran"), "got"); assert.strictEqual(mark("to precede", "he went ahead of her", "he preceded her"), "got"); assert.strictEqual(mark("implicit", "it was implied", "it was implicit"), "got");
+for (const [s, m] of [["poor", "a bad man"], ["to follow", "he obeyed them"], ["before", "the past year"], ["time", "an hour"], ["to want", "he needed it"], ["cross", "he was angry"], ["to fall", "the autumn"], ["head", "the leader"]]) assert.strictEqual(mark(s, m, s), "missed", m + " doesn't say " + s);
+assert.strictEqual(mark("bad", "a poor result", "a bad result"), "got", "bad may be poor");

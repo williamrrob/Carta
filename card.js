@@ -248,7 +248,7 @@
     } else if (full.s && !ab) mean.append(entrySenses(full.s));
     else if ((d.g || (d.o && d.sd)) && !ab) mean.append(el("p", "sense", d.g || d.sd));
     if (rec && rec.rel && rec.rel.l) { const j = RM().find(rec.rel.l), p = el("p", "run"); p.append(text((rec.rel.t || "from") + " "), j >= 0 ? link(j, go) : text(rec.rel.l)); mean.append(p); }
-    if (rec && rec.s && rec.s.length) mean.append(words("Synonyms", rec.s, go));
+    if (rec && rec.s && rec.s.length && (!d.f || mine[0] === rec.d[0])) mean.append(words("Synonyms", rec.s, go));
     if (rec && rec.a && rec.a.length) mean.append(words("Opposites", rec.a, go));
     if (rec && rec.vars && rec.vars.length) mean.append(words("Also spelled", rec.vars, go));
     const twins = RM().spelledAlike(i).filter((j) => j !== i && RM().info(j).parent >= 0);
@@ -259,7 +259,8 @@
     }
     if (mean.firstChild) card.append(mean);
     // where it came from
-    const line = await lineage(i, d, { e: full.e || (!d.o && rec && rec.e) }, go), own = full.e || (!d.o && rec && rec.e), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
+    // a point with an entry of its own (d.f) shows that entry's history or none: WASP isn't "from Old English wæsp"
+    const own = d.f ? full.e : !d.o && rec && rec.e, line = await lineage(i, d, { e: own }, go), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
     let more = null;
     if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); {
       // some set out their cognates as a bulleted list, which arrives as one run of text with stars

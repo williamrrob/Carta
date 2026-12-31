@@ -127,15 +127,19 @@
     return out;
   }
   const APART = new Set(["plant animal", "plants animal", "plant animals", "plants animals", "good familiar", "say converse", "good well", "sky blue", "end complete"]);   // listed as near words, but one is no answer for the other
+  // near words that would be the wrong answer: the dictionary's word, then what it isn't (pauvre "poor" isn't bad, though bad may be poor; temps "time" isn't an hour)
+  const NOT = new Set("poor>bad follow>obey right>just before>past own>possess too>also still>but lunch>dinner want>need need>want time>hour night>evening body>corpse head>leader case>box receive>accept little>small play>joke cross>angry fall>autumn lie>falsehood lying>falsehood lay>falsehood laid>falsehood light>lamp bear>carry part>separate draw>sketch".split(" "));
   function CartaCheck(en) {
     const syn = (en && en.s) || {}, has = (w) => Object.prototype.hasOwnProperty.call(syn, w), vocab = new Set(((en && en.v) || "").split(" "));
     const real = (w) => { for (const f of forms(w)) if (has(f) || vocab.has(f)) return true; return false; };
     const synMemo = new Map(), plain = (w) => (/[a-z]{3}ness$/.test(w) ? [w.replace(/iness$/, "y").replace(/ness$/, "")] : []), syns = (w) => { let s = synMemo.get(w); if (!s) { s = new Set(); for (const f of [...forms(w), ...plain(w)]) if (has(f)) for (const x of syn[f].split(" ")) s.add(x); synMemo.set(w, s); } return s; };
     const wide = (w) => (syn[w] || "").split(" ").length > 14;   // go, run, make: a word of many meanings has synonyms for each, so both must name the other
     function same(u, g, adj, loose, free, noun) {
-      const U = forms(u), G = forms(g); for (const x of U) if (G.has(x)) return true;
+      const U = forms(u), G = forms(g); if (u !== g && !U.has(g)) for (const y of [g, ...G]) if (NOT.has(y + ">" + u)) return false;   // fell isn't autumn, though autumn is the fall
+      for (const x of U) if (G.has(x)) return true;
       if (adj) for (const x of compared(u)) if (G.has(x)) return true;
       if (u.length >= 5 && g.length >= 4 || g.length >= 5 && u.length >= 4) { const a = root(u), b = root(g); if (a.length >= 4 && a === b && no(u) === no(g)) return true; }
+      if ([...G].some((y) => [...U].some((x) => NOT.has(y + ">" + x)))) return false;
       if (ALIKE[g] && [...U].some((x) => ALIKE[g].has(x))) return true;
       if (SMALL.has(u) || SMALL.has(g)) return false;
       if (noun && /^(?:say|says|said|saying|went|did|done|got|made|took|came|gave)$/.test(u)) return false;   // "state" is said, but the state (Land) isn't

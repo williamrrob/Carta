@@ -200,7 +200,7 @@ function addRecord(r) {
   if (!gotRel && r.x && !x.rels) x.prose = r.x.slice(0, 400);   // where it came from is said first; the rest compares cognates
   // letters stand for what the entry says first: CD is the compact disc, whatever its verb is short for ("Initialism of cross-dress")
   { const caps = r.l === "en" && /^\p{Lu}[\p{Lu}\d&.]+$/u.test(r.w), m = caps && x.pn === 1 && !r.ao && /^(?:Initialism|Abbreviation|Acronym) of (?:the )?([^,;:(“.]+)/.exec(r.g || "");
-    if (m) x.ao = nfc(m[1].trim()); else if (r.ao && !x.ao && !(caps && x.pn > 1)) x.ao = nfc(r.ao); }
+    if (m) x.ab = x.ao = nfc(m[1].trim()); else if (r.ao && !x.ao && !(caps && x.pn > 1)) x.ao = nfc(r.ao); }
   if (r.mf && !x.mf) x.mf = nfc(r.mf);
   x.lcode = r.l;
 }
@@ -292,7 +292,8 @@ const stat = { exact: 0, rule: 0, bare: 0, ambiguous: 0, ambiguousAffix: 0, ambi
 // A form without a page stands once for each word it spells: Old French deu "due" (from dēbitus) is not deu "god" (from deus).
 // next: what the text citing it says it comes from; pi: the entry whose list of descendants it is in
 // the namesake meant where its page and the text give the rules nothing to go by (checked by eye)
-const NAMESAKE = { "English|maria|mare": /dark plain/, "Middle English|dees|de": "dé", "Old French|des|de": "dé", "Old French|contesse|conte": /form of comte/, "Old French|burel|*bure": null, "Middle English|hey|*hē": null, "English|hey|*hē": null, "Middle English|hey|hē": null,
+const NAMESAKE = { "English|fine|fin": ["fyn", /^fine/], "English|lease|*lesen": null, "English|rap|rap": null, "German|wann|wanne": null, "English|ad in|ad": /^Advantage/, "English|ad out|ad": /^Advantage/, "English|*|ad": /advertisement/,
+  "English|maria|mare": /dark plain/, "Middle English|dees|de": "dé", "Old French|des|de": "dé", "Old French|contesse|conte": /form of comte/, "Old French|burel|*bure": null, "Middle English|hey|*hē": null, "English|hey|*hē": null, "Middle English|hey|hē": null,
   // *gʰel- on its page is "to call"; glass is of "to shine", geld of "to cut"
   // the dictionary names the word, not which of those so spelled; and a slip of its own (Middle French sud "from Old French nort", which is north)
   "French|outrer|outre": /as well as|beyond/, "French|mater|mat": /checkmate/, "German|Enkelin|Enkel": /grandchild/, "German|oral|os": /mouth/, "French|tendance|tendre": /tighten/, "English|Vermont|ver": "vert", "Middle French|sud|nort": "sud", "Latin|contamino|*tāmen": null, "Latin|contāminō|*tāmen": null,
@@ -324,7 +325,7 @@ function otherwise(ref, cands, c) { if (!ref.g) return false; const W = words(re
 // lēx and lēgem, vōx and vōcem: one noun by its nominative and by its accusative
 const oneNoun = (a, b) => { const acc = /em$/.test(a) ? a : /em$/.test(b) ? b : null, nom = acc === a ? b : a; if (!acc || /em$/.test(nom)) return false; const st = acc.slice(0, -2); return st.length > 1 && (nom === st + "s" || nom === st + "is" || nom === st + "es" || (/[cg]$/.test(st) && nom === st.slice(0, -1) + "x") || (/ic$/.test(st) && nom === st.slice(0, -2) + "ex") || (/[td]$/.test(st) && nom === st.slice(0, -1) + "s") || (/on$/.test(st) && nom === st.slice(0, -1)) || (/in$/.test(st) && nom === st.slice(0, -2) + "o")); };
 function resolve(ref, ctx, count) {
-  { const k = ctx && ctx.f && NAMESAKE[ctx.f + "|" + ctx.w + "|" + ref.t]; if (typeof k === "string") ref = { ...ref, t: k, d: null }; else if (k === null) { const key = famOfRef(ref) + "|" + nfc(cited(ref.t)); let b = setApart.get(key); if (b === undefined) { b = N.length; N.push({ f: famOfRef(ref), t: nfc(cited(ref.t)), labels: new Map([[famOfRef(ref), 1]]), forms: new Map([[nfc(ref.t), 1]]), apart: 1 }); setApart.set(key, b); } return b; } else if (k) { const j = ((byTitle.get(famOfRef(ref)) || new Map()).get(nfc(cited(ref.t))) || []).find((j) => k.test(N[j].g || "")); if (j !== undefined) return j; } }
+  { let k = ctx && ctx.f && NAMESAKE[ctx.f + "|" + ctx.w + "|" + ref.t]; if (k === undefined && ctx && ref.t === "ad" && famOfRef(ref) === "English" && !ref.g) k = NAMESAKE[ctx.f + "|*|ad"]; if (Array.isArray(k)) { ref = { ...ref, t: k[0], d: null }; k = k[1]; } if (typeof k === "string") ref = { ...ref, t: k, d: null }; else if (k === null) { const key = famOfRef(ref) + "|" + nfc(cited(ref.t)); let b = setApart.get(key); if (b === undefined) { b = N.length; N.push({ f: famOfRef(ref), t: nfc(cited(ref.t)), labels: new Map([[famOfRef(ref), 1]]), forms: new Map([[nfc(ref.t), 1]]), apart: 1 }); setApart.set(key, b); } return b; } else if (k) { const j = ((byTitle.get(famOfRef(ref)) || new Map()).get(nfc(cited(ref.t))) || []).find((j) => k.test(N[j].g || "")); if (j !== undefined) return j; } }
   if (ref.at !== undefined) return ref.at;
   const fam = famOfRef(ref);
   // a root told apart from its namesakes by a word in brackets: "*telh₂- (bear)"
@@ -823,6 +824,7 @@ function build() {
         if (N[c].say && N[c].say.length > 12 && !/^See (?:the )?(?:etymology|above|main entry|there)/i.test(N[c].say) && !skel(N[c].say).includes(skel(x.t))) continue;
         if (cs.length > 1 && cs.some((q) => q !== c && (own.get(q) || new Map()).has(i))) continue;
         const sc = lcp(N[c].t, x.t), b = dvBest.get(c);
+        if (N[c].ab && !skel(N[c].ab).includes(skel(x.t))) continue;   // ATM is the cash machine before it is anything of mouth's
         if (N[c].say && UNSURE.test(N[c].say.slice(0, 40))) continue;   // its own page says nobody knows (putus)
         if (!b || sc > b[1]) dvBest.set(c, [i, sc]);
       }

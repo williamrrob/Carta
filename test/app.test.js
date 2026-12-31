@@ -59,7 +59,17 @@ T.wordbox = async (p) => {
   assert.strictEqual(await out(), false, "from a word there is");
   for (const w of ["water", "make", "south", "hospital", "house"]) { await p.evaluate((w) => Carta.word(w), w); await p.waitForTimeout(1200); await settled(p); assert(await p.evaluate(() => RootMap.named(Carta.at())), w + " is named where you stand"); }
   await p.evaluate(() => CartaDiv.go("Search")); await p.waitForSelector(".q input"); await p.fill(".q input", "definately"); await p.waitForFunction(() => /Close to it/.test(document.querySelector(".count").textContent)); assert.match(await p.textContent(".res"), /definitely/);
-  for (const [q, re] of [["das", /Deutsch/], ["est", /être/], ["1st", /first/]]) { await p.fill(".q input", q); await p.waitForTimeout(900); assert.match(await p.textContent(".res"), re, q); }
+  for (const [q, re] of [["das", /Deutsch/], ["est", /être/], ["1st", /first/], ["21st", /twenty-first|first/], ["wierd", /weird/], ["sychology", /psychology/]]) { await p.fill(".q input", q); await p.waitForTimeout(900); assert.match(await p.textContent(".res"), re, q); }
+};
+// a word in capitals keeps to its own history; Back undoes a pinch or a wheel; the chart fits again after the phone turned elsewhere
+T.own = async (p, wide) => {
+  await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => { CartaDiv.go("Explore"); Carta.home(); }); await settled(p);
+  const url = p.url().split("#")[0], whole = () => p.evaluate(() => RootMap.whole());
+  await p.mouse.move(200, 400); for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(40); } await settled(p); await p.waitForTimeout(600); assert.strictEqual(await whole(), false, "the wheel goes in");
+  await p.goBack(); await p.waitForTimeout(1200); await settled(p); assert(p.url().startsWith(url) && await whole(), "Back returns to the whole chart, not out of Carta");
+  await p.evaluate(() => CartaDiv.go("Search")); await p.waitForTimeout(300); const v = p.viewportSize(); await p.setViewportSize({ width: v.height, height: v.width }); await p.waitForTimeout(300);
+  await p.evaluate(() => CartaDiv.go("Explore")); await p.waitForTimeout(400); await settled(p); assert(await whole(), "the chart fits the turned screen"); await p.setViewportSize(v); await p.waitForTimeout(400);
+  await p.evaluate(() => { Carta.open(RootMap.findIn("English", "WASP")); Carta.setSheet("full"); }); await p.waitForSelector(".card"); await p.waitForTimeout(600); const t = await p.textContent(".card"); assert(/White Anglo-Saxon/.test(t) && !/wappes/.test(t), "WASP isn't the insect's history");
 };
 // getting about: a tap goes one level in (group of languages → family → word), empty paper lets go, the map can't be lost
 T.navigation = async (p, wide) => {
@@ -180,7 +190,7 @@ T.story = async (p) => {
   await p.fill(".ln-you", "Half of three"); await p.waitForTimeout(400); await p.click(".phead .close");
   await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); await p.click(".phead .close");   // elsewhere meanwhile, so the paragraph waits
   await other("s.wp[x] = 4", key); await story(); await p.waitForFunction(() => /3 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "your English comes back with its paragraph");
-  await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForTimeout(200); assert.match(await p.textContent(".ln-skip"), /drop your English/); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "Skip asks before it drops what you wrote"); await p.click(".ln-skip"); await p.waitForFunction(() => /5 of/.test((document.querySelector(".ln-src") || {}).textContent));   // then on from where the other device got to
+  await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForTimeout(200); assert.match(await p.textContent(".ln-skip"), /drop your English/); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "Skip asks before it drops what you wrote"); await p.click(".ln-skip"); await p.waitForTimeout(500); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "a double tap is no answer"); await p.click(".ln-skip"); await p.waitForFunction(() => /5 of/.test((document.querySelector(".ln-src") || {}).textContent));   // then on from where the other device got to
   await other("s.wp[x] = 0; (s.wr = s.wr || {})[x] = Date.now() + 5", key); await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction(() => /1 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual((await st()).wp[key], 0, "begun again there, begun again here");
 };
 // a new level keeps what you were writing; a device with no room left says so and forgets nothing while Carta is open

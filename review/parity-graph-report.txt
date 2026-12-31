@@ -1,19 +1,19 @@
 1. Points per language (all points / drawn)
    language   old map              new map
-   en          498438 / 404306      498458 / 453584
-   fr          106870 / 67182       106873 / 80867
-   de          111244 / 94477       111246 / 96991
-   la           59729 / 50826        68233 / 58418
-   other       177945 / 176544      169427 / 169334
-   (new map total 954237 points, 793392 drawn after the layout's phrase rule; old 954226)
+   en          498458 / 404337      498457 / 453582
+   fr          106873 / 67187       106873 / 80867
+   de          111246 / 94478       111246 / 96991
+   la           59741 / 50868        68233 / 58418
+   other       177919 / 176522      169428 / 169335
+   (new map total 954237 points, 793391 drawn after the layout's phrase rule; old 954237)
    English dictionary entries not on the map (no page in words/, not an ancestor): 417415; kept as ancestors: 20885
-   per-language detail: {"ancestors":{"points":169427,"drawn":169334,"entries":77711,"folded":0,"quiet":0,"unconnected":0},"en":{"points":498312,"drawn":453584,"entries":491812,"folded":350795,"quiet":17485,"unconnected":30161},"fr":{"points":106873,"drawn":80867,"entries":92664,"folded":49641,"quiet":885,"unconnected":25316},"de":{"points":111246,"drawn":96991,"entries":100339,"folded":68293,"quiet":471,"unconnected":13862},"la":{"points":68233,"drawn":58418,"entries":41340,"folded":36816,"quiet":14,"unconnected":9803}}
+   per-language detail: {"ancestors":{"points":169428,"drawn":169335,"entries":77707,"folded":0,"quiet":0,"unconnected":0},"en":{"points":498311,"drawn":453582,"entries":491812,"folded":350790,"quiet":17485,"unconnected":30162},"fr":{"points":106873,"drawn":80867,"entries":92664,"folded":49641,"quiet":885,"unconnected":25316},"de":{"points":111246,"drawn":96991,"entries":100339,"folded":68293,"quiet":471,"unconnected":13862},"la":{"points":68233,"drawn":58418,"entries":41340,"folded":36816,"quiet":14,"unconnected":9803}}
 
-2. Citations: exact 2724716 · by a language rule 233069 · bare 536201 · ambiguous 158020 (affixes 61499, words 96521)
-   homographs 509678: by id 80132, by Descendants list 0, by gloss 0, affix by what it forms 0, by part of speech 0; Descendants-tree items ambiguous 16227
+2. Citations: exact 2724676 · by a language rule 233068 · bare 536201 · ambiguous 157987 (affixes 61499, words 96488)
+   homographs 509641: by id 80132, by Descendants list 0, by gloss 0, affix by what it forms 0, by part of speech 0; Descendants-tree items ambiguous 16227
 
 3. Of the 12000 starting words, 11999 (100.0%) reach an ancestor at least as old as before;
-   11953 (99.6%) have a primary line at least as many steps long. 0 are missing from the new map.
+   11998 (100.0%) have a primary line at least as many steps long. 0 are missing from the new map.
 
 4. Checks
    PASS  *h₃reǵ- is one family — 1 PIE point(s) [Proto-Indo-European|h₃reǵ-]; descend from it: Latin rēx ✓, Latin regō ✓, English right ✓, German recht ✓, English regal ✓

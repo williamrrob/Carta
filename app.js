@@ -102,7 +102,7 @@
   function leave() { if (at < 0) return; token++; at = -1; here = past.length; stepped = 0; caption(null); setSheet("none"); RM.setTrail(null); RM.setMarks(null); RM.clearFocus(); }
   const canBack = () => here > 0 && past.length > 0, canFwd = () => here < past.length - 1;
   function back() { if (canBack()) { here = Math.min(here, past.length) - 1; open(past[here], { keep: 1 }); } }
-  const canOut = () => at >= 0 || RM.level() > 0; let wasOut = false;   // at the whole chart there is nowhere further out
+  const canOut = () => at >= 0 || RM.level() > 0 || !RM.whole(); let wasOut = false;   // at the whole chart there is nowhere further out
   function fwd() { if (canFwd()) { here++; open(past[here], { keep: 1 }); } }
   // step out: the word → its family → its group of languages → the whole chart
   let stepped = 0;

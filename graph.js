@@ -626,7 +626,7 @@
       take(ok[0] - 2, ok[1], ok[2] + 2, ok[3]);
       take(x - pr, y - pr, x + pr, y + pr);
       labelHits.push([ok[0] - 4, ok[1] - 4, ok[2] + 4, ok[3] + 4, i]);
-      const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1) * [1, 0.74, 0.52][st];
+      const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1) * (isLit ? [1, 0.86, 0.72] : [1, 0.74, 0.52])[st];   // on your word's line the steps between stay clearer than the words around it
       if (cam.s >= READ_ZOOM) drawDot(x, y, dr, i, isLit ? 1 : a); // a named dot at full strength
       texts.push([ctx.font, txt, ok[0], (ok[1] + ok[3]) / 2, `rgba(${ink},${a})`]);
       placed++; now.add(i);
@@ -1112,6 +1112,7 @@
   };
   // how far in you are, with nothing chosen: 0 the whole chart, 1 a language group, 2 closer
   RM.level = function () { if (!G || cam.s <= fitScale() * 1.15) return 0; const R = RM.regionOf(-1), s = R ? Math.min(W - aim.left - aim.right, H - aim.top - aim.bottom) / (2 * R.r) * 0.95 : 0; return cam.s <= Math.max(s, fitScale()) * 1.15 ? 1 : 2; };
+  RM.whole = function () { const f = G ? fitScale() : 0; return !G || !(f > 0) || (Math.abs(cam.s / f - 1) < 0.05 && Math.abs(cam.x * f) < 24 && Math.abs(cam.y * f) < 24); };   // the whole chart, in the middle
   RM.zoom = function (k, dx, dy) {   // steps add up while a key is held
     if (!G) return; const from = anim && anim.step ? { x: anim.x1, y: anim.y1, s: anim.s1 } : cam;
     const s = Math.max(fitScale() * 0.7, Math.min(80, from.s * (k || 1))), p = within(from.x + (dx || 0) * W / from.s, from.y + (dy || 0) * H / from.s, s), q = flyTo(p[0], p[1], s, 220);

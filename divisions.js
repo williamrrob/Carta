@@ -55,12 +55,12 @@
     placeMap();
   }
 
-  const save = (k) => { if (RM.loaded()) scenes[k] = { map: RM.scene(), at: Carta.at() }; };
+  const save = (k) => { if (RM.loaded()) scenes[k] = { whole: Carta.at() < 0 && RM.whole(), map: RM.scene(), at: Carta.at() }; };
   // put a page's map back as it was, with its word and callout
   async function restore(k) {
     const sc = scenes[k]; if (!sc) { if (k === "Explore") Carta.home(); return; }
     if (sc.at !== Carta.at()) { if (sc.at >= 0) await Carta.open(sc.at, { keep: 1, sheet: "callout", still: 1 }); else Carta.home(); }
-    RM.setScene(sc.map, 0);
+    if (sc.whole) RM.overview(0); else RM.setScene(sc.map, 0);   // the phone may have turned meanwhile: the whole chart is fitted again
   }
   function go(n) {
     if (!NAMES.includes(n)) return;
@@ -107,17 +107,21 @@
     const HOME = { der: "de", est: "FR" };   // der is also a clipped French dernier; est is a form of être long before it is the east
     const OWN = new Set("them him her us me his its my your our their whom whose this these those she he they we".split(" "));   // forms that are words in their own right
     // what a shortened form is made of: we're, wasn't, 'tis
-    const SHORT = { "won't": "will not", "can't": "can not", "shan't": "shall not", "ain't": "be not", "'tis": "it be", "'twas": "it be", "'twere": "it be", "'twill": "it will", "w/o": "without" }, NTH = "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" "), AFTER = { re: "be", ve: "have", ll: "will", d: "would", m: "be", s: "be" };
+    const SHORT = { "won't": "will not", "can't": "can not", "shan't": "shall not", "ain't": "be not", "'tis": "it be", "'twas": "it be", "'twere": "it be", "'twill": "it will", "w/o": "without" }, NTH = "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(" "), TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" "), AFTER = { re: "be", ve: "have", ll: "will", d: "would", m: "be", s: "be" };
     function shortened(q) {
-      if (SHORT[q]) return SHORT[q].split(" "); let m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(q); if (m) return NTH[+m[1]] ? [NTH[+m[1]]] : []; m = /^(\w+)n't$/.exec(q); if (m) return [({ was: "be", were: "be", is: "be", are: "be", has: "have", had: "have", does: "do", did: "do" })[m[1]] || m[1], "not"];
+      if (SHORT[q]) return SHORT[q].split(" "); let m = /^(\d{1,2}|100|1000)(?:st|nd|rd|th)$/.exec(q); if (m) { const k = +m[1], t = TENS[Math.floor(k / 10) - 2]; return k === 100 ? ["hundredth"] : k === 1000 ? ["thousandth"] : NTH[k] ? [NTH[k]] : k % 10 ? [t + "-" + NTH[k % 10], NTH[k % 10]] : [t.replace(/y$/, "ieth")]; } m = /^(\w+)n't$/.exec(q); if (m) return [({ was: "be", were: "be", is: "be", are: "be", has: "have", had: "have", does: "do", did: "do" })[m[1]] || m[1], "not"];
       m = /^(\w+)'(re|ve|ll|d|m|s)$/.exec(q); return m && (m[2] !== "s" || /^(?:he|she|it|that|there|here|where|what|who|how|let)$/.test(m[1])) ? [m[1], m[1] === "let" ? "us" : AFTER[m[2]]] : [];
     }
     // nothing by that spelling (recieve, definately): the words a slip or two away, those you are likeliest to mean first
-    function slips(q) {
-      const max = q.length >= 8 ? 2 : 1, n = q.length, found = [];
+    async function slips(q, t) {   // in short stretches, so that typing goes on meanwhile
+      const max = q.length >= 7 ? 2 : 1, n = q.length, found = [];
       const d = Array.from({ length: n + 1 }, (_, i) => new Uint8Array(n + max + 2).fill(99)); for (let i = 0; i <= n; i++) d[i][0] = i; for (let j = 0; j < n + max + 2; j++) d[0][j] = j;
-      for (const i of sorted) {
-        const raw = RM.label(i); if (Math.abs(raw.length - n) > max + 1) continue; const w = K.fold(raw), m = w.length; if (Math.abs(m - n) > max || !m || w[0] !== q[0] && w[1] !== q[1]) continue;
+      let since = performance.now(); const q0 = q.charCodeAt(0), q1 = q.charCodeAt(1);
+      for (let at = 0; at < sorted.length; at++) {
+        if (!(at & 2047) && performance.now() - since > 24) { await new Promise((r) => setTimeout(r)); if (t !== token) return []; since = performance.now(); }
+        const i = sorted[at], raw = RM.label(i); if (Math.abs(raw.length - n) > max + 1) continue;
+        const c0 = raw.charCodeAt(0) | 32, c1 = raw.charCodeAt(1) | 32; if (c0 > 96 && c0 < 123 && c1 > 96 && c1 < 123 && c0 !== q0 && c1 !== q1 && c1 !== q0) continue;   // most need no closer look
+        const w = K.fold(raw), m = w.length; if (Math.abs(m - n) > max || !m || w[0] !== q[0] && w[1] !== q[1] && w[1] !== q[0]) continue;
         let ok = true; for (let a = 1; a <= n && ok; a++) { let least = 99; for (let b = 1; b <= m; b++) { let v = Math.min(d[a - 1][b] + 1, d[a][b - 1] + 1, d[a - 1][b - 1] + (q[a - 1] === w[b - 1] ? 0 : 1)); if (a > 1 && b > 1 && q[a - 1] === w[b - 2] && q[a - 2] === w[b - 1]) v = Math.min(v, d[a - 2][b - 2] + 1); d[a][b] = v; if (v < least) least = v; } ok = least <= max; }
         if (ok && d[n][m] <= max) found.push([i, likely(i, n) - 5 * d[n][m] + ([...w].sort().join("") === [...q].sort().join("") ? 3 : 0)]);
       }
@@ -177,7 +181,8 @@
       const tongue = (i) => (RM.info(i).four || {}).lc, alive = (i) => tongue(i) === "fr" || tongue(i) === "de", itself0 = rest.filter((i) => alive(i) && lit(i)), asTyped = itself0.filter((i) => RM.label(i).toLowerCase() === typed.toLowerCase()), itself = asTyped.slice().sort((a, b) => home.toLowerCase().includes(tongue(b)) - home.toLowerCase().includes(tongue(a))), undotted = itself0.filter((i) => !asTyped.includes(i)), athome = byForm.filter((i) => alive(i) && home.toLowerCase().includes(tongue(i))), ofIt = itself.filter((i) => athome.some((j) => tongue(i) === tongue(j) && home.includes(tongue(i).toUpperCase()))),   // wurde is of werden before it is Würde without its dots
         F1 = (a) => a.map((i) => [i, 1]), F0 = (a) => a.map((i) => [i, 0]);
       for (const [i, form] of [...F0(top), ...F0(within), ...(theirs ? [...F0(itself.filter((i) => !ofIt.includes(i))), ...F1(athome), ...F0(ofIt)] : []), ...(marks && !top.length ? F0(spelledSo) : []), ...F1(byForm.filter((i) => RM.info(i).isWord)), ...F0(itself), ...F1(byForm.filter(alive)), ...F0(undotted), ...F0(rest.filter((i) => !itself.includes(i))), ...F1(byForm.filter((i) => !alive(i) && !RM.info(i).isWord)), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
-      near = !all.length && q.length >= 4; if (near) for (const i of slips(q)) all.push({ i, form: 0 });
+      // nothing so spelled, or only rare longer words that begin so (wierd: Wierden): the words a slip away come first
+      if (!only && q.length >= 4 && (!all.length || !exact.length && !byForm.length && !old.length && pre.length < 12 && pre.every((i) => RM.under(i) < 3))) { const s = await slips(q, t); if (t !== token) return; if (s.length) { near = true; const h = new Set(s); all.splice(0, all.length, ...s.map((i) => ({ i, form: 0 })), ...all.filter((x) => !h.has(x.i))); } else near = !all.length; }
       total = all.length; results = all.slice(0, 200); draw();
     }
     const said = () => total + (total === 1 ? " result" : " results");
@@ -403,6 +408,8 @@
       busy = true; step(); setTimeout(() => { was = spot(); busy = false; }, 900);
     });
     document.addEventListener("click", () => { busy = false; setTimeout(mark, 80); setTimeout(mark, 1000); });
+    let soon = 0; const later = () => { clearTimeout(soon); soon = setTimeout(mark, 350); };   // a pinch, a wheel or a key goes somewhere too
+    for (const t of ["touchend", "wheel", "keyup"]) document.addEventListener(t, later, { passive: true, capture: true });
   })();
 
   // learn.js registers next; then open where you were

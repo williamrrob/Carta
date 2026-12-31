@@ -205,6 +205,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
   .ln-page { --side: max(20px, var(--sal), var(--sar), calc(50vw - 310px)); }
   .key { left: auto; width: 520px; right: 12px; bottom: auto; max-height: calc(100% - 160px); }
 }
+@media (max-width: 350px) { .langs { left: 10px; right: 76px; } .langs .lang { font-size: 10.5px; letter-spacing: .02em; padding: 0; } }   /* the compass stays clear of LATINA */
 @media (max-width: 899px) { .app[data-sheet="full"] :is(.langs, .rose) { visibility: hidden; } }
 /* a phone on its side: clear of the notch */
 .langs, .rose, .nav, .hand, .menu, .callout, .trace-cap, .key, .sheet, .strip, .page:not(.ln-page) { margin-left: var(--sal); margin-right: var(--sar); }

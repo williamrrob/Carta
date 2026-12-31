@@ -630,10 +630,11 @@
       f.append(leg, n);
     } else {
       sayFull(); const ta = page.querySelector(".ln-you");
-      const sk = button("ln-skip sc", "Skip"); let sure = false;
+      const sk = button("ln-skip sc", "Skip"); let sure = 0;
       sk.addEventListener("click", () => {   // what you wrote goes with the excerpt: say so first
         if (Date.now() - footAt < 700) return;
-        if (!sure && ta && ta.value.trim()) { sure = true; sk.textContent = "Skip and drop your English?"; setTimeout(() => { sure = false; sk.textContent = "Skip"; }, 4000); return; }
+        if (sure && Date.now() - sure < 600) return;   // the second tap of a double tap is no answer
+        if (!sure && ta && ta.value.trim()) { sure = Date.now(); sk.textContent = "Skip and drop your English?"; setTimeout(() => { sure = 0; sk.textContent = "Skip"; }, 4000); return; }
         stopSpeech(); next("skip"); });
       const c = button("btn go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
       f.append(sk, c);
