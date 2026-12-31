@@ -45,7 +45,8 @@ T.navigation = async (p, wide) => {
   await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => Carta.home()); await settled(p);
   const tap = async (xy) => { await p.mouse.click(xy[0], xy[1]); await settled(p); }, scale = () => p.evaluate(() => RootMap.scale()), at = () => p.evaluate(() => Carta.at());
   const water = await p.evaluate(() => RootMap.find("water")), s0 = await scale(), spot = () => p.evaluate((i) => RootMap.screenOf(i), water);
-  await tap(await spot()); const s1 = await scale(); assert(s1 > s0 * 1.2, "a tap on the whole chart goes into the group of languages"); assert.strictEqual(await at(), -1, "and opens no word");
+  await tap(await spot()); assert(await scale() > s0 * 1.2, "a tap on the whole chart goes in: the group of languages, or the family whose name is there"); assert.strictEqual(await at(), -1, "and opens no word");
+  await p.evaluate((i) => RootMap.frameRegion(i), water); await settled(p); const s1 = await scale();
   await p.evaluate((i) => { const l = RootMap.lineage(i); return RootMap.frameFamily(l[l.length - 1]); }, water); await settled(p); assert(await scale() > s1, "a family is nearer than its group");
   await tap(await spot()); await p.waitForFunction(() => Carta.sheet() === "callout" && Carta.at() >= 0); await p.waitForTimeout(300); await settled(p);   // in a family, a tap opens the word
   // Escape and a tap on empty paper both let go of the word without moving the map
@@ -129,7 +130,11 @@ T.learn = async (p, wide) => {
   await p.waitForSelector(".ln-result > *"); assert.strictEqual(await p.textContent(".foot .go"), "Next", "one press on Check checks");
   if (await p.locator(".ln-wbw").count()) await p.waitForSelector(".ln-wbw .ln-form", { state: "attached" });   // each word's form line
   const n = (await st()).n; await p.waitForTimeout(500);   /* Next stands where Check was: a double click is not both */ await p.click(".foot .go"); await p.waitForFunction((n) => JSON.parse(localStorage["carta.read.de"]).n === n + 1, n);
-  await p.waitForSelector(".ln-ex"); await p.click(".phead .close"); await p.click(".lrow:nth-of-type(3) .big >> nth=1"); await p.waitForSelector(".opt");
+  await p.waitForSelector(".ln-ex"); await p.click(".phead .close");
+  // the quiz asks only words that are due: none a minute after they were met
+  assert(await p.locator(".lrow:nth-of-type(3) .big >> nth=1").isDisabled(), "nothing is due yet");
+  await p.evaluate(() => { const s = JSON.parse(localStorage["carta.read.de"]); for (const k in s.learn) s.learn[k].due = 0; localStorage["carta.read.de"] = JSON.stringify(s); }); await p.reload(); await p.evaluate(() => RootMap.ready);   // it opens where you were
+  await p.click(".lrow:nth-of-type(3) .big >> nth=1"); await p.waitForSelector(".opt");
   assert.strictEqual(await p.locator(".opt").count(), 4); await p.click(".opt >> nth=0"); assert.strictEqual(await p.locator(".opt.right").count(), 1); await p.click(".quiz .close");
   await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.match(await p.textContent(".ln-src"), /1 of/); await p.click(".phead .close");
 };
