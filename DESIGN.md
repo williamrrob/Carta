@@ -41,10 +41,14 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
   closest, the words. A tap goes one level in (group, family, word), Step out one level back; a word opens only once
   its family is big enough to read. Empty paper or Escape lets go of a word without moving the map.
 - **A form hangs from its word** (*children* from *child*, *did* from *do*), unless it has a history of its own.
+- **A line never stops early if the dictionary says more.** *Reader* goes by way of its Old English form and then joins *read*, since the
+  dictionary calls it "read + -er"; a plural or case form (*days*, *arms*) goes on by its base word. Where a word's own page is unsure but
+  a later word's text names a source, the line goes on and the card says perhaps. An English word's line is never lent to its French,
+  German or Dutch source.
 - **A loanword hangs from the word it was borrowed from** (German *Zoom* from English *zoom*, English *hotel* from
   French), dashed, in the family where the line began, however many languages it passed through. So one family holds
   all four languages, and a borrowing between two living languages counts even though neither is older.
-- An open group keeps its name above it until you are deep inside; no name lies on another group's ground, and a tap on a
+- An open group keeps its name above it until you are deep inside; no name lies on another group's ground, a tap on a title that lies over its own families goes to the family under it, and a tap on a
   name goes to the group it names. A phone on its side puts the callout beside the map.
 - **Mark = language**: disc English, ring Français, square Deutsch, triangle Latina; a tinted disc is an older
   form. **Wash and tint = the branch**. **Dashed = borrowed**. **Size = words beneath, in the languages shown.**
@@ -60,7 +64,10 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 - What the map infers from a descendant's entry gives way to what an entry says of itself. Where the dictionary says nobody
   knows (*donkey*), the word heads its own family; where it says perhaps, the card says so, at the step the doubt is about.
 - What stands for a spelling is its everyday word (*Canada* the country, *saw* the past of *see*): the page with most made from it and most
-  senses, whatever its capitals; families and Search go by the same choice (`chief` in `build-map-index.js`).
+  senses, whatever its capitals; families and Search go by the same choice (`chief` in `build-map-index.js`). A long list of places or
+  people so called counts as one sense, so *lake* and *hope* are the common words.
+- The dates on a card say when each language was spoken. Where a line runs against them (Latin from Arabic, Middle English from the later
+  Middle French) they are left out.
 - *Perhaps* is kept per step: it comes from the words just before that source in the dictionary's text, so a sure step out of a doubtful one says nothing.
 - A compound that ends in a participle is built on that participle (*handmade* on *made* of *make*), not on a rarer word so spelled.
 - A tie to a family elsewhere is a short stub, not a line across everything between.

@@ -54,7 +54,8 @@ const STOP = new Set("a an the of to in or and for with as on from by that which
 const stem = (w) => w.length < 4 ? w : w.replace(/(?:ies)$/, "y").replace(/(?:ing|ed|es|s|er|en|ly|ness)$/, (x, k) => (k >= 3 ? "" : x)).replace(/(.)\1$/, "$1").replace(/e$/, "");
 const terms = (s) => (String(s || "").toLowerCase().match(/\p{L}+/gu) || []).filter((w) => !STOP.has(w)).map(stem);
 // words that hold sentences together: a family goes by one only if that is what its root means
-const LITTLE = new Set("at by of to in on up as or if so an the and but not no nor for from with than then that this these those there here he she it we you they me my his her him its our your their be is are was were am been do does did have has had will would can could may might shall should must about after again all also any because before between both each few into just more most much now only other over own same some such through too under until very while one off out down get got upon let yet per via le la un une et de du des les au en sur par pour que qui ne pas der die das und zu von mit auf".split(" "));
+const LITTLE = new Set("inter at by of to in on up as or if so an the and but not no nor for from with than then that this these those there here he she it we you they me my his her him its our your their be is are was were am been do does did have has had will would can could may might shall should must about after again all also any because before between both each few into just more most much now only other over own same some such through too under until very while one off out down get got upon let yet per via le la un une et de du des les au en sur par pour que qui ne pas der die das und zu von mit auf".split(" "));
+const NAME = /\b(?:given name|surname|nickname|diminutive of the|(?:a|the) (?:federal )?(?:state|city|town|municipality|village|river|country|district|canton) (?:in|of)\b)/i;
 const out = [], used = new Set();
 for (const f of fams) {
   // what the family is about: the root's own gloss, else its nearest glossed old forms'
@@ -74,16 +75,18 @@ for (const f of fams) {
     if (LITTLE.has(w.toLowerCase()) && !(l === 0 && said.has(w))) s -= 3;
     const def = terms(d.sd || d.g).slice(0, 8), hit = def.reduce((m, t) => Math.max(m, about.get(t) || 0), 0); s += 1.4 * hit;   // its own meaning is the root's
     if (l > 0 && def.length && about.has(def[0])) s += 1.4;
-    if (/^\p{Lu}/u.test(w) && l !== 2) s -= 2.5;                         // a name
+    if (/^\p{Lu}/u.test(w) && (l !== 2 || NAME.test(d.sd || d.g || ""))) s -= 2.5;   // a name; German writes every noun large, so there the meaning tells: Klaus, Bayern
+    if (/\.$/.test(w) || (w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase())) s -= 2;   // Dr., NATO
     if (d.o && !named) s -= 1.5;                                                    // shares its spelling with a commoner word: its count is mostly the other's
-    if (l === 0 && !named && hit < 0.5 && alsoName.has(w) && z < 4.4 && (kids[i] || []).length < 12) s -= 1.6;
+    if (l === 0 && !named && hit < 0.5 && alsoName.has(w) && z < 4 && (kids[i] || []).length < 12) s -= 1.6;
     if (l === 0 && !named && far(i)) s -= 1;
     if (w.length < 3 && !named) s -= 1.5;                                // id: mostly the abbreviation
     if (fold(i)) s -= 1.5;
     if (l === 0 && !named && chiefOf.get(w) !== i && under[i] < under[chiefOf.get(w)] * 0.8) s -= 1.2;
     if (l === 0 && z < 4) s -= (4 - z) * (named ? 0.3 : hit >= 0.5 ? 0.4 : 0.65) + (z < 3 ? 0.4 : 0);         // a word you'd have to look up tells you little: electric, not electrum
     if (l === 0 && /[eo]r$/.test(w) && w.length > 4 && [w.slice(0, -2), w.slice(0, -2) + "e"].some((b) => own.has(b))) s -= 0.7;   // create, not creator
-    if (l === 0 && !named && hit >= 0.5 && alsoName.has(w) && z < 4.4) s -= 1.6;
+    if (l === 0 && !named && hit >= 0.5 && alsoName.has(w) && z < 4) s -= 1.6;
+    if (l === 0 && !said.has(w) && z < 3.6) s -= hit >= 0.5 ? 0.7 : 1.1;                         // river, not rive; off, not aft
     if (l === 0 && z > 5.2) s -= (z - 5.2) * 0.6;                             // of, that, be: common, but they name nothing
     if (l === 3) s += Math.log2(1 + (kids[i] ? kids[i].length : 0)) * 0.5;   // Latin has no counts: the word more came from
     if (l === 0 && !said.has(w)) { s -= Math.max(0, w.length - 6) * 0.16; if (w.length > 5 && /(?:tion|sion|al|ity|ous|ly|ile|ive|ure|ment|ance|ence|ant|ent|ate|ete|ic|or)$/.test(w)) s -= 0.8; }   // a plain word before a learned one: bite, not fissile
@@ -93,6 +96,7 @@ for (const f of fams) {
   });
   // two families by one name tell you little: the smaller takes its next best if that is nearly as good
   const best = cands.map((c, l) => { c.sort((a, b) => b[0] - a[0] || a[1] - b[1]); const c0 = c.find((x) => x[0] > c[0][0] - 0.5 && !used.has(l + labels[x[1]].toLowerCase())) || c[0]; if (!c0) return -1; used.add(l + labels[c0[1]].toLowerCase()); return c0[1]; });
+  if (process.env.WHY && best[0] >= 0 && process.env.WHY.split(",").includes(labels[best[0]])) console.log(labels[f.r], "|", det(f.r).g || "", "|", cands[0].slice(0, 7).map(([s, i]) => labels[i] + " " + s.toFixed(1) + " z" + zipf[i].toFixed(1)).join(", "));
   out.push(f.r, ...best);
 }
 fs.writeFileSync(path.join(G, "names.bin"), Buffer.from(Int32Array.from(out).buffer));

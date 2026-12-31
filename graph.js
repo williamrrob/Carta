@@ -350,7 +350,7 @@
       labStale = true; labCam.n++;
     } else {
       if (lab.style.transform) lab.style.transform = "";
-      drawLabels(ctr, moving && labCam && Math.abs(k - 1) < 0.02);
+      drawLabels(ctr, labCam && Math.abs(k - 1) < 0.02);   // also when it comes to rest: nothing you were reading goes
       labCam = { ctr: ctr.slice(), s: cam.s, n: 0 };
       labStale = false;
     }
@@ -756,29 +756,28 @@
     const inside = (h) => px >= h[0] && px <= h[2] && py >= h[1] && py <= h[3], [wx, wy] = toWorld(px, py);
     const famOf = (i) => { const t = G.treeOf.get(G.tree[i]); return t && t.R * cam.s < READABLE && !(focus && focus.lit.has(i) && cam.s > 2) ? { family: t.root } : { word: i }; };
     for (let k = labelHits.length - 1; k >= 0; k--) if (inside(labelHits[k])) return famOf(labelHits[k][4]);
-    for (const h of regionHits) if (inside(h) && opened(h[4])) return { region: h[4] };   // an open group's own title, wherever it stands
-    const on = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r);
-    for (const h of regionHits) if (inside(h) && (!on || on === h[4])) return { region: h[4] };
+    const on = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r); let title = null;
+    for (const h of regionHits) if (inside(h) && opened(h[4])) { if (on !== h[4]) return { region: h[4] }; title = { region: h[4] }; }   // an open group's own title; where it lies over the group, what is under it comes first
+    if (!title) for (const h of regionHits) if (inside(h) && (!on || on === h[4])) return { region: h[4] };
     if (cam.s < 1.2) {
       const G0 = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r + 6 / cam.s);
       if (G0 && !opened(G0)) return { region: G0 };
       let best = null, bd = 14; for (const t of G.trees) { if (hideBits && nameOf(t.root) < 0) continue; const d = (Math.hypot(t.x - wx, t.y - wy) - t.R) * cam.s; if (d < bd) { bd = d; best = t; if (d < 0) break; } }
-      return best ? { family: best.root } : null;
+      return best ? { family: best.root } : title;
     }
     const i = pick(px, py); return i >= 0 ? famOf(i) : null;
   }
   function bindInput() {
     const pts = new Map();
     let tapped = { t: -1e9, x: 0, y: 0, hit: false };
-    let start = null, pinch = null, moved = false, pinched = false, samples = [], spent = false;   // spent: this touch stopped a trace, and is nothing else
+    let start = null, pinch = null, moved = false, pinched = false, samples = [], spent = false;   // spent: this touch stopped a trace or a sliding map, and is nothing else
     lab.parentElement.addEventListener("pointerdown", (e) => {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (anim && anim.done) anim.done();
       anim = null;
-      if (glide) { glide = null; if (onInteract) onInteract(false); } // a touch catches the sliding map
-      if (pts.size === 1) { samples = []; pinched = false; }
-      if (pts.size === 1) spent = false;
+      if (pts.size === 1) { samples = []; pinched = false; spent = false; }
+      if (glide) { glide = null; spent = true; if (onInteract) onInteract(false); } // a touch catches the sliding map, and is no tap
       if (focus && focus.tracing) { spent = true; traceToken++; const i = focus.idx; RM.focus(chainEnd(i), { fly: false }); }
       if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: performance.now() }; moved = false; }
       if (pts.size === 2) {
@@ -799,7 +798,7 @@
         cam.s = Math.max(fitScale() * 0.7, Math.min(80, pinch.s * d / pinch.d));
         const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const w = toWorld(mid[0], mid[1]);
-        cam.x += pinch.w[0] - w[0]; cam.y += pinch.w[1] - w[1];
+        cam.x += pinch.w[0] - w[0]; cam.y += pinch.w[1] - w[1]; hold();
         dirty = true;
       } else if (start) {
         const dx = e.clientX - start.x, dy = e.clientY - start.y;

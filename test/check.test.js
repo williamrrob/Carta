@@ -17,3 +17,4 @@ assert.strictEqual(mark("dog", "a cat sat", "the dog sat"), "missed"); assert.st
 for (const [s, m] of [["set of people", "the people of the town"], ["easy; simple, plain; straightforward; just, simply", "I just forgot"], ["silence", "if I stay silent"], ["hostilely", "with hostility"], ["to throw", "she flung it away"], ["today; nowadays", "these days"], ["ice-cold", "an icy breath"]]) assert.strictEqual(mark(s, m, "x " + s), "got", s + " in " + m);
 for (const [s, m] of [["plant", "the animal slept"], ["late spring", "it was a late autumn"]]) assert.strictEqual(mark(s, m, s), "missed", s + " isn't in " + m);
 console.log("Check marks meaning, not wording.");
+assert.strictEqual(mark("make-up; makeup", "her make-up ran", "her makeup ran"), "got"); assert.strictEqual(mark("to precede", "he went ahead of her", "he preceded her"), "got"); assert.strictEqual(mark("implicit", "it was implied", "it was implicit"), "got");

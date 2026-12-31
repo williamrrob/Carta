@@ -160,11 +160,11 @@ T.room = async (p) => {
 };
 // a form leads to its word before a rare namesake; any word may be typed, "constructor" too
 T.forms = async (p) => {
-  await goTo(p, "Search"); for (const [q, w] of [["goes", "go"], ["mice", "mouse"], ["Füße", "Fuß"], ["better", "better"], ["left", "left"], ["constructor", "constructor"], ["-ment", "-ment"]]) { await p.fill(".q input", q); await p.waitForFunction((w) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent === w; }, w).catch(() => assert.fail(q + " doesn't lead to " + w)); }
+  await goTo(p, "Search"); for (const [q, w] of [["goes", "go"], ["mice", "mouse"], ["Füße", "Fuß"], ["better", "better"], ["left", "left"], ["did", "do"], ["constructor", "constructor"], ["-ment", "-ment"]]) { await p.fill(".q input", q); await p.waitForFunction((w) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent === w; }, w).catch(() => assert.fail(q + " doesn't lead to " + w)); }
 };
 // short words of the other languages come before English oddities spelled the same; a word written small finds its capital
 T.order = async (p) => {
-  await goTo(p, "Search"); for (const [q, want] of [["der", /Deutsch/], ["mère", /^mèreFrançais/], ["schon", /^schonDeutsch/], ["petit", /Français/], ["spanish", /^Spanish/], ["canada", /^Canada/], ["water", /^waterEnglish/]]) {
+  await goTo(p, "Search"); for (const [q, want] of [["der", /Deutsch/], ["mère", /^mèreFrançais/], ["schon", /^schonDeutsch/], ["petit", /Français/], ["spanish", /^Spanish/], ["canada", /^Canada/], ["water", /^waterEnglish/], ["et", /^et(?:Français|Latin)/], ["ou", /^ouFrançais/], ["lake", /^lakeEnglish/], ["polish", /polish/i]]) {
     await p.fill(".q input", ""); await p.fill(".q input", q); await p.waitForFunction((q) => { const e = document.querySelector(".list .res .res-w"); return e && e.textContent.toLowerCase().replace(/[^\p{L}]/gu, "").startsWith(q); }, q); await p.waitForTimeout(500);
     const t = (await p.locator(".list .res").allTextContents()).slice(0, 2).join(" || "); assert.match(t, want, q + ": " + t); }
 };

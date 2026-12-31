@@ -65,7 +65,7 @@
       // one begun again (wr): only what was read since then counts
       const ra = A.wr || {}, rb = B.wr || {}; if (A.wr || B.wr) o.wr = Object.assign({}, rb); for (const k in ra) o.wr[k] = Math.max(o.wr[k] || 0, ra[k]);
       for (const k in o.wr || {}) { const x = ra[k] || 0, y = rb[k] || 0; if (x !== y) o.wp[k] = ((x > y ? A : B).wp || {})[k] || 0; } }
-    if (newer.work) o.work = newer.work;
+    { const wa = A.wm || 0, wb = B.wm || 0, w = wa !== wb ? (wa > wb ? A : B).work : newer.work || A.work || B.work; if (w) o.work = w; if (wa || wb) o.wm = Math.max(wa, wb); }   // reading elsewhere doesn't close a story
     if (A.tx || B.tx) {
       const by = new Map(); for (const x of (B.tx || []).concat(A.tx || [])) { const k = x.d + "|" + (x.t || "").slice(0, 24), was = by.get(k); if (!was || (x.m || 0) >= (was.m || 0)) by.set(k, x); }
       o.tx = [...by.values()].sort((x, y) => x.d - y.d).slice(-300);

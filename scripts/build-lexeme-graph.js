@@ -143,6 +143,7 @@ let records = 0;
 // the reader's languages: inflected form → lemma titles (FORMS=1 extraction), for g/lex-<lc>
 const READER = { fr: { forms: new Map() }, de: { forms: new Map() } };
 let headwordsG = new Set();
+let rankG = new Map();
 const formSay = new Map();  // … and what its form-only pages say (children: "plural of child")
 const formOf = new Map();   // English inflected form → lemma (FORMS=1 extraction), used only for words/ headwords
 const formTags = new Map();   // French and German: "de|verdient" → what it is a form of, and how
@@ -270,7 +271,7 @@ function formRel(i) {
     if (q) for (const t of [x.t, flip]) { const j = (T0.get(t) || []).find((j) => j !== i && N[j].p.has(P0)); if (j !== undefined && !(t === x.t && N[j].p.has([...x.p][0]))) return [{ from: null, to: { c: x.lcode, t, p: P0 }, k: "der", src: "prose", inferred: false }]; } }
   const m = re.exec(say); if (!m) return null;
   const ws = say.slice(m[0].length).split(/[\s]+/).slice(0, 3), T = byTitle.get(x.f), B = byNorm.get(x.f), rule = ruleFor(x.f);
-  for (let k = 3; k > 0; k--) { const t = nfc(ws.slice(0, k).join(" ").replace(/[.,;:()“”"]+$/, "")); if (!t || t === x.t || t.length < 3 || /[.,;:(“"]/.test(t) || skel(t)[0] !== skel(x.t)[0]) continue; if (T.has(t) || (B && B.has(rule(t)) && !B.get(rule(t)).includes(i))) return [{ from: null, to: { c: x.lcode, t }, k: "der", src: "prose", inferred: false }];
+  for (let k = 3; k > 0; k--) { const t = nfc(ws.slice(0, k).join(" ").replace(/[.,;:()“”"]+$/, "")); if (!t || t === x.t || t.length < 3 || /[.,;:(“"]/.test(t) || skel(t)[0] !== skel(x.t)[0] && !(/\baph(?:a?eretic|etic|a?eresis)/i.test(say) && skel(t).endsWith(skel(x.t)))) continue; if (T.has(t) || (B && B.has(rule(t)) && !B.get(rule(t)).includes(i))) return [{ from: null, to: { c: x.lcode, t }, k: "der", src: "prose", inferred: false }];
     const p = k === 1 && formPages(x.f, t).find((p) => T.has(nfc(p.of)) || (B && B.has(rule(nfc(p.of))))); if (p && nfc(p.of) !== x.t) return [{ from: null, to: { c: x.lcode, t: nfc(p.of) }, k: "der", src: "prose", inferred: false }]; }   // comprōmissus has no page of its own but is of comprōmittō
   return null;
 }
@@ -280,6 +281,7 @@ const ambS = new Map();
 const COMMON = new Set();
 const TRACE = new Set((process.env.TRACE || "").split(",").filter(Boolean));   // TRACE="Arabic|قهوة": which entries say where a form comes from
 const STOP = new Set(["the", "a", "an", "of", "to", "in", "or", "and", "for", "used", "form", "with", "as", "on", "from", "by", "that", "which", "be", "is"]);
+const glossed = (x, w) => [x.g || "", ...(x.sn || []).flatMap((s) => s[1]).flat()].join(" ").toLowerCase().split(/[^\p{L}'’-]+/u).includes(w.toLowerCase());
 const words = (s) => String(s).toLowerCase().match(/\p{L}+/gu)?.filter((w) => w.length > 2 && !STOP.has(w)) || [];
 const POSW = { adv: /\badverb/i, adj: /\badjective/i, noun: /\bnoun|substantive/i, verb: /\bverb/i, name: /\bnoun|name/i };
 const descStat = {};
@@ -287,7 +289,10 @@ const stat = { exact: 0, rule: 0, bare: 0, ambiguous: 0, ambiguousAffix: 0, ambi
 // A form without a page stands once for each word it spells: Old French deu "due" (from dēbitus) is not deu "god" (from deus).
 // next: what the text citing it says it comes from; pi: the entry whose list of descendants it is in
 // the namesake meant where its page and the text give the rules nothing to go by (checked by eye)
-const NAMESAKE = { "Old French|contesse|conte": /form of comte/, "Old French|burel|*bure": null };   // null: none of the pages (bure "butter" isn't the cloth)
+const NAMESAKE = { "Middle English|dees|de": "dé", "Old French|des|de": "dé", "Old French|contesse|conte": /form of comte/, "Old French|burel|*bure": null, "Middle English|hey|*hē": null, "English|hey|*hē": null, "Middle English|hey|hē": null,
+  // *gʰel- on its page is "to call"; glass is of "to shine", geld of "to cut"
+  "Proto-Germanic|glasą|*gʰel-": "*ǵʰel-", "Proto-Germanic|galdijaną|*gʰel-": null, "Proto-Germanic|galdijaz|*gʰel-": null, "Old Norse|geldr|*gʰel-": null, "Proto-Slavic|želězo|*gʰel-": null };   // null: none of the pages (bure "butter" isn't the cloth)
+const setApart = new Map();
 const hints = new Map();   // form without a page → Map(entry the texts say it is made from → times said)
 function bare(fam, form, label, disp, next, pi, kids, by) {
   const nk = bareId(fam, form);
@@ -308,7 +313,7 @@ function bare(fam, form, label, disp, next, pi, kids, by) {
 const dsf = new Map(), dsForms = (c) => { let s = dsf.get(c); if (!s) dsf.set(c, (s = new Set([...(N[c].dsw || [])].map((q) => skel(q.slice(q.indexOf("|") + 1)))))); return s; };
 // ref {c, t, d?, g?, id?}; ctx { lc, w, pos } of the citing word (for homographs), counts → stat or null
 function resolve(ref, ctx, count) {
-  { const k = ctx && ctx.f && NAMESAKE[ctx.f + "|" + ctx.w + "|" + ref.t]; if (k === null) return bare(famOfRef(ref), nfc(cited(ref.t)), famOfRef(ref), nfc(ref.t), ctx.next); if (k) { const j = ((byTitle.get(famOfRef(ref)) || new Map()).get(nfc(cited(ref.t))) || []).find((j) => k.test(N[j].g || "")); if (j !== undefined) return j; } }
+  { const k = ctx && ctx.f && NAMESAKE[ctx.f + "|" + ctx.w + "|" + ref.t]; if (typeof k === "string") ref = { ...ref, t: k, d: null }; else if (k === null) { const key = famOfRef(ref) + "|" + nfc(cited(ref.t)); let b = setApart.get(key); if (b === undefined) { b = N.length; N.push({ f: famOfRef(ref), t: nfc(cited(ref.t)), labels: new Map([[famOfRef(ref), 1]]), forms: new Map([[nfc(ref.t), 1]]), apart: 1 }); setApart.set(key, b); } return b; } else if (k) { const j = ((byTitle.get(famOfRef(ref)) || new Map()).get(nfc(cited(ref.t))) || []).find((j) => k.test(N[j].g || "")); if (j !== undefined) return j; } }
   if (ref.at !== undefined) return ref.at;
   const fam = famOfRef(ref);
   // a root told apart from its namesakes by a word in brackets: "*telh₂- (bear)"
@@ -371,6 +376,8 @@ function resolve(ref, ctx, count) {
     if (count) stat.formOnly = (stat.formOnly || 0) + 1;
     const b = bare(fam, t, N[cands[0]].labels ? top1(N[cands[0]].labels) : fam, mk, ctx.next); if (ref.g && !N[b].g) N[b].g = ref.g; return b;
   }
+  // Middle English hey from Old English *hē: not the pronoun he
+  if (/^\*/.test(ref.t) && !/^Proto-|^Frankish$|^Vulgar/.test(fam) && ctx && ctx.pos && cands.every((c) => N[c].e && !/^\*/.test(N[c].t) && N[c].p && ![...ctx.pos].some((p) => N[c].p.has(p)))) return bare(fam, nfc(ref.t), fam, nfc(ref.d || ref.t), ctx.next || []);
   // cāssus "from cadō" is not the page cassus "empty": other long marks, and a source that page doesn't name
   if (fam === "Latin" && ctx && ctx.near && ctx.near.length && MARKS.test(mk.normalize("NFD")) && !cands.some((c) => nfc(N[c].h || N[c].t) === mk || (N[c].kin && ctx.near.some((q) => N[c].kin.has(q))))) {
     if (count) stat.otherMarks = (stat.otherMarks || 0) + 1;
@@ -404,7 +411,9 @@ function resolve(ref, ctx, count) {
       // no meaning given: the root whose descendants the citing text goes on about (*h₂eǵ-, whence *agō), else the one with more of them
       if (!(W && W.size) && x.dsw) { if (ctx && ctx.say) { let o = 0; for (const f of ctx.say.match(/\*[\p{L}\p{M}₁₂₃ʰʷ-]{3,}/gu) || []) if (dsForms(c).has(skel(f))) o++; v += Math.min(o, 2) * 2; } v += Math.min(2, Math.log2(1 + x.dsw.size) * 0.3); }
     }
-    if (x.isAlt) v -= 3;
+    if (x.isAlt) v -= ctx && ctx.f === fam && !(ctx.next && ctx.next.length) ? 1 : 3;   // mom, clipped from momma "alternative spelling of mama"
+    if (ctx && ctx.pos && x.p && ctx.pos.size > 1 && x.p.has([...ctx.pos][0])) v += 0.5;
+    if (x.isAlt && ctx && ctx.f === "English" && ctx.w && (x.g || "").includes("“" + ctx.w + "”") && x.gw && ctx.gw && [...ctx.gw].some((w) => x.gw.has(w) && !COMMON.has(w))) { v += 9.5; hitAny = true; }   // barn, "alternative form of bern (“barn”)"
     if (cands.length > 1 && /\b(?:name|letter) of the letter\b|^(?:the|a) name of the letter/i.test(x.g || "") && !(W && W.has("letter"))) v -= 8;   // dē and ex, not D and X
     if (tailW && tailW.size && x.kin && [...x.kin].some((q) => { const w = skel(q.slice(q.indexOf("|") + 1)); return w.length > 2 && w !== skel(t) && !/^[*]?-|-$/.test(q.slice(q.indexOf("|") + 1)) && tailW.has(w); })) v += 5;   // Latin pēdīculus, "from pēdis"
     // nothing said of its meaning: the citing word's own is a hint (page "a youth attending a person")
@@ -412,6 +421,8 @@ function resolve(ref, ctx, count) {
     // its source only looks something like the one named, and nothing in its meaning agrees: sex is not from "alternative form of
     // sax", due not from deu "god" because debitus and deus have letters in common
     if (near && !hitAny && !(W && W.size && [...W].some((w) => (x.gw || new Set()).has(w) && !COMMON.has(w)))) { bad = 1; if (count) stat.nearOnly = (stat.nearOnly || 0) + 1; }
+    if (x.isAlt && !hitAny && ctx && ctx.next && ctx.next.length && ctx.f !== fam && !(x.gw && ctx.gw && [...ctx.gw].some((w) => x.gw.has(w) && !COMMON.has(w)))) bad = 1;   // sewer, "alternative form of suren"
+    if (ctx && ctx.f === "English" && ctx.w && ctx.w.length > 1 && fam !== "English" && glossed(x, ctx.w) && !x.isAlt) v += 4;   // glossed with the very word: barn "barn", or "or"
     if (x.isAlt && !hitAny && ctx && ctx.next && pos && x.p && ![...pos].some((p) => x.p.has(p))) bad = 1;   // said (a verb) from seide "alternative form of seed"
     if (pos && x.p) { if (aff) { if ([...pos].some((p) => POSW[p] && POSW[p].test(x.g || ""))) v += 2.5; } else if ([...pos].some((p) => x.p.has(p))) v += 2; }
     if (x.rels || x.cites || x.say) v += 0.4;
@@ -429,6 +440,9 @@ function resolve(ref, ctx, count) {
   return best;
 }
 const SUFFIXES = { English: new Set("ion er ism able ous age ive ed ing ity ness ment al ic ist ly en y ize ise ful less dom hood ship ish or ate ify ian an ous oid ose ine ene yl".split(" ")), German: new Set("er lich ig ung heit keit isch bar sam los haft schaft in chen lein ismus ist ität ieren".split(" ")), French: new Set("age ment tion eur euse iste isme able ique ité té erie eux ier ière if al".split(" ")) };
+const baseAt = (base, bp, mine) => { const c = ((byTitle.get("English") || new Map()).get(base) || []).filter((j) => N[j].p && !N[j].p.has("form") && !(N[j].p.size === 1 && N[j].p.has("name"))), ok = bp && c.some((j) => N[j].p.has(bp)) ? c.filter((j) => N[j].p.has(bp)) : c; if (ok.length < 2) return {};
+    const G = (j) => new Set(words((N[j].sn || []).flatMap((s) => s[1]).flat().join(" ") || N[j].g || "").filter((w) => !COMMON.has(w))), me = new Set((mine || []).flatMap((i) => words(N[i].g || "").filter((w) => !COMMON.has(w)))), v = (j) => Math.log2(1 + (N[j].sn || []).reduce((n, s) => n + (!bp || s[0] === bp ? s[1].length : 0), 0)) + 0.5 * Math.min(3, [...G(j)].filter((w) => me.has(w)).length) - (N[j].isAlt ? 1 : 0) - (N[j].ao ? 1 : 0);
+    return { at: ok.map((j) => [j, v(j)]).sort((a, b) => b[1] - a[1])[0][0] }; };   // rounded is of round "circular", not round "to whisper"
 const MARKS = /[\u0304\u0306\u0302]/;
 const top1 = (m) => [...m].sort((a, b) => b[1] - a[1])[0][0];
 // two spellings of one word (pullos / pullus, hwī / hwȳ): the same first letter and most of the rest
@@ -477,7 +491,7 @@ function build() {
   { const df = new Map(); for (const x of N) if (x.g) for (const w of new Set(words(x.g))) df.set(w, (df.get(w) || 0) + 1); for (const [w, n] of [...df].sort((a, b) => b[1] - a[1]).slice(0, 160)) COMMON.add(w); }
   const nEntries = N.length;
   const langNames = [...new Set([...votes.keys()].map(langName))].filter((n) => /^[A-Z]/.test(n)).sort((a, b) => b.length - a.length);
-  for (let i = 0; i < nEntries; i++) if (N[i].prose) { const r = proseRelations(i, langNames); if (r) N[i].rels = r; N[i].prose = null; }
+  for (let i = 0; i < nEntries; i++) if (N[i].prose) { let r = proseRelations(i, langNames); if (r && r.some((q) => langNames.includes(q.to.t))) { r = r.filter((q) => !langNames.includes(q.to.t) && !(q.from && langNames.includes(q.from.t))); if (!r.length) r = null; } if (r) N[i].rels = r; N[i].prose = null; }
   { let n = 0, d = 0, sup = 0, wrong = 0, unk = 0;
     for (let i = 0; i < nEntries; i++) { const x = N[i]; if (!x.say) continue;
       if (!x.rels) { const r = formRel(i); if (r) { x.rels = r; n++; } continue; }
@@ -542,15 +556,16 @@ function build() {
   for (const [w, is] of [...(byTitle.get("English") || [])]) {
     if (!formOf.has(w) || !headwordsG.has(w)) continue;
     const say = formSay.get(w), base = baseOf(say ? say[0][2] : formOf.get(w)), bp = say ? say[0][0] : undefined; if (base === w) continue;
+    if (say && is.every((i) => !N[i].rels || (N[i].rels.every((q) => q.src === "alt") && (N[i].sn || []).reduce((n, s) => n + s[1].length, 0) < 2 && (rankG.get(String(N[i].rels[0].to.t).toLowerCase()) || 1e9) > (rankG.get(base) || 1e9)))) for (const i of is) if (N[i].rels) { N[i].rels = null; N[i].ao = null; }   // washed, once "ellipsis of washed up", is the past of wash
     if (is.some((i) => N[i].p.has("form"))) continue;
-    if (!is.some((i) => N[i].rels)) { N[is[0]].rels = [{ from: null, to: { c: "en", t: base, p: bp }, k: "der", src: "form", inferred: false }]; fo++; continue; }
+    if (!is.some((i) => N[i].rels)) { N[is[0]].rels = [{ from: null, to: { c: "en", t: base, p: bp, ...baseAt(base, bp, is) }, k: "der", src: "form", inferred: false }]; fo++; continue; }
     if (!say || is.some((i) => N[i].rels && N[i].rels.some((r) => r.from === null && nfc(cited(r.to.t)) === base && famOfRef(r.to) === "English"))) continue;
     // the form and one of those words are one etymology on the page (said, "simple past of say" and "aforementioned"): that point is
     // the form's too, and what it is a form of is part of what it is built on
     const twin = is.find((i) => (N[i].n || "") === say[0][3] && N[i].rels);
-    if (twin !== undefined) { N[twin].rels.push({ from: null, to: { c: "en", t: base, p: bp }, k: "part", src: "form", inferred: false }); foTwin++; continue; }
+    if (twin !== undefined) { N[twin].rels.push({ from: null, to: { c: "en", t: base, p: bp, ...baseAt(base, bp, [twin]) }, k: "part", src: "form", inferred: false }); foTwin++; continue; }
     const i = N.length; N.push({ f: "English", t: w, n: "form", e: 1, p: new Set(["form"]), labels: new Map([["English", 1]]), lcode: "en", g: say[0][1][0], sn: say.map((x) => [x[0], x[1]]),
-      rels: [{ from: null, to: { c: "en", t: base, p: bp }, k: "der", src: "form", inferred: false }] });
+      rels: [{ from: null, to: { c: "en", t: base, p: bp, ...baseAt(base, bp) }, k: "der", src: "form", inferred: false }] });
     is.push(i); foNew++;
   }
   log(`inflected forms standing beside words of other origin: ${foNew}; one with such a word: ${foTwin}`); stat.formBeside = foNew;
@@ -587,12 +602,14 @@ function build() {
   }
   // Does the text say "perhaps" of this very step? What stands between the source named before it (or the start of its sentence) and the source's own
   // name. undefined: the text doesn't name it.
-  const HEDGE = /\b(?:perhaps|possibly|probably|maybe|presumably|likely|apparently|might|may (?:be|have|come|derive|go)|could be|uncertain|unknown|obscure|disputed|unclear)\b/i;
+  const HEDGE = /\b(?:perhaps|possibly|probably|maybe|presumably|likely|apparently|might|may (?:be|have|come|derive|go)|could be|uncertain|unknown|obscure|disputed|unclear|either|traditionally|tentatively|conjectur\w*|speculat\w*|hypothes\w*|theor(?:y|ies)|(?:been|is|was|also) (?:suggested|proposed)|suggests?|proposes?|some (?:scholars|linguists|authors))\b/i;
+  const AFTER = /^[^.;]{0,160}?\b(?:though|although|but|however)\b[^.;]{0,80}?\b(?:uncertain|disputed|unclear|doubtful|unlikely|problematic|questioned|rejected)\b/i;
   function hedged(x, r) {
     const t = cited(r.to.d || r.to.t), s = x.say0 || (x.say0 = x.say.slice(0, 700).replace(/“[^”]*”/g, (q) => " ".repeat(q.length))); let k = s.indexOf(t); if (k < 0 && r.to.d) k = s.indexOf(cited(r.to.t)); if (k < 0) return undefined;
     let from = Math.max(s.lastIndexOf(". ", k), s.lastIndexOf("; ", k), s.lastIndexOf("). ", k)) + 1; const prev = r.from && cited(r.from.d || r.from.t), p = prev ? s.lastIndexOf(prev, k - 1) : -1; if (p >= 0) from = Math.max(from, p + prev.length);
     // "Of uncertain origin; from X", "of uncertain origin, perhaps from X": the doubt just before it is about it
-    return HEDGE.test(s.slice(from, k)) || (r.from === null && from > 0 && from < 90 && UNSURE.test(s.slice(0, from)));
+    const first = s.split(/[.;](?:\s|$)/)[0];
+    return HEDGE.test(s.slice(from, k)) || AFTER.test(s.slice(k + t.length)) || (r.from === null && from > 0 && (from < 90 && UNSURE.test(s.slice(0, from)) || first.length < 140 && k > first.length && UNSURE.test(first)));
   }
   // pass 1: entries' own relations
   for (let i = 0; i < N.length; i++) {
@@ -625,7 +642,9 @@ function build() {
       if (r.from === null && r.k === "part" && x.f === "Proto-Indo-European" && x.say && (famOfRef(r.to) !== x.f ? /\bmay be a (?:borrowing|loan)|\bsimilar to\b/i.test(x.say) : proposed(r) && /\bunlikely\b|\bdoubtful\b|\brejected\b/i.test(x.say))) { stat.proposal = (stat.proposal || 0) + 1; continue; }
       if (!N[p].e && r.k !== "part" && r.k !== "root" && x.say) hint(p, x.say, r.to);
       // "perhaps related to *(s)teg-" names kin, not a source
-      if (r.k === "root" && x.say) { const at = x.say.indexOf(cited(r.to.t)), from = Math.max(x.say.lastIndexOf(". ", at), x.say.lastIndexOf("; ", at), 0); if (at > 0 && /\b(?:perhaps|possibly|may be|might be|probably|maybe)\s+(?:\w+ly\s+)?(?:related|connected|cognate|akin|linked)\b/i.test(x.say.slice(from, at))) { stat.kinRoot = (stat.kinRoot || 0) + 1; continue; } }
+      if (r.k === "root" && x.say) { const at = x.say.indexOf(cited(String(r.to.t).replace(/^(\*?\S+)\s+\([^()]+\)$/, "$1"))), from = Math.max(x.say.lastIndexOf(". ", at), x.say.lastIndexOf("; ", at), 0); if (at > 0 && /\b(?:perhaps|possibly|may be|might be|probably|maybe)\s+(?:\w+ly\s+)?(?:related|connected|cognate|akin|linked)\b/i.test(x.say.slice(from, at))) { stat.kinRoot = (stat.kinRoot || 0) + 1; continue; }
+        // a root only tagged, never named, in a text that says the origin is unknown
+        if (at < 0 && /\b(?:of|is) (?:an? )?(?:uncertain|unknown|obscure|disputed)(?: or \w+)? (?:origin|etymology)|\b(?:origin|etymology) (?:is )?(?:uncertain|unknown|obscure)/i.test(x.say.slice(0, 700))) { stat.tagRoot = (stat.tagRoot || 0) + 1; if (process.env.TAGR) log("tagroot " + x.f + "|" + x.t + " " + r.to.t); continue; } }
       const doubt = x.say ? hedged(x, r) : undefined; if (doubt !== undefined && r.from === null) x.hq = 1; if (doubt && r.k !== "part" && r.k !== "root") (x.lineQ = x.lineQ || new Set()).add(p);
       if (r.from === null) { edge(own, i, p, r.k, r.k === "root" ? "r" : r.alt ? "a" : r.k === "part" && r.src === "form" ? "f" : ""); if (doubt && own.get(i) && own.get(i).get(p)) own.get(i).get(p).q = 1; }
       else { const c = R(r.from); if (c === p) continue; if (r.k !== "root" && !(r.k === "part" && isAffix(p))) { x.nx = x.nx || new Map(); if (!x.nx.has(c)) x.nx.set(c, p); } edge(inf, c, p, r.k, ""); if (N[c].e && r.k !== "root" && r.k !== "part") (N[c].said = N[c].said || new Map()).set(p, { k: r.k, s: "" }); const v = inf.get(c).get(p); if (v.last !== i) { v.votes = (v.votes || 0) + 1; v.last = i; if (doubt) v.hq = (v.hq || 0) + 1; } if (!properName(x)) v.word = 1; if (TRACE.has(N[c].f + "|" + N[c].t)) log(`trace ${N[c].t} ← ${N[p].f} ${N[p].t} (${r.k}) says ${x.f} ${x.t}`); }
@@ -651,7 +670,7 @@ function build() {
       if (!(v <= opts.get(j))) opts.set(j, v);
     }
     const [best] = [...opts].sort((a, b) => b[1] - a[1]); if (!best || best[1] < (x.next && x.f !== "Latin" ? 3 : -1)) continue;
-    if (bareKey.get(bareId(x.f, x.t)).length > 1 && best[1] < 3 && x.next) continue;   // several words so spelled: only the one whose sources agree
+    if (bareKey.get(bareId(x.f, x.t)).length > 1 && best[1] < (opts.size > 1 ? 3 : 0) && x.next) continue;   // several words so spelled: only the one whose sources agree
     edge(own, i, best[0], "der", ""); formLed++;
   }
   log(`forms without an entry placed under the word they are a form of: ${formLed}`); stat.formLed = formLed;
@@ -688,7 +707,7 @@ function build() {
   inf.clear();
   // a form that came to stand beside the page of its spelling, and about which nothing more is known, is that page's word after all
   { let joined = 0; const kids = new Map(); for (const [c, m] of own) for (const p of m.keys()) if (!N[p].e && !own.get(p)) { let a = kids.get(p); if (!a) kids.set(p, (a = [])); a.push(c); }
-    for (const [p, cs] of kids) { const x = N[p]; if (x.stop || formPages(x.f, x.t).length) continue; const T = (byTitle.get(x.f) || new Map()).get(x.t) || (byNorm.get(x.f) || new Map()).get(ruleFor(x.f)(x.t)); if (!T) continue;
+    for (const [p, cs] of kids) { const x = N[p]; if (x.stop || x.apart || formPages(x.f, x.t).length) continue; const T = (byTitle.get(x.f) || new Map()).get(x.t) || (byNorm.get(x.f) || new Map()).get(ruleFor(x.f)(x.t)); if (!T) continue;
       const t = T.length === 1 ? T : T.filter((j) => !N[j].isAlt); if (t.length !== 1 || cs.includes(t[0]) || cs.some((c) => comesFrom(t[0], c))) continue;
       const g = N[t[0]].gw || new Set(words((N[t[0]].sn || []).flatMap((s) => s[1]).flat().join(" ") || N[t[0]].g || "")), say = cs.some((c) => words((N[c].sn || []).flatMap((s) => s[1]).flat().slice(0, 6).join(" ") || N[c].g || "").some((w) => g.has(w) && !COMMON.has(w))); if (!say && !(T.length === 1 && (!N[t[0]].isAlt || N[t[0]].near))) continue;
       for (const c of cs) { const m = own.get(c), v = m.get(p); m.delete(p); if (!m.has(t[0])) m.set(t[0], v); } joined++; }
@@ -761,7 +780,7 @@ function build() {
   reconcile(nEntries);
   { let n = 0; const kids = new Map(); for (const [c, m] of own) for (const p of m.keys()) if (!N[p].e && FOUR_FAM[N[p].f]) { let a = kids.get(p); if (!a) kids.set(p, (a = [])); a.push(c); }
     const up = (i) => { const o = new Set(), q = [i]; while (q.length && o.size < 200) for (const p of (own.get(q.shift()) || new Map()).keys()) if (!o.has(p)) { o.add(p); q.push(p); } return o; };
-    for (const [p, cs] of kids) { const x = N[p], T = (byTitle.get(x.f) || new Map()).get(x.t); if (!T) continue; const mine = up(p), ok = T.filter((j) => !cs.includes(j) && !cs.some((c) => up(j).has(c)) && !properName(N[j])); if (!ok.length) continue;
+    for (const [p, cs] of kids) { const x = N[p], T = (byTitle.get(x.f) || new Map()).get(x.t); if (!T || x.apart) continue; const mine = up(p), ok = T.filter((j) => !cs.includes(j) && !cs.some((c) => up(j).has(c)) && !properName(N[j])); if (!ok.length) continue;
       const to = mine.size ? ok.find((j) => [...up(j)].some((q) => mine.has(q))) : ok[0]; if (to === undefined) continue;
       for (const c of cs) { const m = own.get(c), v = m && m.get(p); if (!v) continue; m.delete(p); if (!m.has(to) && c !== to) m.set(to, v); } own.delete(p); n++; }
     log(`twins without a page joined to their word: ${n}`); }
@@ -845,6 +864,8 @@ function reconcile(nEntries) {
         const B = wide(L), A = above(P); if (L.some((j) => above(j).has(P) || (N[j].f === N[P].f && ((skel(N[P].t).length > 2 && skel(N[j].t).startsWith(skel(N[P].t))) || (N[P].t.length > 3 && plainKey(N[j].t).startsWith(plainKey(N[P].t).slice(0, -1)))))) || shares(A, B)) continue;   // manūteneō is built on manus
         const same = ((byTitle.get(N[P].f) || new Map()).get(N[P].t) || []).concat((byNorm.get(N[P].f) || new Map()).get(ruleFor(N[P].f)(N[P].t)) || []);
         let Q = same.find((j) => j !== P && j !== i && [...above(j)].some((q) => B.has(q))) ?? same.find((j) => j !== P && j !== i && shares(above(j), B)) ?? same.find((j) => j !== P && j !== i && N[j].say && !above(j).size && N[L[0]].t.length > 3 && skel(N[j].say).includes(skel(N[L[0]].t)));
+        const own1 = (j) => x.f === "English" && glossed(N[j], x.t);
+        if (own1(P) && !N[P].isAlt && !(Q !== undefined && own1(Q) && !N[Q].isAlt)) continue;   // the page means this very word
         if (Q !== undefined) moved++;
         else {
           // a form of its own only where the text goes on to another language than the page does, and page and entry mean different things
@@ -891,7 +912,7 @@ function reconcile(nEntries) {
 // for that headword unless the lower-case page exists too
 function aliasHeadwords(headwords) {
   const en = byTitle.get("English") || new Map(); let n = 0;
-  for (const [t, is] of en) { if (headwords.has(t)) continue; const lo = t.toLowerCase(); if (lo !== t && headwords.has(lo) && (!en.has(lo) || (en.get(lo).every((j) => !N[j].say || N[j].say.length < 60) && is.some((i) => N[i].say && !properName(N[i]))))) { for (const i of is) N[i].hwk = lo; n++; } }
+  for (const [t, is] of en) { if (headwords.has(t)) continue; const lo = t.toLowerCase(); if (lo !== t && headwords.has(lo) && (!en.has(lo) || (en.get(lo).every((j) => !N[j].say || N[j].say.length < 60) && is.some((i) => N[i].say && !properName(N[i]))) || /^\p{Lu}\p{Ll}+$/u.test(t) && is.some((i) => N[i].say && N[i].p && N[i].p.has("adj") && !/^(?:alternative|shortened|obsolete|abbreviation|clipping|short for)\b/i.test(N[i].g || "")))) { for (const i of is) N[i].hwk = lo; n++; } }
   return n;
 }
 const hwName = (x) => x.hwk || x.t;
@@ -930,6 +951,7 @@ async function main() {
   headwordsG = headwords;
   const rank = new Map();
   for (const line of fs.readFileSync(path.join(ROOT, "review", "ranks.tsv"), "utf8").split("\n").slice(1)) { const i = line.lastIndexOf("\t"); if (i > 0) rank.set(line.slice(0, i), Number(line.slice(i + 1))); }
+  rankG = rank;
   // inflected headwords (greatest, sent) that have no lemma entry: a point folded under the lemma
   { const en = byTitle.get("English") || new Map(); let n = 0;
     for (let [w, base] of formOf) {
@@ -937,7 +959,7 @@ async function main() {
       base = baseOf(base); const bp = (formSay.get(w) || [[]])[0][0];
       const say = formSay.get(w);
       const i = N.length; N.push({ f: "English", t: w, e: 1, p: new Set(["form"]), labels: new Map([["English", 1]]), lcode: "en", ...(say ? { g: say[0][1][0], sn: say.map((x) => [x[0], x[1]]) } : {}),
-        rels: [{ from: null, to: { c: "en", t: base, p: bp }, k: "der", src: "form", inferred: false }] });
+        rels: [{ from: null, to: { c: "en", t: base, p: bp, ...baseAt(base, bp) }, k: "der", src: "form", inferred: false }] });
       pushTo(byTitle, "English", w, i); pushTo(byNorm, "English", w, i); n++;
     }
     log(`inflected headwords placed under their lemma: ${n}`); stat.formOf = n; }
@@ -954,6 +976,9 @@ async function main() {
       say.sort((a, b) => R(baseOf(a[2])) - R(baseOf(b[2]))); const to = en.get(baseOf(say[0][2])), j = to.find((k) => N[k].p && N[k].p.has(say[0][0])) ?? to[0]; if (j === i) continue;
       inf.delete(i); edge(own, i, j, "inh", "f"); x.g = say[0][1][0]; x.sn = say.map((q) => ["form", q[1]]); n++; }
     log(`English forms without an entry placed under their word: ${n}`); }
+  { let n = 0; for (let i = 0; i < N.length; i++) { const x = N[i]; if (own.has(i) || (x.f !== "French" && x.f !== "German") || x.say || (x.sn || []).length) continue; const T = byTitle.get(x.f), c = x.f === "French" ? "fr" : "de", q = (formTags.get(c + "|" + x.t) || []).find((q) => q.of !== x.t && T.has(q.of)); if (!q) continue;
+      const to = T.get(q.of), j = to.find((k) => N[k].p && N[k].p.has(q.p)) ?? to[0]; if (j === i) continue; inf.delete(i); edge(own, i, j, "inh", "f"); n++; }
+    log(`French and German forms without an entry of their own placed under their word: ${n}`); }
   let bridged = 0;
   for (let i = 0; i < N.length; i++) {
     if (N[i].e || own.has(i)) continue;
@@ -963,24 +988,49 @@ async function main() {
     }
   }
   log(`bridged ${bridged} later-stage citations to their earlier stage`);
+  // Anglo-Norman purchacer, of which nothing more is said, is the Old French page of the same letters: it comes from where that comes from.
+  // And a plural (Old French armes) from where its singular does, when a word made from it names a source of the singular
+  { let n = 0, m = 0; const got = [], up = (i, k = 0, o = new Set()) => { if (k < 6 && !o.has(i)) { o.add(i); for (const [p, v] of own.get(i) || []) if (v.k !== "part") up(p, k + 1, o); } return o; };
+    const kids = new Map(); for (const M of [own, inf]) for (const [c, o] of M) for (const p of o.keys()) if (!N[p].e) { const a = kids.get(p); a ? a.push(c) : kids.set(p, [c]); }
+    const flat = (t) => nfc(t).normalize("NFD").replace(/[\u0300-\u036f\u064b-\u0652\u0670*]/g, ""), CASE = /^[^.;()]{0,40}?(?:\([^)]*\)[^.;()]{0,20}?)?\b(?:nominative|accusative|genitive|dative|ablative|instrumental|feminine|masculine|neuter|plural|singular|(?:past|present|perfect) (?:active |passive )?participle)(?: (?:singular|plural|form))* of (?:the )?(?:\p{Lu}[\p{L}-]+ )*\*?([\p{L}\p{M}\p{No}]+)/u; let f = 0;
+    const pages = new Map(), pagesOf = (fam) => { let m = pages.get(fam); if (!m) { pages.set(fam, (m = new Map())); for (const [t, a] of byTitle.get(fam) || []) { const k = flat(t), v = m.get(k); v ? v.push(...a.filter((j) => N[j].e)) : m.set(k, a.filter((j) => N[j].e)); } } return m; };
+    for (let i = 0; i < N.length; i++) { const x = N[i]; if (x.e || own.has(i)) continue; const V = VARIETY_OF[x.f];
+      if (V) { const c = ((byTitle.get(V) || new Map()).get(x.t) || []).filter((j) => N[j].e && own.has(j) && own.get(j).size); if (c.length === 1 && ![...own.get(c[0]).keys()].includes(i)) { own.set(i, new Map([...own.get(c[0])].map(([p, v]) => [p, { ...v, s: v.s || "s" }]))); n++; continue; } }
+      // *dagōs, "plural of *dagaz"
+      { const a = flat(x.t); let to; const q = [...(kids.get(i) || [])]; for (let k = 0; k < q.length && q.length < 40; k++) if (!N[q[k]].say) for (const d of kids.get(q[k]) || []) if (!q.includes(d)) q.push(d);
+        for (const k of q) { const s = flat(N[k].say || ""), at = s.search(new RegExp("(?<!\\p{L})" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\p{L})", "u")); if (at < 0) continue; const g = CASE.exec(s.slice(at + a.length)); if (!g || g[1] === a || /\bfrom\b/.test(g[0].split(/ of /)[0])) continue;
+          const c = (pagesOf(x.f).get(g[1]) || []).filter((j) => own.has(j) && ![...up(j)].includes(i)); if (c.length === 1) { to = c[0]; break; } }
+        if (to !== undefined) { edge(own, i, to, "inh", "f"); f++; if (got.length < 60) got.push(x.t + "→" + N[to].t); continue; } }
+      if (/^(?:Old French|Anglo-Norman|Middle French|Middle English)$/.test(x.f) && /[^s]s$/.test(x.t)) { const c = ((byTitle.get(V || x.f) || new Map()).get(x.t.slice(0, -1)) || []).filter((j) => N[j].e && own.has(j)); if (c.length !== 1) continue;
+        const above = [...up(c[0])].slice(1).map((j) => nfc(N[j].t).normalize("NFD").replace(/[\u0300-\u036f*]/g, "")).filter((t) => t.length > 2), q = [...(kids.get(i) || [])]; for (const k of [...q]) q.push(...(kids.get(k) || []));
+        for (let k = 0; k < q.length && k < 40; k++) for (const [d, o] of [[q[k], own.get(q[k])]]) if (o && !q.includes(d)) q.push(d);
+        const text = q.map((k) => N[k].say || "").join(" ").normalize("NFD").replace(/[\u0300-\u036f*]/g, ""); if (!above.some((t) => new RegExp("(?<!\\p{L})" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\p{L})", "u").test(text))) continue;
+        edge(own, i, c[0], "inh", "f"); m++; if (got.length < 40) got.push(x.t); } }
+    log(`Anglo-Norman and the like joined to their page's source: ${n}; plurals to their singular: ${m}; cases to their word: ${f}: ${got.join(" ")}`); }
+  // "From the weapons sense of Etymology 1": the other word of the same page
+  { let n = 0; const got = []; for (let i = 0; i < N.length; i++) { const x = N[i]; if (!x.e || !x.n || !x.say || (own.has(i) && own.get(i).size)) continue; const s1 = x.say.split(/\.(?:\s|$)/)[0], m = /^(.*?)\b(?:from|same(?: word)? as|identical with|sense of|use of|form of|of|see)\b(?: the| in| under)?(?: [^,;()]{0,40}?)?\b[Ee]tymology (\d+)\b/.exec(s1); if (!m || m[2] === String(x.n) || /\b(?:compare|related|relation|doublet|cognate|influenc|akin|alter(?:ed|ation) after|unrelated|not|distinct|different|confus|conflat)/i.test(s1.slice(0, m[0].length))) continue;
+      const to = ((byTitle.get(x.f) || new Map()).get(x.t) || []).filter((j) => String(N[j].n) === m[2]); if (to.length !== 1 || to[0] === i || (own.get(to[0]) || new Map()).has(i)) continue; edge(own, i, to[0], "der", ""); if (UNSURE.test(m[0])) own.get(i).get(to[0]).q = 1; n++; if (n % 12 === 1) got.push(x.f + " " + x.t + m[2]); }
+    log(`words from another word of their own page: ${n}: ${got.slice(0, 40).join(", ")}`); }
+  const hinted = new Set();
   { let n = 0; const got = [], comesFrom = (a, b) => { const seen = new Set([a]), q = [a]; while (q.length) for (const p of (own.get(q.pop()) || new Map()).keys()) { if (p === b) return true; if (!seen.has(p)) { seen.add(p); q.push(p); } } return false; };
-    for (const [i, h] of hints) { if (own.has(i) && own.get(i).size) continue; const s = [...h].sort((a, b) => b[1].n - a[1].n).find(([j]) => j !== i && !comesFrom(j, i)); if (!s) continue; edge(own, i, s[0], s[1].k === "cmp" ? "part" : "der", "i"); n++; if (n % 60 === 1) got.push(N[i].f + " " + N[i].t + "←" + N[s[0]].t); }
+    for (const [i, h] of hints) { if (own.has(i) && own.get(i).size) continue; const s = [...h].sort((a, b) => b[1].n - a[1].n).find(([j]) => j !== i && !comesFrom(j, i)); if (!s) continue; edge(own, i, s[0], s[1].k === "cmp" ? "part" : "der", "i"); hinted.add(i); n++; if (n % 60 === 1) got.push(N[i].f + " " + N[i].t + "←" + N[s[0]].t); }
     log(`forms placed by the words after them in a text: ${n}: ${got.slice(0, 60).join("; ")}`); }
   // A form set apart from the page of the same letters because a text seemed to mean another word. Where that gained nothing (one of the
   // two is a dead end) and nothing said of them disagrees, they are one word after all: Latin mōtor and the page motor, "from moveō"
   { const seenBy = new Map(); let n = 0; const into = new Map(), some = (a, f) => a && [...a].some(f), gl = (x) => new Set(words([x.g || "", ...(x.sn || []).flatMap((s) => s[1]).flat()].join(" ")).filter((w) => !COMMON.has(w)));
     for (let i = 0; i < N.length; i++) if (N[i].e && !(N[i].p && N[i].p.has("form"))) { const k = N[i].f + "|" + skel(N[i].t) + (/^\*?[-‐]/.test(N[i].t) ? "<" : "") + (/[-‐]$/.test(N[i].t) ? ">" : ""); const v = seenBy.get(k); if (v) v.push(i); else seenBy.set(k, [i]); }
     const kidsOf = new Map(); for (const [c, m] of own) for (const p of m.keys()) if (!N[p].e) { let a = kidsOf.get(p); if (!a) kidsOf.set(p, (a = [])); a.push(c); }
-    for (let i = 0; i < N.length; i++) { const x = N[i]; if (x.e || x.f === "English") continue;
-      const P = seenBy.get(x.f + "|" + skel(x.t) + (/^\*?[-‐]/.test(x.t) ? "<" : "") + (/[-‐]$/.test(x.t) ? ">" : "")); if (!P || P.length !== 1) continue; const p = P[0], y = N[p], a = own.get(i), b = own.get(p);
+    for (let i = 0; i < N.length; i++) { const x = N[i]; if (x.e || x.apart || x.f === "English") continue;
+      const P = seenBy.get(x.f + "|" + skel(x.t) + (/^\*?[-‐]/.test(x.t) ? "<" : "") + (/[-‐]$/.test(x.t) ? ">" : "")); if (!P || P.length !== 1) continue; const p = P[0], y = N[p], a = own.get(i), b = own.get(p); if (/^\*/.test(x.t) && !/^\*/.test(y.t) && !/^Proto-|^Frankish$|^Vulgar/.test(x.f) && y.p && !(kidsOf.get(i) || []).some((c) => !N[c].p || [...N[c].p].some((q) => y.p.has(q)))) continue;
       const both = a && a.size && b && b.size, guess = both && [...a.values()].every((v) => v.s === "i" || v.s === "d");
-      if (both ? !guess || (!/^Proto-/.test(x.f) && y.cites) : !(a && a.size) && !(b && b.size)) continue;   // both say where they come from, or neither
+      const name = y.p && y.p.size === 1 && y.p.has("name"), h = both && (hinted.has(i) || name);   // only placed by a word in passing: the page knows better
+      if (both ? !guess || (!h && !/^Proto-/.test(x.f) && y.cites) : !(a && a.size) && !(b && b.size)) continue;   // both say where they come from, or neither
       const same = (t) => nfc(t).normalize("NFD").replace(/[\u0304\u0306*()]/g, "").replace(/^[-‐]|[-‐]$/g, "").normalize("NFC"); if (same(x.t) !== same(y.t) && !/^Proto-/.test(x.f)) continue;   // the same letters but for marks of length: papa is not papá
       const kin = y.kin || new Set(), near = x.next && x.next.get(x.f); if (!(both && nfc(x.t) === nfc(y.t) && /^Proto-/.test(x.f)) && near && kin.size && !some(near, (t) => [...kin].some((k) => alike(k.slice(k.indexOf("|") + 1), t.slice(t.indexOf("|") + 1))))) continue;   // cāssus "from cadō" isn't cassus "from careō"
       if (x.next && y.cites && [...x.next].some(([f, ts]) => y.cites.has(f) && !some(ts, (t) => some(y.cites.get(f), (h) => alike(h.slice(h.indexOf("|") + 1), t.slice(t.indexOf("|") + 1)))))) continue;
       if (a && a.size && y.say && UNSURE.test(y.say.slice(0, 160))) continue;
       const G = gl(x), H = gl(y); if (both && !G.size) for (const c of kidsOf.get(i) || []) for (const w of gl(N[c])) G.add(w);
-      if ((G.size && H.size && ![...G].some((w) => H.has(w))) || (both && !/^Proto-/.test(x.f) && !(G.size && H.size))) continue;
+      if (!name && (G.size && H.size && ![...G].some((w) => H.has(w))) || (both && !h && !/^Proto-/.test(x.f) && !(G.size && H.size))) continue;
       into.set(i, p); n++; }
     const settled = (o) => [...o.values()].some((v) => v.s !== "i" && v.k !== "part");
     for (const [i, p] of into) { const m = own.get(i), had = own.has(p) && own.get(p).size; if (m) { for (const [q, v] of m) if (q !== p) { let o = own.get(p); if (!o) own.set(p, (o = new Map())); if (!had && !settled(o)) o.set(q, v); } own.delete(i); }
@@ -988,6 +1038,7 @@ async function main() {
     for (const x of N) if (x.line) x.line = x.line.map((q) => into.get(q) ?? q);
     log(`forms rejoined to the page of the same letters: ${n}`); if (process.env.TRACEJ) log([...into].map(([i, p]) => N[i].f + " " + N[i].t + "→" + N[p].t + (kidsOf.get(i) || []).slice(0, 2).map((c) => " <" + N[c].t).join("")).join(" | ")); }
   log(`English proper nouns matched to lower-case headwords: ${aliasHeadwords(headwords)}`);
+  { let n = 0; for (const [i, m] of own) { const x = N[i]; if (!x.say || !UNSURE.test(x.say.split(/[.;](?:\s|$)/)[0].slice(0, 90))) continue; for (const v of m.values()) if (v.s === "d" && !v.q) { v.q = 1; n++; } } log(`steps from another word's list that the word's own text calls unknown: ${n}`); }
   const { keep, enDropped, enRescued } = prune(headwords);
   // keys
   const seenKey = new Set();
@@ -1046,7 +1097,7 @@ async function main() {
     const ups = m ? [...m].filter(([p]) => keep[p]) : [];
     if (x.line) { const l = x.line.slice(0, x.whole).map((p) => keyOfNode[p]).filter(Boolean); if (l.length > 1) rec.line = l; if (l.length > 1 && x.lineQ) { const q = [...x.lineQ].map((p) => keyOfNode[p]).filter((k) => k && l.includes(k)); if (q.length) rec.lq = q; } }
     if (x.hq) rec.hq = 1;
-    if (x.f === "English" && x.sn) rec.ns = x.sn.filter((q) => q[0] !== "form").reduce((n, q) => n + q[1].filter((g) => !/^(?:(?:alternative|obsolete|archaic|dated|rare|informal|nonstandard|dialectal|eye dialect|pronunciation|common|a|an) )?(?:misspelling|spelling|form|clipping|abbreviation|initialism|letter-case form|surname|male given name|female given name|diminutive)\b/i.test(String(Array.isArray(g) ? g[g.length - 1] : g))).length, 0);   // how many senses of its own
+    if (x.f === "English" && x.sn) { rec.ns = 0; let nm = 0; for (const q of x.sn) { if (q[0] === "form") continue; const c = q[1].filter((g) => !/^(?:(?:alternative|obsolete|archaic|dated|rare|informal|nonstandard|dialectal|eye dialect|pronunciation|common|a|an) )?(?:misspelling|spelling|form|clipping|abbreviation|initialism|letter-case form|surname|male given name|female given name|diminutive)\b/i.test(String(Array.isArray(g) ? g[g.length - 1] : g))).length; if (q[0] === "name") nm += c; else rec.ns += c; } rec.ns += Math.min(nm, 1); if (nm && x.p && x.p.size === 1 && x.p.has("name")) rec.nm = 1; }   // how many senses of its own
     if (ups.length) rec.up = ups.map(([p, v]) => { const kind = v.k === "part" ? (isAff(N[p].t) ? "aff" : "cmp") : v.k; const o = [keyOfNode[p], kind]; if (v.s && v.s !== "d" && v.s !== "f") o.push(1); else if (v.s) o.push(0); if (v.s) o.push(v.s); if (v.q) { while (o.length < 3) o.push(0); if (o.length < 4) o.push(""); o.push(1); } return o; });
     if (ups.length && ups.every(([p]) => N[p].f === x.f)) rec.fold = ups.filter(([p]) => !isAff(N[p].t)).map(([p]) => keyOfNode[p]);
     let drawn = 1;

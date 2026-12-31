@@ -39,12 +39,12 @@
     "am been being have has had having do does did doing done who whom whose which what when where while why how if then than so not no nor but because there here he she they them their his her him we us you your i me my our " +
     "will would shall should can could may might must all any some more most very much many such other another own too also only just about into out up off over").split(" "));
   // little words that say the same, which no list of synonyms has room for; and what is said in two or three words for one
-  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money|phone call telephone|officer agent|guess hypothesis supposition|annoying tiresome nuisance|people population inhabitants|performer artist|tramp vagabond|suggest denote indicate|should would supposed".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
+  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money|phone call telephone|officer agent|guess hypothesis supposition|annoying tiresome nuisance|people population inhabitants|performer artist|tramp vagabond|suggest denote indicate|should would supposed|implicit imply|vine grapevine|rise elevation hill|lullaby cradle|tremble quiver shake".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
   const PHRASE = new Map(); ("go on=continue|carry on=continue|keep on=continue|in the end=finally eventually|at last=finally|at length=finally|in fact=actually indeed|of course=naturally certainly|at once=immediately|right away=immediately|straight away=immediately|" +
     "give up=abandon renounce|give in=yield|find out=discover learn|come back=return|go back=return|give back=return|look for=seek search|look at=watch regard|take place=happen occur|get up=rise|stand up=rise|as well=also|no longer=anymore|any more=anymore|" +
     "no one=nobody person|a lot=many much|lots of=many much|a few=some several|all of a sudden=suddenly|all at once=suddenly|right now=now|set off=leave depart|go away=leave depart|go out=leave exit|go in=enter|come in=enter|go up=rise climb|go down=descend|" +
     "put up with=bear endure tolerate|get rid of=eliminate remove|do away with=eliminate abolish|bring up=raise mention|carry out=execute perform|take part=participate|make up=invent constitute|point out=indicate remark|put off=postpone delay|turn into=become|" +
-    "these days=nowadays today|used to=habit accustomed|have to=must|be able=can|need to=must|at least=least|for instance=example|such as=like|in spite of=despite|as soon as=immediately|from time to time=sometimes|now and then=sometimes|once more=again|" +
+    "these days=nowadays today|used to=habit accustomed|have to=must|be able=can|need to=must|at least=least|for instance=example|such as=like|in spite of=despite|as soon as=immediately|go ahead of=precede|come before=precede|go before=precede|from time to time=sometimes|now and then=sometimes|once more=again|" +
     "how old=age|each other=mutual another|get married=marry|fall asleep=sleep|make way=leave yield|remind of=evoke|remind me=evoke recall|be called=name|a while=time moment|the day before=eve yesterday|the next day=tomorrow|the day after=tomorrow").split("|")
     .forEach((l) => { const [p, v] = l.split("="), k = p.split(" "); if (!PHRASE.has(k[0])) PHRASE.set(k[0], []); PHRASE.get(k[0]).push([k, v.split(" ")]); });
   const VOWEL = /[aeiouy]/;
@@ -93,6 +93,7 @@
       else if (k > 0) { const t = w.slice(k); out.push([m, t === "'s" ? [w.slice(0, k)] : TAIL[t] ? [w.slice(0, k), TAIL[t]] : [w.slice(0, k), w.slice(k + 1)]]); }
       else out.push([m, [w]]);
     }
+    for (const m of strip(text).match(/[A-Za-z]{2,}-[A-Za-z]{2,}(?![A-Za-z-])/g) || []) out.push([m, [m.toLowerCase().replace("-", "")]]);   // make-up is makeup
     // "went on" is also continue, "six o'clock" and "at six" an hour
     const n = out.length, is = (t, w) => t && t[1].some((x) => x === w || forms(x).has(w)), say = (i, j) => out.slice(i, j).map((t) => t[0]).join(" ");
     for (let i = 0; i < n; i++) {
@@ -111,6 +112,7 @@
   function senseWords(g) {
     const out = new Map(); let n = 0; const put = (w, free) => out.set(w, out.get(w) || free);
     for (const sense of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\b[a-z]+-(?=[a-z]+(?:ed|en)\b)/g, "").split(/;/)) {
+      for (const m of sense.match(/(?:^|[\s,])[a-z]{2,}-[a-z]{2,}(?=\s*(?:$|[,/]))/g) || []) put(m.replace(/[^a-z]/g, ""), true);
       const any = /^\s*(?:any|every|used|expresses|referring|initialism|abbreviation)\b/.test(sense), bits = sense.split(/[,/:]|\bor\b/);
       for (let part of any ? bits.slice(0, 1) : bits) {
         part = part.replace(SOME, "");

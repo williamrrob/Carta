@@ -166,7 +166,7 @@
   function store(l, s) { try { localStorage.setItem(SKEY(l), JSON.stringify(s)); delete mem[l]; full = false; } catch (e) { mem[l] = s; full = true; } sayFull(); return !full; }
   function save() { if (st) { st.mt = Date.now(); store(lc, st); if (window.CartaSync) CartaSync.touch(); } }
   function sayFull() { const f = page && page.querySelector(".ln-bottom > .foot"); if (!f) return; const n = page.querySelector(".ln-nospace"); if (!full) { if (n) n.remove(); } else if (!n) f.before(el("p", "note ln-nospace", "This device is out of storage: what you write is kept only until Carta closes.")); }
-  let full = false, turns = 0, inWorks = false;   // full: this device has no room left, said on the page
+  let full = false, turns = 0, inWorks = false, openWork = null;   // full: this device has no room left, said on the page
   const LEVELS = { fr: [[0, "None yet", 999, "Mostly cognates to start"], [1, "A little", 55, "The few hundred commonest words"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]],
     de: [[0, "None yet", 999, "Mostly cognates to start"], [1, "High school, rusty", 52, "The commonest words come back fast"], [2, "Some", 45, "Can read simple sentences"], [3, "Plenty", 38, "Reads with a dictionary"]] };
   const levelOf = (l, s) => Math.max(0, LEVELS[l].filter((x) => s.z <= x[2]).length - 1);
@@ -424,7 +424,7 @@
     const key = W.slug + "/" + id;
     if (again) { st.wp[key] = 0; (st.wr = st.wr || {})[key] = Date.now(); if (st.wd) delete st.wd[key]; }   // wr: begun again then
     const same = st.work && st.work.slug === W.slug && st.work.id === id && st.cur && st.cur.wk === key;
-    st.work = { slug: W.slug, id };
+    st.work = { slug: W.slug, id }; st.wm = Date.now();   // wm: when a story was last opened or left
     if (!same) park();
     save();
     translate(l, true);
@@ -486,8 +486,8 @@
     if (turn !== turns || view !== "tr") return;   // you closed it, or asked for something else, while it loaded
     st = loadState(lc);
     if (!st || st.reset) return placement();
-    inWorks = !!inWork && !!st.work;
-    if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) park(); save(); }
+    inWorks = !!inWork && !!st.work; openWork = inWorks ? st.work : null;
+    if (!inWork && st.work) { st.work = null; st.wm = Date.now(); if (st.cur && st.cur.wk) park(); save(); }
     if (asked && asked.lc === lc) { const q = asked.q; asked = null; if (st.cur && st.cur.t === q.t) {} else { park(); const kept = (st.queue || []).find((x) => x.t === q.t); st.queue = (st.queue || []).filter((x) => x.t !== q.t); st.queue.unshift(kept || q); } save(); }   // the example you tapped comes now, not after the one you were on
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
@@ -513,13 +513,14 @@
     const turn = ++turns; waiting("Finding an excerpt…", () => next());
     // an example queued from a word card comes first
     let q = null;
+    if (inWorks && !st.work && openWork) st.work = openWork;   // another device's progress came in meanwhile
     if (st.work && inWorks) {   // reading a work: its next paragraph (Skip and Next both move on)
       const W = st.work, key = W.slug + "/" + W.id; let list;
       try { list = await works(lc, W.slug); } catch (e) { if (turn === turns && view === "tr") note("Couldn’t load the story. Are you online?", true); return; }
       if (turn !== turns || view !== "tr") return;
       st.wp = st.wp || {};
       q = workPara(W.slug, list, W.id, st.wp[key] || 0);
-      if (!q) { st.work = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
+      if (!q) { st.work = null; st.wm = Date.now(); openWork = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
     }
     if (!q && st.queue && st.queue.length) q = st.queue.shift();
     if (!q) try { q = await pick(); } catch (e) { if (turn === turns && view === "tr") { st.cur = null; save(); note("Couldn’t load the excerpts. Are you online?", true); } return; }

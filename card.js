@@ -96,6 +96,10 @@
   async function lineage(i, dOwn, rec, go) {
     const chain = [i].concat(RM().lineage(i)); if (chain.length < 2 && !(dOwn.up || []).length) return null;
     const ds = await Promise.all(chain.map((c, k) => (k ? RM().details(c) : dOwn)));
+    // The dates are when each language was spoken. Where a line runs against them (Middle English from the later Middle French, a medieval
+    // Latin word from Arabic) they say nothing true of this word, so none is shown; Old and Middle English are the word's own past and keep theirs.
+    const ys = chain.map((c) => inf0(c)), own = (k) => /^(?:Old|Middle|Early Modern) English$/.test(RM().info(chain[k]).lang);
+    const dated = (k) => own(k) || !(/^(?:Medieval|Late|New|Vulgar|Ecclesiastical|Renaissance) /.test(RM().info(chain[k]).lang) && ys[k] <= 0) && ys.every((y, j) => j === k || (j < k ? y >= ys[k] : y <= ys[k]));
     const box = el("ol", "line"), toldOf = new Set();   // what an older step was built from isn't said again of the next
     for (let k = chain.length - 1; k >= 0; k--) {
       const c = chain[k], p = chain[k + 1], d = ds[k], inf = RM().info(c), up = d.up || [];
@@ -116,7 +120,7 @@
         box.append(how);
       }
       const li = el("li", "step" + (k ? "" : " here")), t = k ? link(c, go, "term") : el("b", "term", inf.label);
-      const when = k || !inf.four ? year(inf.year) : firstUse(rec.e);
+      const when = k || !inf.four ? (dated(k) ? year(inf.year) : "") : firstUse(rec.e);
       li.append(mark(inf), t);
       const g = k ? glossOf(c, d) : ""; if (g) li.append(el("span", "gl", g));
       li.append(el("span", "sc at", K.langName(inf.lang) + (when ? " · " + when : "")));

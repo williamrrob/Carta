@@ -127,7 +127,10 @@ function relations(rec) {
   const out = [];
   const self = null;
   const L = rec.l;
-  const add = (from, to, k, src, inferred) => { if (to && !junk(to.t)) out.push({ from, to, k, src, inferred: !!inferred }); };
+  const TONGUE = /^(?:(?:Low|High|Middle|Old|Upper|Central|East|West|North|South|Swiss|Austrian|Vulgar|Late|Medieval|Classical|New|Ecclesiastical|Ancient|Modern)\s+)+(?:German|Latin|French|English|Dutch|Norse|Greek|Italian|Franconian|Saxon|Frisian)$|^(?:Bavarian|Alemannic|Swabian|Rotwelsch|Yiddish)$/;
+  const add = (from, to, k, src, inferred) => {
+    if (to && to.c === L && /^(?:en|fr|de)$/.test(L) && /[āēīōū]/.test(to.t) && rec.x && new RegExp("Latin (?:\\w+ )?" + to.t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u").test(rec.x)) to.c = "la";   // "From Latin alphabēticus + -al", its parts tagged as English
+    if (to && !junk(to.t) && !(TONGUE.test(String(to.d || to.t)) && to.c !== "en")) out.push({ from, to, k, src, inferred: !!inferred }); };
   // walk one ety group set for `owner` (null = the record)
   const walkEty = (owner, groups, defLang, depth) => {
     if (depth > 10) return;
@@ -146,8 +149,11 @@ function relations(rec) {
     }
   };
   // classic chain, honouring connectors: "from A, from B" = rec→A, A→B; "+ C" = co-component; "and D" = parallel source
-  let cur = self, child = undefined, curRef = null;
+  let cur = self, child = undefined, curRef = null, plus = null, lastAff = null, copied = false;
   const firstSteps = [];
+  // "American English. First recorded … probably a variant of Middle English hey": the first source, though a sentence stands before it
+  const said1 = (tp) => { const w = cited(String((tp.a || [])[3] || (tp.a || [])[2] || "")), at = rec.x && w ? rec.x.indexOf(w) : -1; return at > 0 && !out.length && !/\b(?:unknown|uncertain|obscure|unclear|disputed)\b/i.test(rec.x.split(/\.(?:\s|$)/)[0]) && /\b(?:from|variant of|alteration of|variation of|borrowing of) (?:an? |the )?(?:[A-Z][\p{L}-]+ ){1,3}$/u.test(rec.x.slice(0, at)); };
+  const instead = (a, b) => { const p = rec.x.indexOf(cited(a.d || a.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(b.d || b.t), p + 1); return q > 0 && q - p < 260 && /\b(?:instead|alternatively|or else|or (?:possibly|perhaps|directly|less likely|more likely)) (?:\w+ )?(?:\w+ )?from (?:an? |the )?(?:[A-Z][\p{L}-]+ ){1,3}\*?$/u.test(rec.x.slice(p, q)); };
   let dead = false, tree = false;
   for (const tp of rec.et || []) {
     const afterTree = tree; tree = !!tp.tree;
@@ -159,6 +165,7 @@ function relations(rec) {
         const v = String(a[i] || "").trim(); if (!v) continue;
         if (v.startsWith(":")) { g = { kw: scan(v.slice(1)).head, raw: v, terms: [] }; groups.push(g); continue; }
         if (!g) { g = { kw: "from", terms: [] }; groups.push(g); }
+        if (/^(?:en|enm|ang|fr|frm|fro|xno|de|gmh|goh|nl|dum|la|la-med|es|it|pt|sv|da|ja|ru|ar|grc|el)$/.test(v) && v !== L && /^(?:bor|lbor|inh|der|ubor|cal|calque)$/.test(g.kw) && !g.terms.length && /^[^:-][^:]*$/.test(String(a[i + 1] || "")) && !String(a[i + 2] || "").match(/^[^:]/)) { g.terms.push(v + ":" + String(a[++i]).trim()); continue; }   // ety|en|:bor|de|Enzym
         g.terms.push(v);
       }
       walkEty(self, groups, L, 0);
@@ -167,12 +174,14 @@ function relations(rec) {
     if (CHAIN[n]) {
       // a new sentence that doesn't continue the line ("… Compare Old Norse X"): the rest of the
       // classic chain is not read as steps back
-      if ((tp.j === "." && !(afterTree && cur === self)) || (tp.j === "~" && cur !== self)) dead = true;   // the full stop before the first source is only the end of the diagram above it
+      if ((tp.j === "." && !((afterTree || said1(tp)) && cur === self)) || (tp.j === "~" && cur !== self)) dead = true;   // the full stop before the first source is only the end of the diagram above it
       if (dead) continue;
       const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "", kept = /^(\S+)\s+\[[^\]]+\]$/.exec(a[3] || "");   // rupta [via]: the word is rupta
+      if (/^\([^()]*\)$/.test((a[3] || "").trim())) continue;   // "from French (auteur) classique": left out of the word
       let shown = 0, term = LATIN_AGE[scan(a[2]).head] ? "" : cited(uncoded(scan(a[2]).head, c));   // "NL." where the word should be
       if (/^(?:fro|frm|xno|fro-nor|la|enm|ang|goh|gmh|gmq|osx|odt|dum|grc)$/.test(term) && !junk(disp) && disp !== term && /^(?:xno|fro|frm|enm|la)/.test(c || "")) term = disp;   // der|en|xno|fro|vikare: the parent language's code stands before the word
       if (kept && /\s/.test(term)) term = cited(kept[1]);
+      if (junk(term) && /^[^*].*[^\s-]-$/.test(disp) && !/-pro$/.test(c || "") && n !== "affix" && n !== "prefix") continue;   // cheriss-, "extended stem of cherir": a stem, no word and no prefix
       if (junk(term) && !junk(disp) && !/\s\S+\s/.test(disp)) { term = cited(firstSpelling(disp)); shown = 1; }   // named only by the way it is shown (it has no page of its own)
 
       if (/^la\b/.test(c || "") && !junk(disp) && slip(term, disp)) term = disp;
@@ -180,7 +189,13 @@ function relations(rec) {
       const ref = { c, t: term }; if (shown) ref.shown = 1; if (disp && disp !== term && !junk(disp)) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
       const id2 = scan(a[2]).mods.find((m) => m[0] === "id"); if (id2 && !ref.id) ref.id = id2[1];
       const isAff = /^\*?-|-$/.test(term);
-      if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); continue; }
+      if (cur === self && !out.length && rec.x) { const q = rec.x.indexOf(cited(ref.d || ref.t)); if (q > 0 && /\binfluenced by\b(?:(?!\b(?:of|from)\b)[^.;])*$/.test(rec.x.slice(0, q))) continue; }   // customs, "plural of custom. Perhaps influenced by …"
+      if (lastAff && rec.x) { const p = rec.x.indexOf(cited(lastAff.d || lastAff.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(ref.d || ref.t), p + 1), mid = q > 0 ? rec.x.slice(p, q) : ""; const was = lastAff; if (/\([^()]*$/.test(mid.replace(/\([^()]*\)/g, "")) && !/\+/.test(mid)) { add(was, ref, CHAIN[n], "tpl", true); continue; } lastAff = null; }   // "from dis- (from *dwís) + regō"
+      if (isAff) lastAff = ref;
+      if (cur !== self && rec.x) { const p = rec.x.indexOf(cited(cur.d || cur.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(ref.d || ref.t), p + 1); if (q > 0 && /[\p{L}]-\s*(?:\([^()]*\)\s*)?\(from [^()]*$/u.test(rec.x.slice(p, q))) continue; }   // the same where the prefix is only named, not linked
+      if (!tp.j && cur !== self && rec.x && instead(cur, ref)) { add(child, ref, "der", "tpl", child !== null); continue; }
+      if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); if (tp.j === "+" && !isAff) plus = ref; continue; }
+      if (plus) { if (!isAff) { add(plus, ref, CHAIN[n], "tpl", true); plus = ref; } continue; }   // contrā + rotulus, rotula: the line goes on from the last part
       // an affix is a part of the form before it, never the next step back: "from A + -is, from B"
       // is A ← B, so the line stays on A
       if (isAff && child !== undefined && cur !== self) { add(child, ref, "part", "tpl", child !== null); continue; }
@@ -192,7 +207,8 @@ function relations(rec) {
       }
       // back at the language the line began with ("… from Latin recuperāre. The noun is from Middle English recover"): another word's line
       if (cur !== self && CHAIN[n] === "inh" && firstSteps.length && c === firstSteps[0].c && c !== cur.c && c !== L) { dead = true; continue; }
-      add(cur, ref, CHAIN[n], "tpl", cur !== self);
+      if (copied && c === L) continue;   // mjukvara, "calque of English software, from mjuk": software isn't from mjuk
+      add(cur, ref, CHAIN[n], "tpl", cur !== self); copied = CHAIN[n] === "cal";
       if (cur === self) firstSteps.push(ref);
       child = cur; cur = ref; curRef = ref;
       continue;
@@ -210,7 +226,9 @@ function relations(rec) {
     }
     if (n === "root") {
       const c = a[1];
-      a.slice(2).forEach((v, k) => { const s = scan(v), x = s.head, m = s.mods.find((m) => m[0] === "id"), id = m ? m[1] : k === 0 ? tp.id : null; if (c && x) add(self, id ? { c, t: x, id } : { c, t: x }, "root", "tpl"); });   // *kap- "seize", not *kap- "head"
+      const inText = (v) => rec.x && plainOf(rec.x).includes(plainOf(scan(v).head)), some = a.slice(2).some(inText);
+      a.slice(2).forEach((v, k) => { if (some && a.length > 3 && !inText(v)) return;   // Ἄτλας is tagged *sem- and *telh₂-; its text speaks of *telh₂-
+        const s = scan(v), x = s.head, m = s.mods.find((m) => m[0] === "id"), id = m ? m[1] : k === 0 ? tp.id : null; if (c && x) add(self, id ? { c, t: x, id } : { c, t: x }, "root", "tpl"); });   // *kap- "seize", not *kap- "head"
     }
   }
   // {{ety}} is the complete statement of the entry's own sources: where it gave any, the classic

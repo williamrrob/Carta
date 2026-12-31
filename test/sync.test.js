@@ -64,3 +64,10 @@ assert.deepStrictEqual(S._mergeList(["a", "b"], ["a"], ["a", "b"], key), ["a"]);
 assert.deepStrictEqual(S._mergeList(["a", "b", "x"], ["a", "y"], ["a", "b"], key), ["a", "x", "y"]);
 console.log("ok - bookmarks merge three ways");
 console.log("Sync merges cleanly.");
+
+// a story opened on the phone stays open when the Mac, where only words were tapped since, joins in
+m = S._mergeRead(st({ work: { slug: "a", id: 1 }, wm: T + 5, mt: T + 5 }), st({ mt: T + 50 }));
+assert.deepStrictEqual(m.work, { slug: "a", id: 1 });
+m = S._mergeRead(st({ work: { slug: "a", id: 1 }, wm: T + 5, mt: T + 5 }), st({ work: null, wm: T + 9, mt: T + 9 }));
+assert(!m.work, "a story closed later is closed");
+console.log("ok - an open story outlives a sync");
