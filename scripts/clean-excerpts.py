@@ -66,6 +66,8 @@ def clean_ref(r, has_en, lc):
     s = re.sub(r"\s+([,.)])(?!\.)" if lc == "fr" else r"\s+([,.;:)])(?!\.)", r"\1", s); s = re.sub(r"([,;:])(?:\s*[,;:])+", r"\1", s); s = re.sub(r"\.(?:\s*\.)+(?!\.)", ".", s) if "..." not in s else s
     s = re.sub(r",\s*zitiert nach Google Books(?=\))", "", s)
     s = re.sub(r"\(\s*\)", "", s); s = re.sub(r"\s+", " ", s).strip()
+    # a page or link that was cleared away leaves its lead-in behind: "…, page", "…, sourced from"
+    s = re.sub(r"(?:[\s,;:(–-]+(?:pages?|pp?\.|S\.|Seite|vol\.|sourced from|retrieved(?: from| on)?|accessed(?: on)?|cited (?:in|from)|quoted (?:in|from)|available (?:at|from)|from|via|see|at|in|on|by))+[\s,.;:]*$", "", s)
     return re.sub(r"[\s,;:]+$", "", s) or r
 
 

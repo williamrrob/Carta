@@ -110,7 +110,7 @@
   const ADV = /^(?:just|too|also|only|very|still|about|most|more|so|then|now|here|there|again|even|once)$/;   // an adverb's own sense however far down the list
   function senseWords(g) {
     const out = new Map(); let n = 0; const put = (w, free) => out.set(w, out.get(w) || free);
-    for (const sense of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").split(/;/)) {
+    for (const sense of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\b[a-z]+-(?=[a-z]+(?:ed|en)\b)/g, "").split(/;/)) {
       const any = /^\s*(?:any|every|used|expresses|referring|initialism|abbreviation)\b/.test(sense), bits = sense.split(/[,/:]|\bor\b/);
       for (let part of any ? bits.slice(0, 1) : bits) {
         part = part.replace(SOME, "");
