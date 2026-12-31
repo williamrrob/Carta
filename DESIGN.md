@@ -50,8 +50,11 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 - Derivatives (*sisterly*) fold under their base and appear when it is tapped. Words with no relations, set
   phrases that are just their parts, and slang and new coinages aren't drawn until visited; Search reaches all.
 - Every parent is kept (a compound has both); one is the main line, the others cross-links.
-- An ending heads its own family and is no word's parent, so a shared *-os* never chains unrelated words together. A
-  prefix that means something (*hydro-*) stays in the family it came from.
+- An ending heads its own family and is no word's parent, so a shared *-os* never chains unrelated words together. An
+  ending that is a word in disguise (*-cracy*, *-graph*) passes the line on to that word, and a prefix that means
+  something (*hydro-*) stays in the family it came from.
+- An inflected form (*paid*, *men*) stands with its word, even where the dictionary's line for the form stops short.
+- What the map infers from a descendant's entry gives way to what an entry says of itself.
 - A tie to a family elsewhere is a short stub, not a line across everything between.
 
 ## Word, callout, card
@@ -69,7 +72,8 @@ rule from the dictionary's IPA, with one fixed hint per foreign sound.
 - The excerpt stands above your English; there is no second box. Dotted words are new to you. Tapping one
   opens a window onto the map between the two, and makes it a word you're learning.
 - **Check** marks your English against the excerpt's words and shows the published translation if there is
-  one. **Skip** teaches nothing and marks nothing. Machine translations are labelled as such.
+  one. It marks meaning, not wording: synonyms, other forms and slips of the finger count, and a word even the
+  translation renders freely gets no mark. **Skip** teaches nothing and marks nothing. Machine translations are labelled as such.
 - Tapped and missed words return on a schedule, with an ease per word; reading past a due word without
   tapping moves it on; five passes and it's learned. The level follows recent checks.
 - There is one quiz page for all languages.

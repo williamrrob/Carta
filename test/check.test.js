@@ -1,0 +1,17 @@
+// Learn's Check (check.js) marks what you missed, not how you put it; and search's rules for forms (forms.js).
+"use strict";
+const assert = require("assert"), fs = require("fs"), path = require("path");
+const F = require("../forms.js");
+assert(F.regular("boxes").includes("box")); assert(F.regular("stopped").includes("stop")); assert(F.regular("making").includes("make")); assert(F.regular("cities").includes("city"));
+assert.strictEqual(F.fold("aujourd’hui"), "aujourd'hui"); assert.strictEqual(F.fold("ὕδωρ"), "υδωρ");
+assert.deepStrictEqual(F.respelled("maedchen")[0], ["German", "madchen"]); assert(F.respelled("uinum").some((x) => x[0] === "Latin" && x[1] === "vinum"));
+const has = (f, k) => { const p = path.join(__dirname, "../graph/forms", f + ".json"); return fs.existsSync(p) && k in JSON.parse(fs.readFileSync(p, "utf8")); };
+assert(has("en", "geese"), "geese leads to goose"); assert(has("la-a", "ama"), "amavit leads to amo");
+console.log("Search knows a word by its forms.");
+
+const Check = require("../check.js"), en = JSON.parse(fs.readFileSync(path.join(__dirname, "../reader/en.json"), "utf8")), C = Check(en);
+const mark = (sense, mine, ref) => { const r = C.judge([{ id: 1, senses: [].concat(sense) }], mine, ref || ""); return r.got.includes(1) ? "got" : r.missed.includes(1) ? "missed" : "open"; };
+for (const [s, m] of [["to have", "he had a dog"], ["man", "two men came"], ["to stop", "she stopped"], ["colour", "the color red"], ["happy", "full of happiness"], ["to begin", "it started to rain"], ["house", "the hosue was old"]]) assert.strictEqual(mark(s, m, "x " + s.replace(/^to /, "")), "got", s + " in “" + m + "”");
+assert.strictEqual(mark("flower", "the river flows", "the flower"), "missed", "flow is not flower");
+assert.strictEqual(mark("dog", "a cat sat", "the dog sat"), "missed"); assert.strictEqual(mark("dog", "a cat sat", "the animal sat"), "open", "the translation shown doesn't say it either");
+console.log("Check marks meaning, not wording.");

@@ -193,13 +193,23 @@
     return box;
   }
 
+  // A record in words/ holds every word so spelled; where the map has several (the river's bank, the money's), a card shows
+  // the meanings of its own, which the entry lists, in the record's words and with its examples.
+  function ownSenses(rec, full) {
+    const all = (rec && rec.d) || []; if (!all.length || !full || !full.s) return all;
+    const flat = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), own = new Set();
+    for (const [, list] of full.s) for (const s of list) own.add(flat(Array.isArray(s) ? s.join(" ") : s)).add(flat(Array.isArray(s) ? s[s.length - 1] : s));
+    const mine = all.filter((x) => own.has(flat(x.g)) || own.has(flat(x.g.slice(x.g.indexOf(": ") + 2))));
+    return mine.length ? mine : all;
+  }
+
   async function build(i, go, o) {
     const inf = RM().info(i), L = inf.four, d = await RM().details(i), [rec, full] = await Promise.all([record(inf, d), d.f ? RM().entry(i) : {}]);
     const card = el("article", "card"); card.lang = L ? L.lc : "";
     // headword
     const head = el("header", "chead"), top = el("div", "ctop");
     top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (L ? "" : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
-    const pos = rec && rec.d && rec.d[0] ? [...new Set(rec.d.map((s) => s.p).filter(Boolean))] : [];
+    const pos = [...new Set(ownSenses(rec, full).map((s) => s.p).filter(Boolean))];
     const span = Math.max(...inf.label.split(/[\s-]+/).map((w) => w.length));
     head.append(top, el("h2", "cword" + (L ? "" : " old") + (span > 22 ? " xlong" : span > 15 ? " long" : ""), inf.label));
     const s = say(i, d, rec), sound = el("div", "csay"), key = el("div");
@@ -213,7 +223,7 @@
     if (sound.firstChild) head.append(sound, key);
     card.append(head);
     // meaning
-    const ab = shortFor(inf), senses = ((rec && rec.d) || []).filter((x) => !(ab && /^Abbreviation of Latin /.test(x.g)));   // the section below says it
+    const ab = shortFor(inf), mine = ownSenses(rec, full), senses = mine.filter((x) => !(ab && /^Abbreviation of Latin /.test(x.g)));   // the section below says it
     if (ab) card.append(abbreviation(ab, go));
     const mean = el("section", "sec mean");
     if (senses.length) {

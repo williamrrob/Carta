@@ -167,7 +167,9 @@ for (let i = 0; i < N; i++) {
   if (up.every((u) => ending(u[0]) && !full(u[0]))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } onlyEnding++; continue; }
   // the nearest source stands as the parent: a root named only as the far end of the line comes after it
   let best = 0; const affix = ending(keys[i]) || prefix(keys[i]);
-  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
+  // a loan-translation copies a foreign word's pattern in words of its own: it stands with those (concipiō with capiō, not under συλλαμβάνω)
+  const own = up.some((u) => u[1] === "cmp" && !prefix(u[0]) && !ending(u[0]));
+  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
   for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
   against[i] = later(up[best]) ? 1 : 0;
   parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]); weak[i] = up[best][3] === "i" ? 2 : treeKind[i] & 24 ? 1 : 0;
@@ -350,7 +352,7 @@ for (let i = 0; i < N; i++) {
   if (r.dbl) d.dbl = r.dbl.map((x) => (x[1] && idx.has(x[1]) ? [asWritten(x[0]), idx.get(x[1])] : [asWritten(x[0])]));
   if (r.cog) d.cog = r.cog;
   // the whole entry, read when the card opens: every sense by part of speech, and the etymology text
-  { const own = d.o || !r.hw, f = {}, many = own && r.sn && (r.sn.length > 1 || r.sn[0][1].length > 1 || Array.isArray(r.sn[0][1][0]));
+  { const own = d.o || !r.hw || spelled.get(r.t) > 1, f = {}, many = own && r.sn && (r.sn.length > 1 || r.sn[0][1].length > 1 || Array.isArray(r.sn[0][1][0]));
     if (own && r.sn && (many || POS[r.sn[0][0]])) f.s = r.sn.map(([p, a]) => [POS[p] || "", a]);
     if (r.x) { const e = whole(unhalf(r.x), r.t); if (e) f.e = e; }
     if (f.s || f.e) { d.f = 1; const c = Math.floor(i / CHUNK); let m = entries.get(c); if (!m) entries.set(c, (m = {})); m[i] = f; } }

@@ -63,6 +63,7 @@ function langName(c) {
     if (c.includes(",")) { nameCache.set(c, (n = langName(c.split(",")[0].trim()))); return n; }
     const m = votes.get(c); let k = -1;
     if (m) for (const [nm, v] of m) if (v > k && !/^(?:[\p{Ll}→]|(?:Indo|Proto)$)/u.test(nm)) { n = nm; k = v; }
+    if (n === undefined) n = { lit: "Lithuanian", alg: "Algonquian", mun: "Munda", lav: "Latvian", ger: "German", fre: "French", gre: "Greek" }[c];   // codes of another standard, or of a whole family
     if (n === undefined) n = c.includes("-") ? langName(c.slice(0, c.lastIndexOf("-"))) : c;   // a regional code nobody names: pt-BR → Portuguese
     nameCache.set(c, n);
   }
@@ -272,6 +273,12 @@ function resolve(ref, ctx, count) {
     if (cands && count) stat.byParentLang++;
     if (cands) how = null;
   }
+  // a root cited without its hyphen (*sek, *steyp) is the root's entry only if the meanings agree: *h₂ep "off" is not *h₂ep- "water"
+  if (!cands && /^Proto-/.test(fam) && /^[^\s-]+$/.test(t)) {
+    const c = (byTitle.get(fam) || new Map()).get(t + "-"), say = new Set([...words((ref.g || "") + " " + (ref.id || "")), ...((ctx && ctx.gw) || [])]);
+    const agree = c && say.size ? c.filter((i) => words((N[i].sn || []).flatMap((s) => s[1]).flat().join(" ") || N[i].g || "").some((w) => say.has(w))) : [];
+    if (agree.length) { cands = agree; how = null; if (count) stat.rootHyphen = (stat.rootHyphen || 0) + 1; }
+  }
   if (!cands) {
     const t1 = nfc(firstSpelling(t));
     if (t1 !== t) return resolve({ ...ref, t: t1, d: ref.d && nfc(firstSpelling(ref.d)) }, ctx, count);
@@ -417,7 +424,7 @@ function build() {
   // spelling of a word speaks with that word's sources
   for (let i = 0; i < nEntries; i++) {
     const x = N[i]; if (x.ds) { x.dsw = new Set(); for (const d of x.ds) x.dsw.add(famOf(d[1]) + "|" + nfc(String(d[2]))); }
-    x.isAlt = !!(x.ao || (x.g && ALT.test(x.g)));
+    x.isAlt = !!(x.ao || (x.g && (ALT.test(x.g) || /^(?:[\p{L}-]+ ){0,3}(?:spelling|form|misspelling|variant) of /iu.test(x.g))));
     if (!x.rels) continue;
     for (const r of x.rels) { if (r.k === "part") continue; const [f, t] = normRef(r.to); if (f === x.f) continue; if (!x.cites) x.cites = new Map(); let a = x.cites.get(f); if (!a) x.cites.set(f, (a = new Set())); a.add(t); }
   }
@@ -434,10 +441,12 @@ function build() {
       // work + -ing, swear + -en: what takes these is the verb, not the noun or the adjective beside it
       if (x.f === "English" && ps.length === 2 && !ps[0].to.p && (l.to.t === "-ing" || (/^-(?:ed|en|t|n)$/.test(l.to.t) && x.p && x.p.has("verb")))) ps[0].to = { ...ps[0].to, p: "verb" }; }
     const steps = x.rels.filter((r) => r.k !== "part" && r.k !== "root").map((r) => r.to), after = new Map(); steps.forEach((r, k) => { if (!after.has(r)) after.set(r, steps.slice(k + 1)); });
-    const R = (ref) => { const k = (ref.c || ref.ln) + "|" + ref.t + "|" + (ref.id || ""); let j = refIdx.get(k); if (j === undefined) { const f = famOfRef(ref); refIdx.set(k, (j = resolve(ref, { ...ctx, next: (after.get(ref) || []).map(normRef).filter((q) => q[0] !== f) }, true))); } return j; };
+    // the same word cited twice, once with its meaning: "amō" in one template, "amō (to love)" in the next
+    { const said = new Map(); for (const r of x.rels) if (r.to.g) said.set((r.to.c || r.to.ln) + "|" + r.to.t, r.to.g); for (const r of x.rels) if (!r.to.g) { const g = said.get((r.to.c || r.to.ln) + "|" + r.to.t); if (g) r.to.g = g; } }
+    const R = (ref, part) => { const k = (ref.c || ref.ln) + "|" + ref.t + "|" + (ref.id || ""); let j = refIdx.get(k); if (j === undefined) { const f = famOfRef(ref); refIdx.set(k, (j = resolve(ref, { ...ctx, pos: part && !/^\*?-|-$/.test(ref.t) ? undefined : ctx.pos, next: (after.get(ref) || []).map(normRef).filter((q) => q[0] !== f) }, true))); } return j; };
     const line = [];   // the steps its text takes back, nearest first: build-map-index.js uses them where a line stops short
     for (const r of x.rels) {
-      const p = R(r.to); if (r.k !== "part" && r.k !== "root" && p !== i && !line.includes(p)) line.push(p);
+      const p = R(r.to, r.k === "part"); if (r.k !== "part" && r.k !== "root" && p !== i && !line.includes(p)) line.push(p);
       if (r.from === null) edge(own, i, p, r.k, r.k === "root" ? "r" : r.alt ? "a" : r.k === "part" && r.src === "form" ? "f" : "");
       else { const c = R(r.from); if (c === p) continue; edge(inf, c, p, r.k, ""); const v = inf.get(c).get(p); if (v.last !== i) { v.votes = (v.votes || 0) + 1; v.last = i; } }
     }

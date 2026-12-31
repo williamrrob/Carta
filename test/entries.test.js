@@ -40,6 +40,13 @@ if (tb && lb) {
   comes("German", "Zoom", "English zoom"); comes("French", "supporter", "English supporter"); comes("German", "Restaurant", "French restaurant");
   comes("English", "hospital", "Latin hospitālis"); comes("English", "water", "Proto-Indo-European wed-"); comes("English", "dirempt", "Latin diremptus");
   comes("English", "old", "Proto-Indo-European h₂el-"); comes("English", "altitude", "Proto-Indo-European h₂el-");   // one form, however its parts are hyphenated
+  comes("English", "add", "Proto-Indo-European dʰeh₁-"); comes("English", "public", "Latin pūblicus"); comes("English", "why", "Old English hwȳ");
+  comes("English", "yes", "Old English ġēa"); comes("English", "democracy", "Ancient Greek κρᾰ́τος"); comes("English", "sign", "Latin signum"); comes("English", "page", "Latin pāgina");
+  for (const [f, w] of [["made", "make"], ["paid", "pay"], ["said", "say"], ["going", "go"], ["higher", "high"], ["men", "man"], ["cows", "cow"], ["won", "win"]]) {   // a form stands in its word's family
+    const top = (i) => { while (par[i] >= 0) i = par[i]; return i; }, fam = new Set(at("English", w).map(top));
+    assert(at("English", f).some((i) => fam.has(top(i))), f + " is not with " + w);
+  }
+  comes("German", "Lehrer", "German lehren");
   assert(!at("English", "add").some((i) => line(i).includes("Proto-Indo-European h₃reǵ-")), "add has nothing to do with straightening");
   for (let i = 0; i < par.length; i++) if (par[i] >= 0) assert(!/^[-‐]/.test(labels[par[i]]) || /^[-‐]/.test(labels[i]), labels[i] + " hangs from the ending " + labels[par[i]]);
   assert.strictEqual(at("English", "america").length, 0); assert(at("English", "America").length > 0);

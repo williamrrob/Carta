@@ -195,7 +195,7 @@ function relations(rec) {
     }
     if (n === "root") {
       const c = a[1];
-      for (const v of a.slice(2)) { const x = scan(v).head; if (c && x) add(self, { c, t: x }, "root", "tpl"); }
+      a.slice(2).forEach((v, k) => { const s = scan(v), x = s.head, m = s.mods.find((m) => m[0] === "id"), id = m ? m[1] : k === 0 ? tp.id : null; if (c && x) add(self, id ? { c, t: x, id } : { c, t: x }, "root", "tpl"); });   // *kap- "seize", not *kap- "head"
     }
   }
   // {{ety}} is the complete statement of the entry's own sources: where it gave any, the classic

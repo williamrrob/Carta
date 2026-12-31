@@ -11,12 +11,14 @@ saved progress depends on them.
 
 | File | What it does |
 |---|---|
+| `forms.js` | how search folds spelling and undoes English endings; shared with `build-form-index.js` |
 | `kit.js` | shared helpers: DOM, storage, language names, dictionary fetches, saved words, speech |
 | `graph.js` | `RootMap`: loads and draws the map (WebGL + a label canvas), hit-testing, camera, traces |
 | `card.js` | `CartaCard`: callout, word card, captions, pronunciation respelling. One card for every language |
 | `app.js` | `Carta`: which word you're at, callout ↔ card, Back / Forward / Step out |
 | `divisions.js` | `CartaDiv`: the hand's menu, page/strip swap, Search, Saved and Settings, language line, key |
 | `learn.js`, `quiz.js` | Learn's pages and schedule; the one quiz page |
+| `check.js` | Learn's Check: which words' meanings came across in your English (needs `reader/en.json`) |
 | `sync.js` | merges progress through a private gist |
 | `etym-parse.js` | parses etymology prose (browser and build scripts) |
 | `style.css` | all styles | 
@@ -77,8 +79,10 @@ the others carry `o: 1` and their own meaning (`sd`) in `graph/n/`, and the card
 7. `python3 scripts/mark-unadapted.py <English dump>` → foreign words English only quotes.
 8. The reader: `python3 scripts/build-reader.py pool-from-served all`, then `all`, `add-translated-quotes.py`, `add-dewiktionary.py`,
    `build-works.py de`, `merge-machine-translations.py`, `build-phrases.py` (each file's header says what it takes),
+   (`clean-excerpts.py all` straight after the translations: it drops false translations, twins and catalogue numbers),
    then `build-grammar.py <slim dir> all`, last, since it reads the served files. It needs the FORMS=1 extraction.
-9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, `node scripts/build-map-names.js` (the
+9. `node scripts/build-examples-index.js`, `node scripts/build-division-index.js`, then `build-form-index.js <vendor-data dir>`
+   (search by inflected form or other alphabet), `build-english.js` and `build-where.js` (Learn), `node scripts/build-map-names.js` (the
    familiar word each family goes by; `SHOW=1` lists them), `node scripts/pack-map.js`,
    `npm run stamp`, `npm test`.
 10. `node scripts/report-lexeme-graph.js <old graph dir>` → counts and checks against the previous map.
@@ -91,7 +95,9 @@ pouvoir); pronouns, articles and prepositions win on an exact match; an inflecti
 frequent (gewesen → sein); else the exact entry. `review/reader-overrides.tsv` settles hand-checked words by
 choosing among entries. In quotation data `w` is `[start, length, id, runner-up?]`; −1 unknown, −2 a name.
 
-**English records** (`words/`): `restore-full-text.py <vendor-data dir>` finds cut or garbled text in the extracts and puts the
+**English records** (`words/`): `whole-entries.js <English dump>` gives each word every sense, in the dictionary's order, with the
+etymology of its first; it removes words the dictionary doesn't have. `entry-text.js` cleans templates and editors' notes out of
+any entry's text. `restore-full-text.py <vendor-data dir>` finds cut or garbled text in the extracts and puts the
 whole of it back. A name is filed in lower case (*america*); the map's label has it as written.
 
 **Definitions** (`definitions.py`): the extraction keeps every real sense as `gl` ([gloss, flag]: 1 = a grammatical

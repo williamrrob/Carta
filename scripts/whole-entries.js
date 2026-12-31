@@ -16,12 +16,17 @@ const POS = { noun: "n.", verb: "v.", adj: "adj.", adv: "adv.", prep: "prep.", c
 const nfc = (s) => String(s).normalize("NFC");
 const shards = new Map(), want = new Map();
 for (const f of fs.readdirSync(W).sort()) { const o = JSON.parse(fs.readFileSync(path.join(W, f), "utf8")); shards.set(f, o); for (const w in o) want.set(w, []); }
+// "op cit" is the dictionary's "op. cit.": a word it has only with other dots, hyphens or accents
+const KEEP = new Set(["op cit"]);   // one of the fifteen short forms card.js explains
+const letters = (s) => String(s).normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase(), loose = new Map();
+for (const w of want.keys()) { const k = letters(w), a = loose.get(k); if (a) a.push(w); else loose.set(k, [w]); }
+const near = new Map();
 const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 (async () => {
   let order = 0;
   for await (const line of readline.createInterface({ input: fs.createReadStream(SRC), crlfDelay: Infinity })) {
     if (!line) continue; const r = JSON.parse(line); if (!r.word) continue;
-    const w = nfc(r.word), lo = w.toLowerCase(), k = want.has(w) ? w : want.has(lo) ? lo : null; if (k === null) continue;
+    const w = nfc(r.word), lo = w.toLowerCase(), k = want.has(w) ? w : want.has(lo) ? lo : null, alike = k === null ? loose.get(letters(w)) : null; if (k === null && !alike) continue;
     const d = [];
     for (const s of r.senses || []) {
       const gs = s.glosses || [], g = gs[gs.length - 1]; if (!g) continue;
@@ -30,13 +35,16 @@ const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "
       if (ex) it.x = String(ex.text).replace(/\s+/g, " ").trim();
       d.push(it);
     }
-    if (d.length) want.get(k).push({ o: order++, same: w === k ? 0 : 1, name: r.pos === "name" ? 1 : 0, n: r.etymology_number || 0, e: r.etymology_text || "", d });
+    const to = k !== null ? [want.get(k)] : alike.map((x) => near.get(x) || near.set(x, []).get(x));
+    if (d.length) for (const list of to) list.push({ o: order++, same: w === k ? 0 : 1, name: r.pos === "name" ? 1 : 0, n: r.etymology_number || 0, e: r.etymology_text || "", d: d.map((x) => ({ ...x })) });
   }
+  for (const [w, a] of near) if (!want.get(w).length) want.set(w, a);
   const n = { words: 0, grew: 0, added: 0, reordered: 0, ety: 0, gone: 0 }, gone = [], ex = [];
   for (const [f, o] of shards) {
     let touched = false;
     for (const w of Object.keys(o)) {
-      const E = want.get(w); if (!E.length) { gone.push(w); n.gone++; if (APPLY) { delete o[w]; touched = true; } continue; }
+      const E = want.get(w); if (!E.length && KEEP.has(w)) continue;
+      if (!E.length) { gone.push(w); n.gone++; if (APPLY) { delete o[w]; touched = true; } continue; }
       n.words++;
       E.sort((a, b) => a.same - b.same || a.o - b.o);
       const old = o[w].d || [], dom = new Map(old.filter((x) => x.dom).map((x) => [plain(x.g), x.dom])), was = new Map(old.filter((x) => x.x).map((x) => [plain(x.g), x.x]));
