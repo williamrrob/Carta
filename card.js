@@ -186,9 +186,10 @@
   }
 
   // ---- the headword, shared by the card and the callout -------------------------------------
-  function say(i, d, rec) {
-    const inf = RM().info(i), L = inf.four, ipa = (rec && rec.i) || d.ipa || "";
-    return { ipa: ipa.split(",")[0].trim(), plain: L && L.lc === "en" ? (rec && rec.rs) || respell(ipa).replace(/^[^-\s]+$/, (x) => x.toLowerCase()) : ""   /* capitals mark the stressed syllable of several */ };
+  function say(i, d, rec, full) {
+    const inf = RM().info(i), L = inf.four, all = (rec && rec.d) || [], other = d.ipa && ownSenses(rec, full)[0] !== all[0];   // the record's sound belongs to its first word (ai the sloth, not AI)
+    const ipa = other ? d.ipa : (rec && rec.i) || d.ipa || "";
+    return { ipa: ipa.split(",")[0].trim(), plain: L && L.lc === "en" ? (!other && rec && rec.rs) || respell(ipa).replace(/^[^-\s]+$/, (x) => x.toLowerCase()) : ""   /* capitals mark the stressed syllable of several */ };
   }
 
   // the word's record (words/), one per spelling: a word that only shares the spelling (d.o) keeps to its own meaning
@@ -207,6 +208,7 @@
 
   // A record in words/ holds every word so spelled; where the map has several (the river's bank, the money's), a card shows
   // the meanings of its own, which the entry lists, in the record's words and with its examples.
+  const LISTED = /^(?:Holonyms?|Meronyms?|Coordinate terms?|Synonyms?|Antonyms?|Hypernyms?|Hyponyms?|See also|Former names?|Alternative forms?|Abbreviations?|Pitch contour|Usage note)\s?:/;   // the source files these lists among its examples
   function ownSenses(rec, full) {
     const all = (rec && rec.d) || []; if (!all.length || !full || !full.s) return all;
     const flat = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), own = new Set();
@@ -224,7 +226,7 @@
     const pos = [...new Set(ownSenses(rec, full).map((s) => s.p).filter(Boolean))];
     const span = Math.max(...inf.label.split(/[\s-]+/).map((w) => w.length));
     head.append(top, el("h2", "cword" + (L ? "" : " old") + (span > 22 ? " xlong" : span > 15 ? " long" : ""), inf.label));
-    const s = say(i, d, rec), sound = el("div", "csay"), key = el("div");
+    const s = say(i, d, rec, full), sound = el("div", "csay"), key = el("div");
     if (d.tr) sound.append(el("span", "tr", d.tr));
     if (s.plain) sound.append(el("span", "plain", s.plain));
     if (s.ipa) {
@@ -240,7 +242,7 @@
     const mean = el("section", "sec mean");
     if (senses.length) {
       const ol = el("ol", "senses");
-      senses.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
+      senses.forEach((x) => { const li = el("li"); if (pos.length > 1 || pos[0]) li.append(el("i", "pos", x.p + " ")); if (x.dom) li.append(el("span", "from", x.dom.replace(/-/g, " ") + " ")); li.append(text(x.g)); if (x.x && !LISTED.test(x.x)) li.append(el("span", "ex", " “" + x.x + "”")); ol.append(li); });
       if (senses.length === 1) ol.classList.add("one");
       mean.append(ol);
     } else if (full.s && !ab) mean.append(entrySenses(full.s));
@@ -298,13 +300,13 @@
 
   // ---- the callout: the word pinned to its dot ------------------------------------------------
   async function callout(i, acts) {
-    const inf = RM().info(i), d = await RM().details(i), rec = await record(inf, d), s = say(i, d, rec), box = document.createDocumentFragment();
+    const inf = RM().info(i), d = await RM().details(i), [rec, full] = await Promise.all([record(inf, d), d.f ? RM().entry(i) : {}]), s = say(i, d, rec, full), box = document.createDocumentFragment();
     const top = el("div", "ctop"), from = await donor(i);
     top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (inf.four ? (from ? " · " + from : "") : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
     const h = el("div", "co-head"); h.append(el("span", "co-word" + (inf.four ? "" : " old"), inf.label));
     if (s.plain || s.ipa) h.append(el("span", "co-say", s.plain || s.ipa));
     box.append(top, h);
-    const g = (rec && rec.d && rec.d[0] && rec.d[0].g) || d.g || d.sd || ""; if (g) box.append(el("p", "co-def", g));
+    const mine = ownSenses(rec, full), g = (mine[0] && mine[0].g) || d.g || d.sd || ""; if (g) box.append(el("p", "co-def", g));
     // the line of descent in brief: the oldest form, up to three stages, the word; a stage spelled like the one before it is dropped
     let chain = [i].concat(RM().lineage(i)).reverse().map((j) => RM().info(j)); chain = chain.filter((x, k) => !k || k === chain.length - 1 || x.label.toLowerCase() !== chain[k - 1].label.toLowerCase());
     if (chain.length > 5) chain = [chain[0], null, ...chain.slice(-3)];

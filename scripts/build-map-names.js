@@ -100,6 +100,8 @@ for (const f of fams) {
   });
   // two families by one name tell you little: the smaller takes its next best if that is nearly as good
   const best = cands.map((c, l) => { c.sort((a, b) => b[0] - a[0] || a[1] - b[1]); const c0 = c.find((x) => x[0] > c[0][0] - 0.5 && !used.has(l + labels[x[1]].toLowerCase())) || c[0]; if (!c0) return -1; used.add(l + labels[c0[1]].toLowerCase()); return c0[1]; });
+  // basiation, crincer: an English word nobody meets names a family worse than French baiser does
+  if (best[0] >= 0 && zipf[best[0]] < 2.4) { const o = [1, 2].find((l) => best[l] >= 0 && zipf[best[l]] >= 3.4); if (o) best[0] = -1; }
   if (process.env.WHY && best[0] >= 0 && process.env.WHY.split(",").includes(labels[best[0]])) console.log(labels[f.r], "|", det(f.r).g || "", "|", cands[0].slice(0, 7).map(([s, i]) => labels[i] + " " + s.toFixed(1) + " z" + zipf[i].toFixed(1)).join(", "));
   out.push(f.r, ...best);
 }

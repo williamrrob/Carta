@@ -31,7 +31,7 @@ T.explore = async (p, wide) => {
   await p.evaluate(() => Carta.word("sister")); await p.waitForFunction(() => /sister/.test(document.querySelector("#callout").textContent)); await settled(p);
   await p.click('#nav [aria-label="Back"]'); await p.waitForFunction(() => RootMap.label(Carta.at()) === "hospital");
   await p.click('#nav [aria-label="Forward"]'); await p.waitForFunction(() => RootMap.label(Carta.at()) === "sister");
-  for (let k = 0; k < 3; k++) { await p.click('#nav [aria-label="Step out"]'); await settled(p); }
+  for (let k = 0; k < 3 && await p.isEnabled('#nav [aria-label="Step out"]'); k++) { await p.click('#nav [aria-label="Step out"]'); await settled(p); }
   assert.strictEqual(await p.evaluate(() => Carta.at()), -1, "three steps out reach the whole chart");
   // the same word, arrived at twenty times over, always shows its callout and never opens by itself
   for (const w of ["water", "house", "king", "bridge", "sugar", "alcohol"]) { await p.evaluate((x) => Carta.word(x), w); await settled(p); assert.strictEqual(await p.evaluate(() => Carta.sheet()), "callout", w); }
@@ -39,6 +39,26 @@ T.explore = async (p, wide) => {
   await clear(p, "#callout", wide ? ["#nav", "#hand", "#langs"] : ["#nav", "#hand", "#langs", "#rose"]);
   await p.evaluate(() => Carta.setSheet("full")); await clear(p, "#sheet", ["#nav", "#hand"]);
   await p.evaluate(() => Carta.home());
+};
+// the browser's Back (a phone's edge swipe) steps back inside Carta: the card, the word, the map, the page before; never out from the middle
+T.browserback = async (p) => {
+  await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => { CartaDiv.go("Explore"); Carta.home(); }); await settled(p); const url = p.url();
+  const st = () => p.evaluate(() => [CartaDiv.cur(), CartaDiv.swapped(), Carta.at() < 0 ? "" : RootMap.label(Carta.at()), Carta.sheet()].join()), back = async () => { await p.evaluate(() => history.back()); await p.waitForTimeout(1000); await settled(p); assert.strictEqual(p.url(), url); return st(); };
+  await p.click('#hand'); await p.click('#menu .act:has-text("Search")'); await p.waitForSelector(".page input, input[type=search]"); await p.fill("input[type=search], .page input", "water"); await p.waitForSelector(".res"); await p.waitForTimeout(400);
+  await p.click(".res"); await p.waitForFunction(() => Carta.at() >= 0 && Carta.sheet() !== "none"); await p.waitForTimeout(1100); await settled(p);
+  assert.match(await st(), /^Search,true,water,/); if (await p.evaluate(() => Carta.sheet() === "callout")) { await p.click("#callout .btn.go"); await p.waitForSelector(".card .line"); await p.waitForTimeout(1100); }
+  assert.match(await back(), /^Search,true,water,callout/, "Back closes the card"); assert.match(await back(), /^Search,false/, "then returns to the results"); assert.match(await back(), /^Explore/, "then to the map");
+};
+// the word box and its card say the same meaning where a spelling has several; nothing further out, nothing to step out of
+T.wordbox = async (p) => {
+  await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => { CartaDiv.go("Explore"); Carta.home(); }); await settled(p);
+  const out = () => p.evaluate(() => document.querySelector('button[aria-label="Step out"]').disabled); assert.strictEqual(await out(), true, "the whole chart: no stepping out");
+  for (const [w, re] of [["John", /given name/], ["Canada", /country/], ["Google", /[Cc]ompany|search/], ["AI", /artificial intelligence/], ["Texas", /state/]]) {
+    await p.evaluate((w) => Carta.word(w), w); await p.waitForFunction((w) => Carta.at() >= 0 && RootMap.label(Carta.at()) === w && document.querySelector("#callout .co-def"), w); await p.waitForTimeout(500);
+    assert.match(await p.textContent("#callout .co-def"), re, w); }
+  assert.strictEqual(await out(), false, "from a word there is");
+  await p.evaluate(() => CartaDiv.go("Search")); await p.waitForSelector(".q input"); await p.fill(".q input", "definately"); await p.waitForFunction(() => /Close to it/.test(document.querySelector(".count").textContent)); assert.match(await p.textContent(".res"), /definitely/);
+  for (const [q, re] of [["das", /Deutsch/], ["est", /être/], ["1st", /first/]]) { await p.fill(".q input", q); await p.waitForTimeout(900); assert.match(await p.textContent(".res"), re, q); }
 };
 // getting about: a tap goes one level in (group of languages → family → word), empty paper lets go, the map can't be lost
 T.navigation = async (p, wide) => {
@@ -159,7 +179,7 @@ T.story = async (p) => {
   await p.fill(".ln-you", "Half of three"); await p.waitForTimeout(400); await p.click(".phead .close");
   await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); await p.click(".phead .close");   // elsewhere meanwhile, so the paragraph waits
   await other("s.wp[x] = 4", key); await story(); await p.waitForFunction(() => /3 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "your English comes back with its paragraph");
-  await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction(() => /5 of/.test((document.querySelector(".ln-src") || {}).textContent));   // then on from where the other device got to
+  await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForTimeout(200); assert.match(await p.textContent(".ln-skip"), /drop your English/); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "Skip asks before it drops what you wrote"); await p.click(".ln-skip"); await p.waitForFunction(() => /5 of/.test((document.querySelector(".ln-src") || {}).textContent));   // then on from where the other device got to
   await other("s.wp[x] = 0; (s.wr = s.wr || {})[x] = Date.now() + 5", key); await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction(() => /1 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual((await st()).wp[key], 0, "begun again there, begun again here");
 };
 // a new level keeps what you were writing; a device with no room left says so and forgets nothing while Carta is open

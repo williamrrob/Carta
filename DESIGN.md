@@ -70,6 +70,9 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
   people so called counts as one sense, so *lake* and *hope* are the common words.
 - The dates on a card say when each language was spoken. Where a line runs against them (Latin from Arabic, Middle English from the later
   Middle French) they are left out.
+- Forms between recede: an older form with others under it is drawn smaller and fainter than a root or a living word, and one that hardly changes the word it comes
+  from (*\*watar*, *wæter*, *water*; `alike` in `graph/map.pack`, chosen by `scripts/pack-map.js`) most of all: it is named only up close or on a lit line. All stay tappable.
+- On the whole chart a language group too small for its name has it beside it. Step out is greyed there.
 - *Perhaps* is kept per step: it comes from the words just before that source in the dictionary's text, so a sure step out of a doubtful one says nothing.
 - A compound that ends in a participle is built on that participle (*handmade* on *made* of *make*), not on a rarer word so spelled.
 - A tie to a family elsewhere is a short stub, not a line across everything between.

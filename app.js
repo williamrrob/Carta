@@ -102,6 +102,7 @@
   function leave() { if (at < 0) return; token++; at = -1; here = past.length; stepped = 0; caption(null); setSheet("none"); RM.setTrail(null); RM.setMarks(null); RM.clearFocus(); }
   const canBack = () => here > 0 && past.length > 0, canFwd = () => here < past.length - 1;
   function back() { if (canBack()) { here = Math.min(here, past.length) - 1; open(past[here], { keep: 1 }); } }
+  const canOut = () => at >= 0 || RM.level() > 0; let wasOut = false;   // at the whole chart there is nowhere further out
   function fwd() { if (canFwd()) { here++; open(past[here], { keep: 1 }); } }
   // step out: the word → its family → its group of languages → the whole chart
   let stepped = 0;
@@ -146,7 +147,7 @@
     else moveT = setTimeout(() => app.classList.remove("exploring"), 500);
   }
   function onDraw() {
-    lead();
+    lead(); if (canOut() !== wasOut) { wasOut = !wasOut; changed(); }
     // zooming is reading: pinch in on your dot and the card opens (only by your own hand, never a flight)
     if (pinch0 && sheet === "callout" && !RM.moving()) {
       const s = RM.scale(), p = RM.screenOf(at), near = p && p[0] > 0 && p[0] < window.innerWidth && p[1] > 0 && p[1] < appH();
@@ -226,7 +227,7 @@
   });
 
   window.Carta = {
-    open, word, home, back, fwd, out, canBack, canFwd, at: () => at, sheet: () => sheet, setSheet, reframe: () => setSheet(sheet),
+    open, word, home, leave, back, fwd, out, canBack, canFwd, canOut, at: () => at, sheet: () => sheet, setSheet, reframe: () => setSheet(sheet),
     on: (f) => listeners.add(f), say,
   };
   if (K.store.get("rootwork.showQuiet", 0) === 1) RM.setOptions({ showQuiet: true });

@@ -27,7 +27,7 @@
     bar = document.getElementById("nav");
     bBack = button("sq", "←", Carta.back, "Back"); bFwd = button("sq", "→", Carta.fwd, "Forward"); bOut = button("sq", "⤢", Carta.out, "Step out");
     bar.append(bBack, bFwd, bOut); app.append(strip);
-    Carta.on(() => { bBack.disabled = !Carta.canBack(); bFwd.disabled = !Carta.canFwd(); });
+    Carta.on(() => { bBack.disabled = !Carta.canBack(); bFwd.disabled = !Carta.canFwd(); bOut.disabled = !Carta.canOut(); });
     explore.build();
     window.addEventListener("resize", () => { if (started) placeMap(); });
   }
@@ -93,7 +93,7 @@
 
   // ---- Search: words in all four languages, inflected forms understood; then the older forms and other languages ----
   const search = (function () {
-    let input, count, list, sorted = null, sortedP = null, token = 0, results = [], total = 0, q0 = "";
+    let input, count, list, sorted = null, sortedP = null, token = 0, results = [], total = 0, q0 = "", near = false;
     const forms = new Map();
     const loadSorted = () => (sortedP = sortedP || RM.ready.then(() => RM.fetchGraph("sorted4.bin")).then((r) => r.arrayBuffer()).then((b) => (sorted = new Uint32Array(b))).catch((e) => { sortedP = null; throw e; }));
     function formShard(lc, k) { const key = lc + "-" + k; if (!forms.has(key)) forms.set(key, RM.fetchGraph("forms/" + key + ".json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); return forms.get(key); }
@@ -104,18 +104,30 @@
     const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); }, one = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);   // "constructor" is a word, not a property
     // little words of French and German that English only has as oddities (et "ate", ou a bird); forms/theirs.json has the rest (suis, kam)
     const THEIRS = new Set("et ou un une la le les des du au aux en il elle ils elles je tu qui que ne est sont mais dans sur avec vous nous moi toi es er sie ich du wir ihr ist und oder der das den dem ein eine nicht mit auf für von zu".split(" "));
+    const HOME = { der: "de", est: "FR" };   // der is also a clipped French dernier; est is a form of être long before it is the east
     const OWN = new Set("them him her us me his its my your our their whom whose this these those she he they we".split(" "));   // forms that are words in their own right
     // what a shortened form is made of: we're, wasn't, 'tis
-    const SHORT = { "won't": "will not", "can't": "can not", "shan't": "shall not", "ain't": "be not", "'tis": "it be", "'twas": "it be", "'twere": "it be", "'twill": "it will", "w/o": "without" }, AFTER = { re: "be", ve: "have", ll: "will", d: "would", m: "be", s: "be" };
+    const SHORT = { "won't": "will not", "can't": "can not", "shan't": "shall not", "ain't": "be not", "'tis": "it be", "'twas": "it be", "'twere": "it be", "'twill": "it will", "w/o": "without" }, NTH = "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" "), AFTER = { re: "be", ve: "have", ll: "will", d: "would", m: "be", s: "be" };
     function shortened(q) {
-      if (SHORT[q]) return SHORT[q].split(" "); let m = /^(\w+)n't$/.exec(q); if (m) return [({ was: "be", were: "be", is: "be", are: "be", has: "have", had: "have", does: "do", did: "do" })[m[1]] || m[1], "not"];
+      if (SHORT[q]) return SHORT[q].split(" "); let m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(q); if (m) return NTH[+m[1]] ? [NTH[+m[1]]] : []; m = /^(\w+)n't$/.exec(q); if (m) return [({ was: "be", were: "be", is: "be", are: "be", has: "have", had: "have", does: "do", did: "do" })[m[1]] || m[1], "not"];
       m = /^(\w+)'(re|ve|ll|d|m|s)$/.exec(q); return m && (m[2] !== "s" || /^(?:he|she|it|that|there|here|where|what|who|how|let)$/.test(m[1])) ? [m[1], m[1] === "let" ? "us" : AFTER[m[2]]] : [];
+    }
+    // nothing by that spelling (recieve, definately): the words a slip or two away, those you are likeliest to mean first
+    function slips(q) {
+      const max = q.length >= 8 ? 2 : 1, n = q.length, found = [];
+      const d = Array.from({ length: n + 1 }, (_, i) => new Uint8Array(n + max + 2).fill(99)); for (let i = 0; i <= n; i++) d[i][0] = i; for (let j = 0; j < n + max + 2; j++) d[0][j] = j;
+      for (const i of sorted) {
+        const raw = RM.label(i); if (Math.abs(raw.length - n) > max + 1) continue; const w = K.fold(raw), m = w.length; if (Math.abs(m - n) > max || !m || w[0] !== q[0] && w[1] !== q[1]) continue;
+        let ok = true; for (let a = 1; a <= n && ok; a++) { let least = 99; for (let b = 1; b <= m; b++) { let v = Math.min(d[a - 1][b] + 1, d[a][b - 1] + 1, d[a - 1][b - 1] + (q[a - 1] === w[b - 1] ? 0 : 1)); if (a > 1 && b > 1 && q[a - 1] === w[b - 2] && q[a - 2] === w[b - 1]) v = Math.min(v, d[a - 2][b - 2] + 1); d[a][b] = v; if (v < least) least = v; } ok = least <= max; }
+        if (ok && d[n][m] <= max) found.push([i, likely(i, n) - 5 * d[n][m] + ([...w].sort().join("") === [...q].sort().join("") ? 3 : 0)]);
+      }
+      const once = new Set(); return found.sort((a, b) => b[1] - a[1]).map((x) => x[0]).filter((i) => { const k = RM.info(i).lang + RM.label(i); return !once.has(k) && once.add(k); }).slice(0, 8);
     }
     async function find(raw) {
       // "water!", “water”, ﬁsh: the marks round a word and joined letters aren't part of it
       const typed = raw.normalize("NFKC").trim().replace(/^[^\p{L}\p{N}*'-]+|[^\p{L}\p{N}.'-]+$/gu, "");
       const q = K.fold(typed), t = ++token; q0 = raw.trim();
-      if (!q) { results = []; total = 0; draw(); return; }
+      near = false; if (!q) { results = []; total = 0; draw(); return; }
       try { await loadSorted(); } catch (e) { if (t === token) count.textContent = "Couldn’t load the index"; return; }
       if (t !== token) return;
       const exact = [], pre = [];
@@ -141,7 +153,7 @@
         const [fr, de, far, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("theirs"), file("en"), file("la-sets"), ...spelt.map((w) => (/^[a-z]/.test(w) ? file("la-" + w[0]) : null))]); if (t !== token) return;
         const from = (a, b) => RM.lineage(a).includes(b), first = (a) => a && [...a].sort((x, y) => (from(x, y) ? 1 : from(y, x) ? -1 : 0));   // Fuß before Fuss, which is only another way to write it
         const isEn = (f) => f.isWord, add = (a) => { for (const i of a || []) if (!exact.includes(i) && !byForm.includes(i)) byForm.push(i); };
-        home = one(far, typed.toLowerCase()) || ""; const own = /ß/.test(typed) ? null : one(en, q); if (own) { add(own.filter((i) => i >= 0)); if (own.includes(-1)) only = 1; }   // mice is a form of mouse even where mice has an entry of its own; -1: that entry says no more than whose form it is
+        home = HOME[typed.toLowerCase()] || one(far, typed.toLowerCase()) || ""; const own = /ß/.test(typed) ? null : one(en, q); if (own) { add(own.filter((i) => i >= 0)); if (own.includes(-1)) only = 1; }   // mice is a form of mouse even where mice has an entry of its own; -1: that entry says no more than whose form it is
         add(inner); if (!byForm.length && !within.length && !exact.some((i) => RM.info(i).isWord) && !exact.some((i) => ways.some(([l, w]) => l === "German" && K.fold(RM.label(i)) === w))) add(F.regular(q).flatMap((w) => at(w, isEn)).sort((a, b) => RM.under(b) - RM.under(a)));   // biggest: big before bigg
         if (elided) add(one(await formShard("fr", /^[a-z]/.test(elided) ? elided[0] : "_"), elided)); if (t !== token) return;
         for (const [l, w] of ways) if (l === "German") add(first(one(de, w))); if (/[äöüß]/i.test(typed)) add(first(one(de, q))); add(first(one(fr, q))); add(first(one(de, q)));   // Füße is German before it is the French fusse
@@ -162,15 +174,16 @@
       const marks = /[^\x00-\x7f]/.test(typed), lit = (i) => !marks || RM.label(i).toLowerCase() === typed.toLowerCase(), at0 = only ? -1 : exact.findIndex(lit), lead = at0 >= 0 && RM.info(exact[at0]).isWord && !(typed !== typed.toLowerCase() && RM.label(exact[at0]) === typed) ? exact.findIndex((i) => lit(i) && RM.info(i).isWord && RM.chief(i) && (RM.label(i) === typed || !/^\p{Lu}{2,}$/u.test(RM.label(i)))) : -1, first0 = lead >= 0 ? lead : at0, little = (i) => RM.info(i).isWord && byForm.length && !RM.chief(i) && RM.under(i) < 10 && !OWN.has(q) && byForm.some((j) => RM.info(j).isWord && RM.under(j) * 0.5 > RM.under(i)), theirs = !!home || THEIRS.has(typed.toLowerCase()), first = first0 >= 0 && (little(exact[first0]) || theirs && (RM.info(exact[first0]).isWord || RM.label(exact[first0]).toLowerCase() !== typed.toLowerCase() || (RM.info(exact[first0]).four || {}).lc !== "la")) ? -1 : first0, top = first < 0 ? [] : [exact[first]], rest = exact.filter((i) => !top.includes(i));
       // the word itself in a living language comes before what it could be a form of there (schon before schonen), and Latin forms come last
       const spelledSo = marks ? exact.filter((i) => /[äöüß]/i.test(typed) && (RM.info(i).four || {}).lc === "de" && RM.label(i)[0] === typed[0].normalize("NFD")[0] && !lit(i)) : [];
-      const tongue = (i) => (RM.info(i).four || {}).lc, alive = (i) => tongue(i) === "fr" || tongue(i) === "de", itself0 = rest.filter((i) => alive(i) && lit(i)), asTyped = itself0.filter((i) => RM.label(i).toLowerCase() === typed.toLowerCase()), itself = asTyped, undotted = itself0.filter((i) => !asTyped.includes(i)), athome = byForm.filter((i) => alive(i) && home.toLowerCase().includes(tongue(i))), ofIt = itself.filter((i) => athome.some((j) => tongue(i) === tongue(j) && home.includes(tongue(i).toUpperCase()))),   // wurde is of werden before it is Würde without its dots
+      const tongue = (i) => (RM.info(i).four || {}).lc, alive = (i) => tongue(i) === "fr" || tongue(i) === "de", itself0 = rest.filter((i) => alive(i) && lit(i)), asTyped = itself0.filter((i) => RM.label(i).toLowerCase() === typed.toLowerCase()), itself = asTyped.slice().sort((a, b) => home.toLowerCase().includes(tongue(b)) - home.toLowerCase().includes(tongue(a))), undotted = itself0.filter((i) => !asTyped.includes(i)), athome = byForm.filter((i) => alive(i) && home.toLowerCase().includes(tongue(i))), ofIt = itself.filter((i) => athome.some((j) => tongue(i) === tongue(j) && home.includes(tongue(i).toUpperCase()))),   // wurde is of werden before it is Würde without its dots
         F1 = (a) => a.map((i) => [i, 1]), F0 = (a) => a.map((i) => [i, 0]);
       for (const [i, form] of [...F0(top), ...F0(within), ...(theirs ? [...F0(itself.filter((i) => !ofIt.includes(i))), ...F1(athome), ...F0(ofIt)] : []), ...(marks && !top.length ? F0(spelledSo) : []), ...F1(byForm.filter((i) => RM.info(i).isWord)), ...F0(itself), ...F1(byForm.filter(alive)), ...F0(undotted), ...F0(rest.filter((i) => !itself.includes(i))), ...F1(byForm.filter((i) => !alive(i) && !RM.info(i).isWord)), ...old.map((i) => [i, 0]), ...pre.map((i) => [i, 0]), ...oldPre.map((i) => [i, 0])]) { const k = RM.info(i).isWord ? "en|" + RM.label(i) : i; if (seen.has(k)) continue; seen.add(k); all.push({ i, form }); }
+      near = !all.length && q.length >= 4; if (near) for (const i of slips(q)) all.push({ i, form: 0 });
       total = all.length; results = all.slice(0, 200); draw();
     }
     const said = () => total + (total === 1 ? " result" : " results");
     function draw() {
       list.textContent = "";
-      count.textContent = !q0 ? "" : total ? said() : "Nothing by that spelling";
+      count.textContent = !q0 ? "" : near && total ? "Nothing by that spelling. Close to it:" : total ? said() : "Nothing by that spelling";
       for (const r of results.slice(0, 40)) list.append(row(r.i, { go: () => open(r.i), note: r.form ? "“" + q0 + "” is a form of it" : "" }));
     }
     // a result opens on the map; the others stay marked there
@@ -363,6 +376,34 @@
   function define(n, m) { mods[n] = m; }
   define("Search", search); define("Saved", savedPage);
   window.CartaDiv = { define, header, go, swap, floor, placeMap, cur: () => cur, swapped: () => swapped };
+
+  // ---- the browser's own Back (a phone's edge swipe): one step back inside Carta, and out of it only from the whole map.
+  // Each step in leaves an entry in the browser's history; none holds anything, Back asks what there is to step out of.
+  (function () {
+    let n = (window.history.state && window.history.state.carta) || 0;
+    const card = () => Carta.sheet() === "half" || Carta.sheet() === "full", zoomed = () => cur === "Explore" && Carta.at() < 0 && RM.level() > 0;
+    const inside = () => (mods[cur] && mods[cur].deep && mods[cur].deep() ? 1 : 0);
+    const depth = () => (cur === "Explore" ? (Carta.at() >= 0 ? 2 : 0) + (Carta.canBack() && Carta.at() >= 0 ? 1 : 0) + (zoomed() ? 1 : 0) : 1 + inside() + (swapped ? 1 : 0)) + (cur === "Explore" || swapped ? (card() ? 1 : 0) : 0);
+    let was = "", busy = false;
+    const spot = () => [cur, swapped, inside(), Carta.at(), card(), zoomed()].join();
+    function mark() { if (!started) return; const s = spot(); if (s === was) return; was = s; if (!busy && depth() > 0) { n++; window.history.pushState({ carta: n }, ""); } }
+    function step() {
+      const menuEl = document.getElementById("menu"), legend = document.querySelector(".key:not([hidden])");
+      if (legend) legend.hidden = true;
+      else if (menuEl && !menuEl.hidden) menuEl.hidden = true;
+      else if ((cur === "Explore" || swapped) && card()) Carta.setSheet("callout");
+      else if (swapped) swap(false);
+      else if (cur !== "Explore") { if (inside()) mods[cur].again(); else go("Explore"); }
+      else if (Carta.at() >= 0) { if (Carta.canBack()) Carta.back(); else Carta.leave(); }
+      else Carta.home();
+    }
+    window.addEventListener("popstate", (e) => {
+      const to = (e.state && e.state.carta) || 0, fwd = to > n; n = to; if (fwd) return;
+      if (!depth()) { window.history.back(); return; }
+      busy = true; step(); setTimeout(() => { was = spot(); busy = false; }, 900);
+    });
+    document.addEventListener("click", () => { busy = false; setTimeout(mark, 80); setTimeout(mark, 1000); });
+  })();
 
   // learn.js registers next; then open where you were
   document.addEventListener("DOMContentLoaded", () => {

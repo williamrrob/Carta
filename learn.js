@@ -630,7 +630,11 @@
       f.append(leg, n);
     } else {
       sayFull(); const ta = page.querySelector(".ln-you");
-      const sk = button("ln-skip sc", "Skip"); sk.addEventListener("click", () => { if (Date.now() - footAt < 700) return; stopSpeech(); next("skip"); });
+      const sk = button("ln-skip sc", "Skip"); let sure = false;
+      sk.addEventListener("click", () => {   // what you wrote goes with the excerpt: say so first
+        if (Date.now() - footAt < 700) return;
+        if (!sure && ta && ta.value.trim()) { sure = true; sk.textContent = "Skip and drop your English?"; setTimeout(() => { sure = false; sk.textContent = "Skip"; }, 4000); return; }
+        stopSpeech(); next("skip"); });
       const c = button("btn go", "Check"); c.disabled = !(ta && ta.value.trim()); c.addEventListener("click", () => doCheck());
       f.append(sk, c);
     }
@@ -916,6 +920,7 @@
       else if (view === "landing") landing();
     },
     again() { landing(); },
+    deep: () => view !== "landing",
     leave() { stopSpeech(); closeInlay(); },
     back() { // the strip tapped: back on the page with the map window as it was
       if (view === "tr" && tapped && tapped.w && tapped.w.isConnected) { const t = tapped; setTimeout(() => { if (!window.CartaDiv.swapped()) { t.w.classList.add("ln-sel"); tapped = t; openInlay(t.i >= 0 ? D[lc].lex[t.i] : null, t.i, t.w); } }, 340); }

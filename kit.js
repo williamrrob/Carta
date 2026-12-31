@@ -42,7 +42,7 @@
   const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
   // names are filed in lower case there (america)
   const word = (w) => shard("words", w).then((s) => own(s, w) || own(s, w.toLowerCase()));
-  const usage = (w) => shard("usage", w).then((s) => own(s, w) || own(s, w.toLowerCase()));
+  const usage = (w) => shard("usage", w).then((s) => own(s, w) || (/^\p{Lu}[\p{Lu}\d]+$/u.test(w) ? null : own(s, w.toLowerCase())));   // the counts ignore capitals: the nato of 1550 is not NATO
 
   // ---- bookmarks: English words share the quiz's list; other points are kept by spelling and
   // language, so a rebuilt map still finds them ----

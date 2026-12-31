@@ -74,7 +74,7 @@
     }
     const child = step(P.child), par = wide(P.parent, Int32Array), links = new Int32Array(head.links * 2);
     for (let k = 0, c = 0; k < head.links; k++) { c += child[k]; links[k * 2] = c; links[k * 2 + 1] = par[k]; }
-    return { xy, tree, links, kind: P.kind, lang: wide(P.lang, Uint16Array), meta: P.meta, quiet: P.quiet, drawn: P.drawn, mask: P.mask, names: wide(P.names, Int32Array) };
+    return { xy, tree, links, kind: P.kind, lang: wide(P.lang, Uint16Array), meta: P.meta, quiet: P.quiet, drawn: P.drawn, mask: P.mask, alike: P.alike || new Uint8Array(N), names: wide(P.names, Int32Array) };
   }
   async function load() {
     const get = (p) => fetch("graph/" + p + "?v=" + V);
@@ -131,6 +131,12 @@
       const t = labels[i], a = t.charCodeAt(0) === 42 ? 1 : 0;   // past a reconstruction's *
       if (t.length - a > 1 && (t.charCodeAt(a) === 45 || (t.charCodeAt(t.length - 1) === 45 && !proto[G.lang[i]]))) G.affix[i] = 1;
     }
+    // the forms between: 1, an older form on the way to a word; 2, one that hardly differs from the form it comes from (*watar, wæter). They recede,
+    // so that the eye goes from a family's root and its branchings to the words of today
+    G.step = new Uint8Array(N);
+    G.alike = (i) => (M.alike[i >> 3] >> (i & 7)) & 1;
+    for (let i = 0; i < N; i++) if (G.parent[i] >= 0 && G.kidStart[i + 1] > G.kidStart[i]) { let n = 0; if (G.alike(i)) for (let k = G.kidStart[i]; k < G.kidStart[i + 1] && n < 2; k++) if (!G.quiet(G.kids[k])) n++; G.step[i] = n === 1 ? 2 : G.bit[G.lang[i]] ? 0 : 1; }
+    G.stepLit = (i) => (G.step[i] && G.alike(i) ? 2 : G.step[i]);   // on the line of one word nothing branches
     countSizes();
     // spatial grid
     const [x0, y0, x1, y1] = info.bounds;
@@ -162,6 +168,7 @@
     for (let i = 0; i < N; i++) if (n[i]) G.emph[i] = Math.min(255, Math.round(Math.log2(1 + n[i]) * 18 * (G.affix[i] ? 0.28 : 1)));
   }
 
+  const SHRINK = [1, 0.7, 0.25], CLOSE = 7;   // how far a form between draws back, and the zoom from which even those that hardly change are named
   // ---- GL ---------------------------------------------------------------------------
   const VS_PT = `
     attribute vec2 p; attribute float sz; attribute vec3 c; attribute float mk; attribute vec4 m;
@@ -240,7 +247,7 @@
   }
   function sizeBuffer() {
     const sz = new Int16Array(G.N);
-    for (let i = 0; i < G.N; i++) sz[i] = G.quiet(i) ? -1 : G.emph[i];
+    for (let i = 0; i < G.N; i++) sz[i] = G.quiet(i) ? -1 : Math.round(G.emph[i] * SHRINK[G.step[i]]);
     B.sz = buf(sz, B.sz);
   }
 
@@ -269,7 +276,7 @@
   function litGeo(strong, weak, pts, head) {
     const L = lineGeo(strong.concat(weak)), n = pts.length;
     const pp = new Float32Array(n * 2), pc = new Uint8Array(n * 3), ps = new Int16Array(n), pk = new Uint8Array(n);
-    pts.forEach((i, k) => { pp[k * 2] = G.xy[i * 2]; pp[k * 2 + 1] = G.xy[i * 2 + 1]; const c = PALRGB[G.branch[i]]; for (let t = 0; t < 3; t++) pc[k * 3 + t] = c[t] * 255; ps[k] = G.emph[i] + (i === head ? 60 : 0); pk[k] = G.mark[G.lang[i]]; });
+    pts.forEach((i, k) => { pp[k * 2] = G.xy[i * 2]; pp[k * 2 + 1] = G.xy[i * 2 + 1]; const c = PALRGB[G.branch[i]]; for (let t = 0; t < 3; t++) pc[k * 3 + t] = c[t] * 255; ps[k] = i === head ? G.emph[i] + 60 : Math.round(G.emph[i] * SHRINK[G.stepLit(i)]); pk[k] = G.mark[G.lang[i]]; });
     return { lp: buf(L.p), ld: buf(L.d), ns: strong.length * 2, n: (strong.length + weak.length) * 2, pp: buf(pp), pc: buf(pc), ps: buf(ps), pk: buf(pk), np: n };
   }
   // one lit thing at a time: the old one's buffers go when a new one replaces it
@@ -524,6 +531,11 @@
         ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${open ? 0.85 : 0.85 - Math.max(0, cam.s - 0.5)})`;
         lines.forEach((l, k) => { const ly = y - h / 2 + (k + 0.5) * fs * 1.25; ctx.strokeText(l, x + sp / 2, ly); ctx.fillText(l, x + sp / 2, ly); });
       }
+      // the whole chart on a low screen: a group too small to hold its name has it beside it, on the outer side
+      if (cam.s < fitScale() * 1.15) { const mx = sx(cam.x), my = sy(cam.y), named = new Set(regionHits.map((h) => h[4])); ctx.font = "9px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "1.2px";
+        for (const R of G.regions) { if (named.has(R)) continue; const rr = R.r * cam.s, cx = sx(R.x), cy = sy(R.y), t = R.name.toUpperCase(), w = ctx.measureText(t).width, right = cx >= mx, on = (x, v) => G.regions.some((Q) => Math.hypot(Math.max(0, Math.abs(sx(Q.x) - x) - w / 2), Math.max(0, Math.abs(sy(Q.y) - v) - 5)) < Q.r * cam.s + (Q === R ? -1 : 5));
+          const spot = [0, -0.5, 0.5, -0.85, 0.85].map((k) => [cx + (right ? 1 : -1) * (Math.sqrt(1 - k * k) * rr + 6 + w / 2), cy + k * rr]).concat([[cx, cy - rr - 9], [cx, cy + rr + 9]]).find(([x, v]) => x - w / 2 > 6 && x + w / 2 < W - 6 && !on(x, v) && free(x - w / 2 - 3, v - 7, x + w / 2 + 3, v + 7)); if (!spot) continue;
+          const [x, y] = spot; take(x - w / 2 - 3, y - 7, x + w / 2 + 3, y + 7); regionHits.push([x - w / 2 - 6, y - 10, x + w / 2 + 6, y + 10, R]); ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.fillStyle = `rgba(${ink},0.8)`; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); } }
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
     }
     // node labels
@@ -531,9 +543,9 @@
     const near = cam.s >= 1.2, minS = cam.s < 2 ? 40 : 0;
     const cand = [], heads = new Map();
     const famT = focus && G.tree ? G.tree[focus.idx] : -1; // the family you're in is lettered in full, however small its words
-    const lit = focus ? focus.order : [];
+    const lit = focus ? focus.order.slice().sort((a, b) => (a === focus.idx ? -1 : b === focus.idx ? 1 : G.stepLit(a) - G.stepLit(b))) : [];   // the ends of a line find room before what lies between
     for (const i of lit) cand.push(i);
-    const alive = (i) => (G.bit[G.lang[i]] & ~hideBits & 15 ? 50 : 0) + G.emph[i];
+    const alive = (i) => (G.bit[G.lang[i]] & ~hideBits & 15 ? 50 : 0) + G.emph[i] * SHRINK[G.step[i]];
     const wx0 = ctr[0] - W / 2 / cam.s, wx1 = ctr[0] + W / 2 / cam.s, wy0 = ctr[1] - H / 2 / cam.s, wy1 = ctr[1] + H / 2 / cam.s;
     const cells = ((wx1 - wx0) / G.cell) * ((wy1 - wy0) / G.cell);
     for (const t of G.trees) {                 // (info.trees comes biggest first)
@@ -581,6 +593,7 @@
       if (B) texts.push([font(itB, f2), B, s[0] + (w - w2) / 2, s[1] + f1 * 1.15 + f2 * 0.5, `rgba(${ink},${0.68 * a})`]);
       return true;
     };
+    for (const i of lit.slice(0, 80)) { const x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]), r = Math.max(1.5, Math.min(24, (1 + G.emph[i] * SHRINK[G.stepLit(i)] / 40) * Math.max(2.4, Math.min(8, cam.s * 0.34))) * 0.43); if (i !== focus.idx && x > 0 && x < W && y > 0 && y < H) take(x - r, y - r, x + r, y + r); }   // no name over a lit mark
     const keep = hold ? cand.filter((i, n) => n < lit.length || lettered.has(i)) : [], now = new Set();
     for (const i of hold ? keep.concat(cand) : cand) {
       if (placed >= max) break;
@@ -593,12 +606,13 @@
       const isWord = G.bit[G.lang[i]] > 0;          // the four languages upright, every older form in italic
       const big = isLit && i === focus.idx;
       if (!isLit && G.names.has(i)) { if (headLabel(i, x, y, heads.get(i) || 0)) { placed++; now.add(i); } continue; }
-      const fs = big ? 15 * FS : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS;
+      const st = big ? 0 : isLit ? G.stepLit(i) : G.step[i]; if (st === 2 && !isLit && cam.s < CLOSE) continue;
+      const fs = big ? 15 * FS : (isLit ? 12.5 : Math.min(13, 10.5 + G.emph[i] / 70)) * FS * [1, 0.92, 0.84][st];
       const txt = G.labels[i];
       ctx.letterSpacing = "0.01px";   // any spacing at all switches off the italic's swash ligatures, which garble old spellings
       ctx.font = (big ? "700 " : isWord ? "" : "italic ") + fs + "px " + fam;
       const w = ctx.measureText(txt).width;
-      const dot = Math.max(1, Math.min(24, (1 + G.emph[i] / 40) * (isLit ? Math.max(2.4, Math.min(8, cam.s * 0.34)) : Math.max(0.9, Math.min(7, cam.s * 0.3)))));
+      const dot = Math.max(1, Math.min(24, (1 + (big ? G.emph[i] : G.emph[i] * SHRINK[st]) / 40) * (isLit ? Math.max(2.4, Math.min(8, cam.s * 0.34)) : Math.max(0.9, Math.min(7, cam.s * 0.3)))));
       const dr = Math.max(1.5, dot * 0.43), pr = Math.max(big ? 15 : 4, dr + 3);   // a name never sits under a dot, and vice versa
       // try right, then left, then above
       const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
@@ -612,17 +626,19 @@
       take(ok[0] - 2, ok[1], ok[2] + 2, ok[3]);
       take(x - pr, y - pr, x + pr, y + pr);
       labelHits.push([ok[0] - 4, ok[1] - 4, ok[2] + 4, ok[3] + 4, i]);
-      const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1);
+      const a = (focus && !isLit ? 0.62 : 1) * (G.affix[i] && !isLit ? 0.6 : 1) * [1, 0.74, 0.52][st];
       if (cam.s >= READ_ZOOM) drawDot(x, y, dr, i, isLit ? 1 : a); // a named dot at full strength
       texts.push([ctx.font, txt, ok[0], (ok[1] + ok[3]) / 2, `rgba(${ink},${a})`]);
       placed++; now.add(i);
       // up close the map reads like the dictionary: a one-line meaning under the label
-      if (!focus && cam.s > GLOSS_ZOOM && placed < 60) {
+      if (!focus && cam.s > GLOSS_ZOOM && placed < 60 && !st) {
         const g = glossOf(i);
         if (g) {
           ctx.font = "italic 11px " + fam;
-          let gt = g.length > 54 ? g.slice(0, 52) + "…" : g;
-          const gw = ctx.measureText(gt).width, gx = ok[0], gy = ok[3] + 2;
+          // whole words only, and never over the edge of the screen: it moves left under its word, or is said shorter
+          let gt = g.length > 54 ? g.slice(0, 53).replace(/[\s,;:(]+\S*$/, "") + "…" : g, gw = ctx.measureText(gt).width; const most = Math.min(W - 12, W * 0.62);
+          while (gw > most && /\s/.test(gt)) { gt = gt.replace(/[\s,;:(]+\S*$/, "") + "…"; gw = ctx.measureText(gt).width; }
+          const gx = Math.max(6, Math.min(ok[0], W - 6 - gw)), gy = ok[3] + 2;
           if (free(gx, gy, gx + gw, gy + 13)) {
             take(gx, gy, gx + gw, gy + 13);
             texts.push([ctx.font, gt, gx, gy + 6.5, `rgba(${ink},${0.62 * a})`]);

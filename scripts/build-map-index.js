@@ -148,13 +148,15 @@ const disguised = new Map(), full = (k, n = 0) => {
   if (!ending(k)) return true; if (recs.get(k).l === "Proto-Indo-European") return false; if (disguised.has(k)) return disguised.get(k); disguised.set(k, false); if (n > 12) return false;
   const v = (recs.get(k).up || []).some((u) => idx.has(u[0]) && u[1] !== "aff" && u[3] !== "i" && full(u[0], n + 1)); disguised.set(k, v); return v;
 };
+// words that only place what they stand before (dē + līberō, ad + iūstus, cum + cor)
+const PLACES = new Set("a ab abs ad de e ex in con cum per pro prae contra super sub inter trans ob post ante extra ultra par pour sur sous en à outre al alla allo di del della da".split(" ")), places = (k) => /^(?:Latin|Old French|Middle French|French|Italian|Spanish|Vulgar Latin|Late Latin|Medieval Latin)$/.test(recs.get(k).l) && PLACES.has(String(recs.get(k).t).normalize("NFD").replace(/[\u0304\u0306]/g, "").normalize("NFC").toLowerCase());
 const prefix = (k) => /[-‐]$/.test((recs.get(k).t || "").trim()) && recs.get(k).l !== "Proto-Indo-European";
 for (let i = 0; i < N; i++) {
   // a source is not younger than what came from it, with one exception: languages borrow from their contemporaries and
   // Latin and Arabic were written for centuries, so a borrowing the word's own entry (or its source's) states stands
   // whatever the dates (German Zoom ← English zoom). A later "parent" that is inherited, or that was only pieced
   // together from other entries, is a mis-joined citation (an Old French form above a Proto-Indo-European root).
-  const all = (recs.get(keys[i]).up || []).filter((u) => idx.has(u[0])), later = (u) => year[idx.get(u[0])] > year[i] + 150 && !(u[3] === "i" && (u[1] === "bor" || u[1] === "der") && year[i] >= 1300 && year[idx.get(u[0])] === 1850 && !recs.get(keys[i]).l.endsWith(recs.get(u[0]).l) && !/Latin|Greek/.test(recs.get(keys[i]).l));   // Middle French desastre is from an Italian word given in its present form
+  const all = (recs.get(keys[i]).up || []).filter((u) => idx.has(u[0])), later = (u) => year[idx.get(u[0])] > year[i] + 150 && !(u[3] === "i" && (u[1] === "bor" || u[1] === "der") && year[i] >= 1000 && year[idx.get(u[0])] >= 1800 && year[idx.get(u[0])] <= 1850 && !recs.get(keys[i]).l.endsWith(recs.get(u[0]).l) && !/Latin|Greek/.test(recs.get(keys[i]).l));   // Middle French desastre is from an Italian word given in its present form
   const up = all.filter((u) => !later(u) || (u[1] !== "inh" && (!u[3] || u[3] === "d")))
     // and what other entries imply about a form of the oldest language (unless it is plainly built on the root they name), or the parts they give for a word that has its own entry, isn't its history
     .filter((u) => u[3] !== "i" || !((recs.get(keys[i]).l === "Proto-Indo-European" && !(recs.get(u[0]).l === "Proto-Indo-European" && builtOn(recs.get(keys[i]).t, recs.get(u[0]).t) && ++builtOnRoot)) || (recs.get(keys[i]).e && (u[1] === "aff" || u[1] === "cmp"))));
@@ -169,6 +171,7 @@ for (let i = 0; i < N; i++) {
   // root, whose hyphen only says it is one: roots built on roots would run half the language together.
   const t = recs.get(keys[i]).t || "";
   if ((ending(keys[i]) && !full(keys[i])) || (recs.get(keys[i]).l === "Proto-Indo-European" && /[-‐]$/.test(t.trim()))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
+  if (process.env.UPS && process.env.UPS.split(",").includes(keys[i])) process.stderr.write(`ups ${keys[i]} ${year[i]}: ${JSON.stringify(all)} kept ${up.length} years ${all.map((u) => year[idx.get(u[0])])}\n`);
   if (!up.length) continue;
   // nor does a word come from its ending: with nothing else known of it, it stands alone, linked to the ending
   if (up.every((u) => ending(u[0]) && !full(u[0]))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } onlyEnding++; continue; }
@@ -179,7 +182,7 @@ for (let i = 0; i < N; i++) {
   // what its own text says comes before what a list elsewhere says: Latin ratus is of reor, not of the Germanic word for rat
   const said = up.some((u) => !u[3] && u[1] !== "cmp" && u[1] !== "aff" && u[1] !== "cal");
   // prae + parō: a preposition doing a prefix's work is not what the word is made of
-  const far = (u) => (u[1] === "cmp" && (/#form$/.test(u[0]) || (recs.get(u[0]).up || []).some((q) => q[3] === "f") && /\bpast participle\b/.test(recs.get(u[0]).g || "")) && recs.get(keys[i]).l === "English" && t.length > recs.get(u[0]).t.length && t.endsWith(recs.get(u[0]).t) ? -1.5 : 0) + (ending(u[0]) ? (full(u[0]) ? 6 : 50) : u[1] === "cmp" && !affix && idx.has(u[0].replace(/(#.*)?$/, "-")) && String(recs.get(keys[i]).t).startsWith(recs.get(u[0]).t.slice(0, 2)) ? 4.5 : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : u[1] === "aff" && !ending(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" ? 3.9 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0) + (u[3] === "d" && said ? 2.5 : 0) + (u[3] === "d" && !recs.get(keys[i]).e && up.some((q) => q[3] === "i" && q[1] !== "cmp" && q[1] !== "aff") ? 2.5 : 0);   // and what the words that come from it say of it
+  const far = (u) => (u[1] === "cmp" && (/#form$/.test(u[0]) || (recs.get(u[0]).up || []).some((q) => q[3] === "f") && /\bpast participle\b/.test(recs.get(u[0]).g || "")) && recs.get(keys[i]).l === "English" && t.length > recs.get(u[0]).t.length && t.endsWith(recs.get(u[0]).t) ? -1.5 : 0) + (ending(u[0]) ? (full(u[0]) ? 6 : 50) : u[1] === "cmp" && !affix && places(u[0]) ? 4.6 : u[1] === "cmp" && !affix && idx.has(u[0].replace(/(#.*)?$/, "-")) && String(recs.get(keys[i]).t).startsWith(recs.get(u[0]).t.slice(0, 2)) ? 4.5 : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : u[1] === "aff" && !ending(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" ? 3.9 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0) + (u[3] === "d" && said ? 2.5 : 0) + (u[3] === "d" && !recs.get(keys[i]).e && up.some((q) => q[3] === "i" && q[1] !== "cmp" && q[1] !== "aff") ? 2.5 : 0);   // and what the words that come from it say of it
   for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
   against[i] = later(up[best]) ? 1 : 0;
   parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]); weak[i] = up[best][3] === "i" ? 2 : treeKind[i] & 24 ? 1 : 0;
@@ -255,17 +258,19 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
   const TC = process.env.TRACEC;
   // a word that comes straight from it says nobody knows where it came from (aequus, "of unknown origin", under *aikʷos)
   const unknown = new Uint8Array(N); for (let i = 0; i < N; i++) { const t = parent[i]; if (t >= 0 && !recs.get(keys[t]).x) { const r = recs.get(keys[i]); if (r.x && /\b(?:of|origin(?:s| is)?|etymology(?: is)?)\s+(?:further\s+)?(?:unknown|uncertain|obscure|unclear|disputed)\b/i.test(r.x.split(/\.\s/)[0].slice(0, 200)) && !(r.up || []).some((u) => u[0] !== keys[t] && (!u[3] || u[3] === "r"))) for (let q = t, k = 0; q >= 0 && k < 6 && !recs.get(keys[q]).x; q = parent[q], k++) unknown[q] = 1; } }
+  // medieval neighbours: Old French estayer from Middle Dutch staeye, Anglo-Norman enginour with Old French engigneor, whose dates here are only their languages'
+  const neighbours = (s, t) => year[s] >= 1000 && year[s] <= 1500 && year[t] >= 1000 && year[t] <= 1500 && recs.get(keys[s]).l !== recs.get(keys[t]).l && !(year[s] > year[t] && side(s) === side(t)) && !/English|Scots/.test(recs.get(keys[t]).l) && !recs.get(keys[t]).e && parent[s] >= 0 && kin(s, t) && !line(s).includes(t);
   const named = (a, b) => recs.get(keys[a]).l.replace(/^Biblical /, "") === recs.get(keys[b]).l.replace(/^Biblical /, "") && recs.get(keys[a]).t.replace(/^\*/, "") === recs.get(keys[b]).t.replace(/^\*/, "");
   for (let round = 0; round < 4; round++) { const doubts = new Map(), said = new Map();   // how many of the texts that name a further step say "perhaps" of it
     const roots = new Map(); const votes = new Map(); const vote = (t, c, w) => { let m = votes.get(t); if (!m) votes.set(t, (m = new Map())); m.set(c, (m.get(c) || 0) + w); };
     for (let i = 0; i < N; i++) {
       const r = recs.get(keys[i]), l = line(i), t = l[l.length - 1];
       let settled = false; const T = recs.get(keys[t]); if (T.e && stated(t) && (T.up || []).every((u) => ending(u[0]) || prefix(u[0])) && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(stated(t)) && !OPEN.test(stated(t).slice(0, 160))) settled = true;   // it says where it comes from: only a source it names itself is taken
-      if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || seen.has(t) || unknown[t]) continue; const open = OPEN.test(stated(t).slice(0, 160));   // where its own page can't say, a text that does is followed as a "perhaps"
+      if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || places(keys[t]) || seen.has(t) || unknown[t]) continue; const open = OPEN.test(stated(t).slice(0, 160));   // where its own page can't say, a text that does is followed as a "perhaps"
       const on = new Set(l), steps = (r.line || []).map((k) => idx.get(k)).filter((j) => j !== undefined);
       let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
       // a compound's text goes on to its other half: café au lait to lac
-      const c = last < 0 || (r.up || []).filter((u) => u[1] === "cmp").length > 1 || /\S\s+\S/.test(r.t) ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && (year[s] < year[t] - 50 || (open && year[s] <= year[t] && recs.get(keys[s]).l === recs.get(keys[t]).l && kin(s, t) && bare(s) !== bare(t))));
+      const c = last < 0 || (r.up || []).filter((u) => u[1] === "cmp").length > 1 || /\S\s+\S/.test(r.t) ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && (year[s] < year[t] - 50 || neighbours(s, t) || (open && year[s] <= year[t] && recs.get(keys[s]).l === recs.get(keys[t]).l && kin(s, t) && bare(s) !== bare(t))));
       // its own entry names the root besides the form between (gradus: *graðus, *gʰredʰ-): the form between is of that root
       const beyond = c === undefined && parent[i] === t && !/\s/.test(r.t) && /^Proto-/.test(recs.get(keys[t]).l) && !(r.up || []).some((u) => u[1] === "cmp") ? (r.up || []).filter((u) => (!u[3] || u[3] === "r") && u[0] !== keys[t] && idx.has(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" && !ending(u[0]) && !on.has(idx.get(u[0]))) : [];
       if (beyond.length === 1 && year[idx.get(beyond[0][0])] < year[t] - 50) { const c0 = idx.get(beyond[0][0]); if (!roots.has(t)) roots.set(t, c0); const k = t + ">" + c0; said.set(k, (said.get(k) || 0) + 1); if (beyond[0][4] || open) doubts.set(k, (doubts.get(k) || 0) + 1); continue; }
@@ -293,7 +298,7 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
       // one text alone, and nothing alike in the two forms: more likely its sentence turned to another word (latte: … from قَهْوَة … lac)
       if (/^(?:Middle|Old) English$/.test(recs.get(keys[c]).l) && !/English|Scots/.test(recs.get(keys[t]).l)) { seen.add(t); alone++; continue; }   // an English word's line isn't its French, German or Dutch source's: refrescher isn't from fersċ
       if (recs.get(keys[t]).e && /^(?:English|French|German)$/.test(recs.get(keys[t]).l) && !kin(t, c)) { seen.add(t); alone++; continue; }
-      if (w < 200 && across(t, c)) { seen.add(t); alone++; continue; }
+      if (w < 200 && across(t, c) && !neighbours(c, t)) { seen.add(t); alone++; continue; }
       if (w === 100 && year[c] > -2500 && !kin(t, c) && lead(t) !== lead(c)) { seen.add(t); alone++; continue; }
       parent[t] = c; treeKind[t] = 2 | 16; weak[t] = 2; now++; { const k = t + ">" + c; if ((doubts.get(k) || 0) * 2 >= (said.get(k) || 1e9)) carriedQ[t] = 1; } if (w >= 100) extended++; else borrowedFrom++;
     }
@@ -341,14 +346,18 @@ let CHIEF = [];
   const g = new Map(); for (let i = 0; i < N; i++) { const r = recs.get(keys[i]); if (r.l === "English" && (r.hw || r.e)) { const w = (r.cap || r.t).toLowerCase(), a = g.get(w); if (a) a.push(i); else g.set(w, [i]); } }
   const MEANT = { i: /speaker or writer/, can: /^To know how to/, sound: /^A sensation perceived/, sheet: /^Bedsheet/, bound: /^Obliged/, palm: /^The inner/, yard: /^A small, usually/, seal: /^A pinniped/, second: /^Number-two/,
     present: /^Relating to now/, fly: /^To travel through the air/, min: /^Abbreviation of minute/, po: /chamberpot/, fed: /^simple past/, tart: /open pie/, gull: /^A seabird/, quail: /game birds/, meal: /^Food/, scale: /^Part of an overlapping|mass or weight/,
-    shed: /temporary structure/, tester: /administers a test/, lake: /landlocked/, hope: /feeling|belief|trust/i };   // checked by eye
+    shed: /temporary structure/, tester: /administers a test/, lake: /landlocked/, hope: /feeling|belief|trust/i, mr: /of Mister/, harry: /given name/, rick: /given name/, mike: /given name|microphone/, ms: /^Title used/, cm: /centimet/, te: /solf/, pa: /father|Pennsylvania/i,
+    duck: /aquatic birds/, dawn: /^The morning|^To begin to brighten/, bacteria: /^plural of/, democrat: /member or supporter of a democratic/i, bye: /^Goodbye/, thou: /^Nominative/, er: /hesitating/, auto: /automobile/, ascii: /^Acronym/, sub: /submarine/, linux: /operating system/, dna: /deoxyribo/, mag: /magazine/, pm: /p\.m\./, china: /East Asia/, sierra: /range/, auburn: /colour|color/, ben: /given name/ };   // checked by eye
+  // a country or a capital outweighs the lacquer, leather or china named after it; a given name, a rare word spelled like it (ben "in", ron "heroin")
+  const PLACE = /^(?:A|An|The) (?:(?:[\p{L}-]+ )*country|continent|capital(?: and largest)? city|state) (?:in|of|located|and)\b/u;
+  const rare = (r) => (r.ne || 0) <= 3 && senses(r) <= 4;
   const chief = []; for (const [w, a] of g) { if (a.length < 2) continue; const rw = at(w);
     const score = (i) => { const r = recs.get(keys[i]), own = senses(r), first = !/#/.test(keys[i]);
-      const plain = own || (r.ne || 0) ? Math.log2(1 + Math.min(32, r.ne || 0)) + 1.3 * Math.log2(1 + own) + (first && own ? 1 : 0) : 0;
+      const plain = own || (r.ne || 0) ? Math.log2(1 + Math.min(32, r.ne || 0)) + 1.3 * Math.log2(1 + own) + (first && (own || /^\p{Lu}[\p{Lu}\d]+$/u.test(r.cap || r.t)) ? 1 : 0) + (PLACE.test(r.g || "") ? 3 : 0) : /^\p{Lu}[\p{Lu}\d]+$/u.test(r.cap || r.t) && first && a.every((j) => !senses(recs.get(keys[j]))) ? 0.5 : 0;
       const f = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0])) || (/#form$/.test(keys[i]) && (r.up || []).find((u) => idx.has(u[0]))), b = f && recs.get(f[0]); if (!b) return plain;
       const rivals = Math.max(0, ...a.filter((j) => j !== i).map((j) => senses(recs.get(keys[j])))), rb = at(b.t), form = /euphemis/i.test(r.g || "") ? null : PAST.has(w) ? (rb < rw * 1.5 ? (rw < 3000 ? 2 : 0.5) : -4) : rivals < 2 && rb < rw * 3 ? 0 : null;
       return form === null ? Math.min(plain, 1) : Math.max(plain, Math.log2(1 + (b.ne || 0) * 0.9) + 1.3 * Math.log2(1 + Math.min(8, senses(b))) + form); };
-    const s = a.map((i) => [i, MEANT[w] && MEANT[w].test(recs.get(keys[i]).g || "") ? 99 : score(i) - (/^\p{Lu}/u.test(recs.get(keys[i]).cap || recs.get(keys[i]).t) ? (recs.get(keys[i]).nm && !/\b(?:country|continent|island|state of the United States|capital)\b/i.test(recs.get(keys[i]).g || "") ? 2.5 : 1) : 0)]).sort((x, y) => y[1] - x[1]), best = s[0][0]; if (s[0][1] <= 0) continue;
+    const s = a.map((i) => [i, MEANT[w] && MEANT[w].test(recs.get(keys[i]).g || "") ? 99 : score(i) - (/^\p{Lu}/u.test(recs.get(keys[i]).cap || recs.get(keys[i]).t) ? (recs.get(keys[i]).nm && !/\b(?:country|continent|island|state of the United States|capital)\b/i.test(recs.get(keys[i]).g || "") ? (/given name|Apostle|New Testament/.test(recs.get(keys[i]).g || "") && a.every((j) => recs.get(keys[j]).nm || rare(recs.get(keys[j]))) ? -2.5 : 2.5) : 1) : 0)]).sort((x, y) => y[1] - x[1]), best = s[0][0]; if (s[0][1] <= 0) continue;
     const plainFirst = [...a].sort((x, y) => (recs.get(keys[y]).ne || 0) - (recs.get(keys[x]).ne || 0))[0]; if (best !== plainFirst || a.some((i) => (recs.get(keys[i]).cap || recs.get(keys[i]).t) !== (recs.get(keys[best]).cap || recs.get(keys[best]).t))) chief.push(best); }
   CHIEF = chief;
   process.stderr.write(`${chief.length} spellings stand for another point than the one with most descendants\n`);
