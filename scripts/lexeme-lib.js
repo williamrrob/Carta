@@ -26,6 +26,8 @@ const ONE = new Set(["clipping", "clip", "back-formation", "bf", "backform", "de
 const DOUBLET = new Set(["doublet", "dbt", "piecewise doublet"]);
 const COG = new Set(["cog", "cognate", "ncog", "noncog"]);
 
+// marks the dictionary's editors leave for each other, and markup that didn't resolve
+const tidyText = (s) => String(s).replace(/\s*\[(?:script needed|Term\?)\](?=\s*[.,;)]|$)/g, "").replace(/\[(?:script needed|Term\?)\]\s*(?=\()/g, "").replace(/\[(?:script needed|Term\?)\]/g, "…").replace(/(?:Wikipedia){2,}/g, "").replace(/\[\[File:[^\]]*\]\]?/g, "").replace(/`?lsqb`?/g, "[").replace(/`?rsqb`?/g, "]").replace(/\{\{[^{}]*\}\}|\{\{|\}\}/g, "").replace(/\(This etymology is missing or incomplete\.[^)]*\)/g, "").replace(/[ \t]{2,}/g, " ").trim();
 // split "head<a:b><c<d>>" into head and depth-0 mods
 function scan(s) {
   s = String(s == null ? "" : s);
@@ -225,4 +227,4 @@ function cognates(rec) {
   return out;
 }
 
-module.exports = { junk, firstSpelling, cited, scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };
+module.exports = { tidyText, junk, firstSpelling, cited, scan, etyTerm, etyGroups, relations, doublets, cognates, CHAIN, PARTS };

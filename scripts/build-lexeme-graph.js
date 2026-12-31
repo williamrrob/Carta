@@ -489,6 +489,9 @@ function build() {
     // the same word cited twice, once with its meaning: "amō" in one template, "amō (to love)" in the next
     { const said = new Map(); for (const r of x.rels) if (r.to.g) said.set((r.to.c || r.to.ln) + "|" + r.to.t, r.to.g); for (const r of x.rels) if (!r.to.g) { const g = said.get((r.to.c || r.to.ln) + "|" + r.to.t); if (g) r.to.g = g; } }
     const R = (ref, part) => { const k = (ref.c || ref.ln) + "|" + ref.t + "|" + (ref.id || ""); let j = refIdx.get(k); if (j === undefined) { const f = famOfRef(ref); refIdx.set(k, (j = resolve(ref, { ...ctx, pos: part && !/^\*?-|-$/.test(ref.t) ? undefined : ctx.pos, next: (after.get(ref) || []).map(normRef).filter((q) => q[0] !== f), near: x.rels.filter((r) => r.from === ref).map((r) => normRef(r.to)).filter((q) => q[0] === f && !/^[^|]*\|\*?-/.test(q[1])).map((q) => q[1]) }, true))); } return j; };
+    // "From Middle English fede, from the verb (see above)": the verb beside it is its source; a Middle English page so spelled may be another word (fede "feud")
+    if (x.f === "English" && x.say) { const m = /^(?:Inherited )?[Ff]rom Middle English (?:(?!\bfrom\b)[^.;]){0,60}?,? from the (verb|noun|adjective)\b(?= \(see|[.;,]|$)/.exec(x.say), p = m && { verb: "verb", noun: "noun", adjective: "adj" }[m[1]];
+      const sib = p && !(x.p && x.p.has(p)) && (byTitle.get("English").get(x.t) || []).find((j) => j !== i && N[j].p && N[j].p.has(p)); if (sib !== undefined && sib !== null && sib !== false) { edge(own, i, sib, "der", ""); x.rels = null; stat.fromBeside = (stat.fromBeside || 0) + 1; continue; } }
     const line = [];   // the steps its text takes back, nearest first: build-map-index.js uses them where a line stops short
     for (const r of x.rels) {
       const p = R(r.to, r.k === "part"); if (r.k !== "part" && r.k !== "root" && p !== i && !line.includes(p) ) line.push(p);
@@ -599,6 +602,15 @@ function build() {
   }
   log(`Descendants trees: ${descAdded} edges added, ${descAgree} already there, ${descSkipped} skipped (the child's own entry gives another source)`);
   Object.assign(descStat, { descAdded, descAgree, descSkipped });
+  // An entry and the list that puts its older form under a source may mean two words: English big "large" goes back to *bugja- by its own
+  // text, the Middle English big in the list of Old Norse bygg "barley" to *bewwą. Then the entry gets an older form of its own.
+  { let n = 0; const clash = (a, b) => { let seen = false; for (const [f, x] of a) { if (!/^Proto-(?!Indo-European$)/.test(f)) continue; const y = b.get(f); if (!y) continue; seen = true; if ([...x].some((p) => [...y].some((q) => apart(p, q) <= 0.4))) return false; } return seen; };
+    for (let i = 0; i < nEntries; i++) { const x = N[i], m = own.get(i); if (!FOUR_FAM[x.f] || !m || !x.cites || !x.say || !/\b(?:possibly|perhaps|probably|maybe)\b/i.test(x.say.slice(0, 200))) continue;
+      const cites = new Map([...x.cites].map(([f, y]) => [f, new Set(y)])); for (const q of x.say.slice(0, 400).matchAll(/(Proto-(?!Indo-European)(?:West Germanic|[A-Z][\w-]+)) (\*[^\s,.;()]+)/g)) { if (!cites.has(q[1])) cites.set(q[1], new Set()); cites.get(q[1]).add(bareId(q[1], nfc(cited(q[2])))); }   // the "perhaps" ones too
+      for (const [p, v] of [...m]) { if (N[p].e || v.s || v.k === "part" || v.k === "root") continue; const ups = [...(own.get(p) || new Map()), ...(inf.get(p) || new Map())].map(([q]) => q); if (process.env.TRACE && TRACE.has(x.f + "|" + x.t)) log(`trace ${x.t} ← ${N[p].t}: cites ${[...x.cites].map(([f, y]) => f + " " + [...y].join(",")).join("; ")} / ${ups.map((q) => N[q].f + " " + N[q].t + " " + (N[q].cites ? [...N[q].cites].map(([f, y]) => f + " " + [...y].join(",")).join("; ") : "none")).join(" // ")}`);
+        if (ups.some((q) => apart(N[p].t, N[q].t) < 0.4) || !ups.some((q) => N[q].cites && clash(cites, N[q].cites)) || ups.some((q) => N[q].cites && N[q].cites.size && !clash(cites, N[q].cites) && (N[q].say || "").length > 30)) continue;
+        const j = N.length; N.push({ f: N[p].f, t: N[p].t, labels: new Map(N[p].labels), forms: new Map(N[p].forms), stop: 1 }); const w = v; m.delete(p); m.set(j, w); n++; if (n <= 40) log(`  own older form: ${x.f} ${x.t} ← ${N[p].t}, not ${N[ups[0]].f} ${N[ups[0]].t}`); } }
+    log(`${n} entries whose older form is not the one a list elsewhere means`); }
   // "Derived terms" lists: an entry with no history at all (tagträumen: no etymology section) goes
   // under an entry of its own language that lists it as derived (Tagtraum). Several list it →
   // the one sharing the longest start with it (Tagtraum over träumen), then the first.
@@ -614,6 +626,7 @@ function build() {
       for (const c of cs) {
         if (c === i || c >= nEntries || !N[c].e || !bare0(c)) continue;
         const sc = lcp(N[c].t, x.t), b = dvBest.get(c);
+        if (N[c].say && UNSURE.test(N[c].say.slice(0, 40))) continue;   // its own page says nobody knows (putus)
         if (!b || sc > b[1]) dvBest.set(c, [i, sc]);
       }
     }

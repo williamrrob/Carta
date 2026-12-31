@@ -84,6 +84,18 @@ T.abbreviations = async (p) => {
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + (p.viewportSize().width > 900 ? "-desktop" : "-phone") + ".png" });
   await p.click('.card details[open] .lk >> text="qv"'); await p.waitForFunction(() => RootMap.label(Carta.at()) === "qv"); await p.evaluate(() => Carta.setSheet("full")); await p.waitForFunction(() => /Short for quod vidē/.test((document.querySelector(".card") || {}).textContent));
 };
+// inside an opened group a tap goes into a family, also on a wide screen
+T.groups = async (p) => {
+  await p.waitForFunction(() => RootMap.loaded()); const w = await p.evaluate(() => RootMap.find("water")); await p.evaluate((i) => RootMap.frameRegion(i), w); await settled(p);
+  const s = await p.evaluate(() => RootMap.scale()), xy = await p.evaluate((i) => { const l = RootMap.lineage(i); return RootMap.screenOf(l[l.length - 1]); }, w);
+  await p.mouse.click(xy[0], xy[1]); await settled(p); assert(await p.evaluate(() => RootMap.scale()) > s * 1.3, "a tap in an open group goes into a family");
+};
+// a phone on its side: the callout stands beside the map, not over it
+T.sideways = async (p, wide) => {
+  if (wide) return; await p.setViewportSize({ width: 844, height: 390 }); await p.waitForFunction(() => RootMap.loaded()); await p.evaluate(() => Carta.word("water")); await p.waitForSelector("#callout .co-word"); await settled(p);
+  const r = await p.evaluate(() => { const b = document.querySelector("#callout").getBoundingClientRect(), s = RootMap.screenOf(Carta.at()); return { right: b.right, top: b.top, x: s[0], y: s[1] }; });
+  assert(r.right < 844 * 0.55 && r.x > r.right && r.y > 0 && r.y < 390 && r.top >= 0, "the word stays in view beside its callout: " + JSON.stringify(r));
+};
 T.homographs = async (p) => {   // the river bank isn't the money bank
   await p.waitForFunction(() => RootMap.loaded());
   const [money, river] = await p.evaluate(async () => { const all = RootMap.spelledAlike(RootMap.find("bank")), d = await Promise.all(all.map((i) => RootMap.details(i))); return [all[d.findIndex((x) => /money/.test(x.sd))], all[d.findIndex((x) => /river/.test(x.sd))]]; });
@@ -96,6 +108,9 @@ T.search = async (p) => {
   await goTo(p, "Search"); await p.fill(".q input", "hospit"); await p.waitForSelector(".list .res");
   await p.waitForFunction(() => /result/.test(document.querySelector(".count").textContent)); const first = await p.textContent(".list .res >> nth=0"); assert(/^hospital(English|ity)/.test(first), "first for hospit: " + first);
   await p.fill(".q input", "gewesen"); await p.waitForFunction(() => /is a form of it/.test(document.querySelector(".list").textContent)); assert((await p.textContent(".list")).includes("sein"));
+  // marks round a word, joined letters, an elided article; a common word's own form comes before a rarer namesake; other scripts ask for no missing file
+  for (const [q, want] of [["water!", /^water/], ["\u201cwater\u201d", /^water/], ["\ufb01sh", /^fish/], ["l'amour", /^amour/], ["leapt", /^leap/], ["\u6c34", null], ["\ud83d\ude00", null]]) {
+    await p.fill(".q input", q); await p.waitForTimeout(700); const t = await p.locator(".list .res").count() ? await p.textContent(".list .res >> nth=0") : ""; if (want) assert.match(t, want, q); }
   await p.fill(".q input", "zzqxv"); await p.waitForFunction(() => /Nothing by that spelling/.test(document.querySelector(".count").textContent));
   await p.fill(".q input", "chat"); await p.waitForFunction(() => /chat/.test(document.querySelector(".list").textContent)); await p.click(".list .res >> nth=0");
   await p.waitForFunction(() => Carta.sheet() === "callout", null, { timeout: 20000 }); assert(await p.evaluate(() => (RootMap.scene().marks || []).length > 3), "the other results stay marked");

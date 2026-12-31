@@ -46,6 +46,12 @@ if (tb && lb) {
     const top = (i) => { while (par[i] >= 0) i = par[i]; return i; }, fam = new Set(at("English", w).map(top));
     assert(at("English", f).some((i) => fam.has(top(i))), f + " is not with " + w);
   }
+  // words that once hung from something merely spelled like their source
+  for (const [w, from] of [["order", "Latin ōrdō"], ["sex", "Latin sexus"], ["tune", "Ancient Greek τόνος"], ["loan", "Old Norse lán"], ["most", "Old English mǣst"], ["case", "Latin cāsus"], ["due", "Latin dēbeō"], ["product", "Latin prōdūcō"], ["coffee", "Arabic قَهْوَة"], ["land", "Proto-Indo-European lendʰ-"], ["work", "Proto-Indo-European werǵ-"], ["check", "Latin scaccus"], ["church", "Ancient Greek κῡρῐᾰκός"], ["lake", "Old English lacu"], ["feeder", "Old English fēdan"], ["computer", "Latin computō"], ["similar", "Latin similis"], ["cattle", "Latin caput"]]) comes("English", w, from);
+  // and words whose source nobody knows aren't given one
+  const first = (w) => at("English", w).map((i) => [i, line(i)]);
+  for (const w of ["donkey", "quiz", "Reagan"]) assert(first(w).every(([, l]) => !l.length), w + " has no known source: " + first(w).map(([, l]) => l.join(" ← ")).join(" | "));
+  assert(first("big").some(([, l]) => l.length && !l.some((s) => /^Old Norse/.test(s))), "big (large) is not bygg (barley)"); assert(!first("computer").some(([, l]) => l.includes("Latin puer")), "computer has nothing to do with puer");
   comes("German", "Lehrer", "Middle High German lērer"); comes("German", "Fahrer", "German fahren");
   assert(!at("English", "add").some((i) => line(i).includes("Proto-Indo-European h₃reǵ-")), "add has nothing to do with straightening");
   // no word hangs from a bare ending (-os, -tiō); one that is a word in disguise (-graph, -φάγος) leads on to that word
@@ -59,3 +65,11 @@ if (tb && lb) {
 const lex = J("reader", "de", "lex.json"), read = (w) => { const f = J("reader", "de", "forms", w[0].toLowerCase() + ".json")[w]; return f == null ? null : lex[[].concat(f)[0]][0]; };
 for (const w of ["Stellung", "Anzug", "Wolle", "Treffen"]) assert([w, null].includes(read(w)), w + " is read as " + read(w));
 console.log("German nouns are read as nouns");
+
+// an inflected form leads to the word it is a form of, not to a rarer word so spelled; and nothing the dictionary's editors wrote to each other is left
+{ const en = J("graph", "forms", "en.json"), says = (i) => { const c = Math.floor(i / info.chunk), d = J("graph", "n", c + ".json")[i] || {}; return (d.sd || d.g || "").toLowerCase(); };
+  assert.match(says(en.leapt[0]), /jump/); for (const f of ["geese", "went", "mice"]) assert(en[f], f);
+  const all = JSON.stringify(J("graph", "forms", "x-all.json")); assert(all.includes('"w"'));
+  for (const f of fs.readdirSync(R("words"))) assert(!/\[script needed\]|\[Term\?\]/.test(fs.readFileSync(R("words", f), "utf8")), f + " still has editors' marks");
+  for (const lc of ["fr", "de"]) for (const f of fs.readdirSync(R("reader", lc, "q"))) for (const q of J("reader", lc, "q", f)) assert(!/https?:\/\/|\(→/.test(q.r || ""), lc + " source line with a link: " + q.r); }
+console.log("forms, marks and source lines are clean");

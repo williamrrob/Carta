@@ -11,7 +11,7 @@
   const $ = (id) => document.getElementById(id);
   const app = document.querySelector(".app"), calloutEl = $("callout"), sheetEl = $("sheet"), cardEl = $("card"), grip = $("grip"), capEl = $("traceCap");
   const leader = $("leader"), leadLine = leader.querySelector("line"), leadDot = leader.querySelector("circle");
-  const wide = () => window.innerWidth >= 900;       // card and callout stand in a column at the left
+  const wide = () => window.matchMedia("(min-width: 900px), (min-width: 640px) and (max-height: 500px)").matches;       // card and callout stand in a column at the left
   const TOP = 72;                                    // the language line, kept clear when framing
 
   let at = -1;                    // where you are: a point, or -1 for the whole chart
@@ -39,7 +39,7 @@
   function frame() {
     let b = floor();
     if (!wide()) { if (sheet === "callout") b += calloutEl.offsetHeight + 24; else if (sheet === "half") b += sheetH("half"); }
-    RM.setInsets({ top: TOP + (capRoom && !wide() ? 84 : 0), bottom: b, left: wide() && sheet !== "none" ? 452 : 0 });
+    RM.setInsets({ top: TOP + (capRoom && !wide() ? 84 : 0), bottom: b, left: wide() && sheet !== "none" ? Math.round((sheet === "callout" ? calloutEl : sheetEl).getBoundingClientRect().right) : 0 });
   }
   async function fillCard() {
     if (cardFor === at) return; cardFor = at;

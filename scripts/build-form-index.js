@@ -27,11 +27,15 @@ async function each(name, f) { for await (const l of readline.createInterface({ 
 const SKIP = /^(?:canonical|romanization|table-tags|inflection-template|class|multiword-construction|alternative|obsolete|rare|misspelling|diminutive|adjective)$/;
 fs.mkdirSync(F, { recursive: true });
 for (const f of fs.readdirSync(F)) if (/^(?:en|la-|x-)/.test(f)) fs.unlinkSync(path.join(F, f));
+// which of the points so spelled this page is: the one with its first meaning, else one of its part of speech (leapt of leap "jump", not leap "basket")
+const GD = path.join(__dirname, "..", "g"), KEYS = JSON.parse(fs.readFileSync(path.join(GD, "keys.json"), "utf8")), REC = new Map();
+for (const f of fs.readdirSync(GD)) if (/^[0-9a-f]{2}\.json$/.test(f)) { const j = JSON.parse(fs.readFileSync(path.join(GD, f), "utf8")); for (const k in j) if (k.startsWith("English|")) REC.set(k, j[k]); }
+const mine = (i, pos, g) => { const r = REC.get(KEYS[i]) || {}, sn = r.sn || []; const says = sn.some((s) => s[0] === pos && s[1].some((x) => (Array.isArray(x) ? x[x.length - 1] : x) === g)); return (says ? 4 : 0) + (r.g === g ? 2 : 0) + (sn.some((s) => s[0] === pos) ? 1 : 0); };
 (async () => {
   { // English
     const at = points("English"), out = new Map();
     await each("English", (r) => {
-      const same = at.get(fold(r.word)); if (!same || !r.forms) return; const w = fold(r.word), is = same.filter((i) => labels[i] === r.word); if (!is.length) return;   // go, not the game of Go
+      const F0 = r.senses && r.senses.find((s) => !(s.form_of || []).length), g0 = F0 && F0.glosses && F0.glosses[F0.glosses.length - 1], same = at.get(fold(r.word)); if (!same || !r.forms) return; const w = fold(r.word), is = same.filter((i) => labels[i] === r.word).map((i) => [i, mine(i, r.pos, g0)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]); if (!is.length) return;   // go, not the game of Go
       for (const x of r.forms) {
         const T = x.tags || []; if (!x.form || /\s/.test(x.form) || T.some((t) => SKIP.test(t)) || !T.some((t) => /^(?:plural|past|participle|present|gerund|comparative|superlative|third-person)$/.test(t))) continue;
         const f = fold(x.form); if (f === w || f === "-" || regular(f).includes(w)) continue;
@@ -64,6 +68,7 @@ for (const f of fs.readdirSync(F)) if (/^(?:en|la-|x-)/.test(f)) fs.unlinkSync(p
     for (let i = 0; i < info.n; i++) if (!four[lang[i]]) { add(labels[i], i); for (const t of greek(labels[i])) add(t, i); }
     for (const f of fs.readdirSync(path.join(G, "n"))) { const o = JSON.parse(fs.readFileSync(path.join(G, "n", f), "utf8")); for (const i in o) if (o[i].tr && !four[lang[i]]) for (const t of o[i].tr.split(/\s*[,;/]\s*/)) add(t, +i); }
     const shards = {}; for (const [k, a] of m) (shards[shardOf(k)] = shards[shardOf(k)] || []).push([k, ...a]);
+    put("x-all.json", Object.keys(shards).sort());
     let b = 0, top = 0; for (const k in shards) { const n = put("x-" + k + ".json", shards[k].sort((a, c) => (a[0] < c[0] ? -1 : 1))); b += n; top = Math.max(top, n); }
     console.log("other languages:", m.size, "spellings,", Object.keys(shards).length, "files,", b >> 10, "KB, the largest", top >> 10, "KB");
   }

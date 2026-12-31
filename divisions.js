@@ -103,10 +103,13 @@
     function likely(i, n) { const f = RM.info(i); return Math.log2(1 + f.under) * 1.6 - (f.label.length - n) * 0.7 + (f.lang === (f.four && f.four.name) ? 2 : 0) + (f.four && f.four.lc !== "la" ? 4 : 0) - (/^[-*]|[- ]/.test(f.label) ? 3 : 0) - (/^\p{Lu}/u.test(f.label) && f.lang !== "German" ? 1.5 : 0); }
     const split = new Map(), has = (sets, k, e) => { let s = split.get(k); if (!s) split.set(k, (s = new Set(sets[k].split(" ")))); return s.has(e); };
     async function find(raw) {
-      const q = K.fold(raw.trim()), t = ++token; q0 = raw.trim();
+      // "water!", “water”, ﬁsh: the marks round a word and joined letters aren't part of it
+      const typed = raw.normalize("NFKC").trim().replace(/^[^\p{L}\p{N}*'-]+|[^\p{L}\p{N}.'-]+$/gu, "");
+      let q = K.fold(typed); const t = ++token; q0 = raw.trim();
       if (!q) { results = []; total = 0; draw(); return; }
       try { await loadSorted(); } catch (e) { if (t === token) count.textContent = "Couldn’t load the index"; return; }
       if (t !== token) return;
+      { const m = /^(?:l|d|j|m|t|s|n|c|qu)'(?=\p{L}{2})(.+)$/u.exec(q); if (m && !K.fold(RM.label(sorted[lower(q)] ?? 0)).startsWith(q)) q = m[1]; }   // l'amour
       const exact = [], pre = [];
       for (let k = lower(q); k < sorted.length; k++) { const f = K.fold(RM.label(sorted[k])); if (!f.startsWith(q)) break; (f === q ? exact : pre).push(sorted[k]); }
       const bare = q.replace(/\./g, "");            // e.g., et al.: the entries have no full stops
@@ -116,7 +119,7 @@
       for (const [lang, w] of ways) for (const i of at(w, (f) => f.four && f.four.name === lang)) if (!exact.includes(i)) exact.push(i);   // maedchen, uinum
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
       const bit = (i) => { const f = RM.info(i).four; return f ? K.LANGS.indexOf(f) : 9; };
-      const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
+      const same = (i) => RM.label(i).replace(/\./g, "") === q0.replace(/\./g, ""); exact.sort((a, b) => same(b) - same(a) || RM.chief(b) - RM.chief(a) || bit(a) - bit(b) || RM.under(b) - RM.under(a));
       let byForm = [];
       if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", spelt = [q, ...ways.filter((x) => x[0] === "Latin").map((x) => x[1])];
         const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => (/^[a-z]/.test(w) ? file("la-" + w[0]) : null))]); if (t !== token) return;
@@ -129,7 +132,7 @@
       // the older forms and other languages, as spelled or in Latin letters (ὕδωρ, hudor, wed-)
       const old = [], oldPre = [], qx = q.replace(/^\*/, "");
       if (qx.length >= 2) {
-        const rows = (await file("x-" + F.shardOf(qx))) || []; if (t !== token) return;
+        const rows = ((await file("x-all")) || []).includes(F.shardOf(qx)) ? (await file("x-" + F.shardOf(qx))) || [] : []; if (t !== token) return;
         let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0] < qx) lo = m + 1; else hi = m; }
         for (; lo < rows.length && rows[lo][0].startsWith(qx); lo++) (rows[lo][0] === qx || rows[lo][0] === qx + "-" ? old : oldPre).push(...rows[lo].slice(1));
         const by = (a, b) => RM.under(b) - RM.under(a); old.sort(by); oldPre.sort(by);

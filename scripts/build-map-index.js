@@ -104,11 +104,12 @@ function eraOf(l) {
 }
 
 // ---- load nodes ------------------------------------------------------------------
+const { tidyText } = require("./lexeme-lib.js"), MARKED = /\[(?:script needed|Term\?)\]|(?:Wikipedia){2,}|\[\[File:|`lsqb`|\{\{|\(This etymology is missing/;   // what the dictionary's editors leave for each other
 const recs = new Map();
 for (const f of fs.readdirSync(GDIR)) {
   if (!/^[0-9a-f]{2}\.json$/.test(f)) continue;
   const j = JSON.parse(fs.readFileSync(path.join(GDIR, f), "utf8"));
-  for (const k in j) recs.set(k, j[k]);
+  for (const k in j) { const r = j[k]; if (r.x && MARKED.test(r.x)) r.x = tidyText(r.x); if (r.g && MARKED.test(r.g)) r.g = tidyText(r.g); recs.set(k, r); }
 }
 const db = new DatabaseSync(path.join(ROOT, "rootwork.sqlite"), { readOnly: true });
 for (const { word } of db.prepare("select word from words").all()) {
@@ -261,6 +262,17 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
 }
 process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
 process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} endings and roots head their own families, ${onlyEnding} words have only an ending to go by\n`);
+let CHIEF = [];
+// Of the English points spelled alike one stands for the spelling: the one with most descendants, a form counted with its word
+// (made of make, not made "grub"; mice of mouse). chief.json lists the points that wouldn't be picked by their own size.
+{
+  const g = new Map(); for (let i = 0; i < N; i++) { const r = recs.get(keys[i]); if (r.l === "English" && r.hw) { const a = g.get(r.t); if (a) a.push(i); else g.set(r.t, [i]); } }
+  const chief = []; for (const a of g.values()) { if (a.length < 2) continue;
+    const size = (i) => { const r = recs.get(keys[i]), f = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0])) || ((r.sn || []).length && r.sn.every((s) => s[0] === "form") && (r.up || [])[0]); const b = f && recs.get(f[0]); return Math.max(r.ne || 0, b ? (b.ne || 0) * 0.9 + 0.5 : 0); };
+    const best = a.map((i) => [i, size(i)]).sort((x, y) => y[1] - x[1])[0]; if (best[1] > 0 && best[1] > (recs.get(keys[best[0]]).ne || 0)) chief.push(best[0]); }
+  CHIEF = chief;
+  process.stderr.write(`${chief.length} spellings stand for an inflected form of a commoner word\n`);
+}
 // ---- per-node arrays -------------------------------------------------------------------
 const meta = new Uint8Array(N * 2), langArr = new Uint16Array(N);
 const labels = new Array(N);
@@ -321,7 +333,7 @@ const BUILD = Date.now().toString(36);
 fs.writeFileSync(path.join(GDIR, "build.txt"), BUILD);
 fs.writeFileSync(path.join(OUT, "info.json"), JSON.stringify({
   build: BUILD,
-  n: N, chunk: CHUNK, families: FAMILIES.map((f) => f[0]), langs, eras: langs.map(eraOf),
+  n: N, chunk: CHUNK, chief: CHIEF, families: FAMILIES.map((f) => f[0]), langs, eras: langs.map(eraOf),
 }));
 // a headword's first definition; where several entries share a spelling, one of them owns the word's record
 // (words/) and the others show their own meaning (o)
@@ -353,7 +365,8 @@ const POS = { noun: "n.", verb: "v.", adj: "adj.", adv: "adv.", name: "name", pr
 for (let i = 0; i < N; i++) {
   const r = recs.get(keys[i]);
   const d = {};
-  if (r.hw) { const own = owner.has(r.t) && owner.get(r.t) !== keys[i], g = own ? r.g : firstDef.get(r.t); if (g) d.sd = g; if (own) d.o = 1; }
+  if (r.hw) { const own = (owner.has(r.t) && owner.get(r.t) !== keys[i]) || (!firstDef.has(r.t) && !!r.g), g = own ? r.g : firstDef.get(r.t); if (g) d.sd = g; if (own) d.o = 1; }   // children, sawed: words/ has nothing for them, the point says what they are
+  if (parent[i] >= 0 && (r.st === 2 || /^(?:(?:of|the|origin|etymology|is)\s+)*(?:unknown|uncertain|obscure|unclear|disputed|perhaps|possibly|probably|maybe|presumably|likely)\b/i.test(r.x || ""))) d.q = 1;   // the dictionary itself says "perhaps"
   if (r.g && !r.hw) d.g = r.g;
   if (r.tr && !r.hw) d.tr = r.tr;
   if (r.up) { const u = r.up.filter((x) => idx.has(x[0])).map((x) => (x[3] ? [idx.get(x[0]), x[1], x[2] ? 1 : 0, x[3]] : x[2] ? [idx.get(x[0]), x[1], 1] : [idx.get(x[0]), x[1]])); if (u.length) d.up = u; }

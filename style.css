@@ -87,7 +87,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .co-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .co-word { font: 400 32px/1.15 var(--display); overflow-wrap: anywhere; } .old.co-word, .old.cword { font-style: italic; font-family: var(--text); font-size: 28px; }
 .co-say { color: var(--muted); font-size: 14px; letter-spacing: .04em; }
-.co-def { margin-top: 4px; font-size: 15.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.co-def, .card, .res, .ln-page, .ln-co { overflow-wrap: break-word; } .co-def { margin-top: 4px; font-size: 15.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .co-kin { margin-top: 6px; line-height: 1.45; }
 .co-chain { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.45; } .co-chain b { font-weight: 400; color: var(--ink); }
 .co-acts { display: flex; gap: 8px; margin-top: 12px; } .co-acts .btn { flex: 1 1 0; }
@@ -184,6 +184,10 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .quiz .foot { margin-top: 0; } .quiz .foot .star { margin-left: 4px; }
 
 /* ---- 7 wide screens: callout and card stand in a column at the left, beside the map ---- */
+@media (min-width: 640px) and (max-height: 500px) {   /* a phone on its side */
+  .callout, .strip, .sheet { right: auto; width: min(400px, 47vw); left: 12px; } .callout { max-height: calc(100% - var(--floor, 78px) - 12px - var(--sat)); }
+  .sheet { top: calc(var(--sat) + 12px); } .grip { visibility: hidden; } .co-word { font-size: 26px; }
+}
 @media (min-width: 900px) {
   .langs { right: auto; gap: 34px; } .callout, .strip { right: auto; width: 440px; left: 12px; }
   .sheet { right: auto; width: 440px; left: 12px; top: calc(var(--sat) + 72px); } .grip { visibility: hidden; }

@@ -96,14 +96,14 @@
     const box = el("ol", "line");
     for (let k = chain.length - 1; k >= 0; k--) {
       const c = chain[k], p = chain[k + 1], d = ds[k], inf = RM().info(c), up = d.up || [];
-      const kind = p != null ? kindOf(d, p) : "", rest = up.filter((u) => u[0] !== p);
+      const kind = p != null ? kindOf(d, p) : "", maybe = d.q && p != null ? "perhaps " : "", rest = up.filter((u) => u[0] !== p && !(chain.includes(u[0]) && !PART.has(u[1])));   // a root the line reaches further on isn't named twice
       if (p != null || rest.length) {       // what happened on the way here
         const how = el("li", "how"), parts = rest.filter((u) => PART.has(u[1])), also = rest.filter((u) => !PART.has(u[1]));
         const list = (lead, us) => { how.append(text(lead)); us.forEach((u, n) => { if (n) how.append(text(" + ")); how.append(link(u[0], go)); }); };
         // the step above is the first part; only what was joined to it is named
         if (p == null) { if (parts.length) list("built from ", parts); }
-        else if (parts.length) list(PART.has(kind) ? "built with " : (STEP[kind] || "became") + ", with ", parts);
-        else how.append(text(PART.has(kind) ? "built on it" : STEP[kind] || "became"));
+        else if (parts.length) list(maybe + (PART.has(kind) ? "built with " : (STEP[kind] || "became") + ", with "), parts);
+        else how.append(text(maybe + (PART.has(kind) ? "built on it" : STEP[kind] || "became")));
         if (also.length) { how.append(text((p != null || parts.length ? "; " : "") + "also from ")); also.forEach((u, n) => { if (n) how.append(text(", ")); how.append(link(u[0], go)); }); }
         box.append(how);
       }

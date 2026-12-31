@@ -148,6 +148,7 @@
     // root → its family's words, one in each of the four languages (-1: none); a family too small for info.trees is only lettered at its root
     G.names = new Map(); for (let k = 0; k < M.names.length; k += 5) G.names.set(M.names[k], M.names.subarray(k + 1, k + 5));
     G.regions = info.regions.slice().sort((a, b) => b.r - a.r);
+    G.chief = new Set(info.chief || []);   // of the points spelled alike, the inflected form of a common word (made, mice)
     G.chunks = new Map();
     return G;
   }
@@ -508,10 +509,10 @@
         const room = Math.max(rr * 1.7, 60);
         for (const w of words) { const l = lines.length && lines[lines.length - 1] + " " + w; if (l && ctx.measureText(l).width <= room) lines[lines.length - 1] = l; else lines.push(w); }
         const w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * fs * 1.25;
-        const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, cy));
-        if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr) continue;
+        const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), open = opened(R), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
+        if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr + h) continue;
         // beside its own middle if a bigger group's name is there already
-        const y = [y0, y0 - h * 1.1, y0 + h * 1.1].find((v) => free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3)); if (y == null) continue;
+        const y = (open ? [y0] : [y0, y0 - h * 1.1, y0 + h * 1.1]).find((v) => free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3)); if (y == null) continue;
         take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
         regionHits.push([x - w / 2 - 6, y - h / 2 - 6, x + w / 2 + 6, y + h / 2 + 6, R]);
         ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${0.85 - Math.max(0, cam.s - 0.5)})`;
@@ -737,15 +738,17 @@
   }
   // what a tap means depends on how close you are: far out it goes into a language group, then a family; a word opens
   // only once its family is large enough to read. → { word } | { family: root } | { region } | null (nothing there)
+  // a language group is open once it takes up most of the room there is (frameRegion fits it at 0.475); from then on a tap means a family in it
+  const opened = (R) => R.r * cam.s >= Math.min(W - insets.left - insets.right, H - insets.top - insets.bottom) * 0.36;
   const READABLE = 62;                             // a family's radius on the screen, in px, from which its words can be told apart
   function at(px, py) {
     const inside = (h) => px >= h[0] && px <= h[2] && py >= h[1] && py <= h[3], [wx, wy] = toWorld(px, py);
     const famOf = (i) => { const t = G.treeOf.get(G.tree[i]); return t && t.R * cam.s < READABLE && !(focus && focus.lit.has(i) && cam.s > 2) ? { family: t.root } : { word: i }; };
     for (let k = labelHits.length - 1; k >= 0; k--) if (inside(labelHits[k])) return famOf(labelHits[k][4]);
-    for (const h of regionHits) if (inside(h) && h[4].r * cam.s < Math.min(W, H) * 0.42) return { region: h[4] };
+    for (const h of regionHits) if (inside(h) && !opened(h[4])) return { region: h[4] };
     if (cam.s < 1.2) {
       const G0 = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r + 6 / cam.s);
-      if (G0 && G0.r * cam.s < Math.min(W, H) * 0.42) return { region: G0 };
+      if (G0 && !opened(G0)) return { region: G0 };
       let best = null, bd = 14; for (const t of G.trees) { const d = (Math.hypot(t.x - wx, t.y - wy) - t.R) * cam.s; if (d < bd) { bd = d; best = t; if (d < 0) break; } }
       return best ? { family: best.root } : null;
     }
@@ -976,7 +979,7 @@
   // a word's point: exact spelling, then case-folded. Of several entries spelled alike, the one with
   // the most descendants (then one with a history) stands for the word.
   const byLang = new Map();
-  const outranks = (a, b) => (G.meta[a * 2 + 1] - G.meta[b * 2 + 1] || G.quiet(b) - G.quiet(a) || (G.parent[a] >= 0) - (G.parent[b] >= 0)) > 0;
+  const outranks = (a, b) => ((G.chief.has(a) - G.chief.has(b)) || G.meta[a * 2 + 1] - G.meta[b * 2 + 1] || G.quiet(b) - G.quiet(a) || (G.parent[a] >= 0) - (G.parent[b] >= 0)) > 0;
   RM.findIn = function (langName, w) {
     if (!G) return -1;
     let m = byLang.get(langName);
@@ -988,6 +991,7 @@
     }
     return m.exact.get(w) ?? m.lower.get(String(w).toLowerCase()) ?? -1;
   };
+  RM.chief = (i) => G.chief.has(i);
   RM.find = function (w) { return RM.findIn("English", w); };
   RM.setInsets = function (o) { Object.assign(appInsets, NONE, o); if (!viewport) { Object.assign(aim, appInsets); if (reduced()) Object.assign(insets, aim); dirty = true; } };
   // a division's window onto the map: frame, letter and hit-test only within [top, H - bottom]
