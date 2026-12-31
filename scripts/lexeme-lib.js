@@ -21,7 +21,8 @@ const CHAIN = {
 };
 const PARTS = new Set(["af", "affix", "afeq", "compound", "com", "prefix", "pre", "suffix", "suf", "confix", "con", "surf",
   "surface analysis", "blend", "univ", "univerbation"]);
-const ONE = new Set(["clipping", "clip", "back-formation", "bf", "backform", "deverbal", "abbrev", "ellipsis", "short"]);
+const ONE = new Set(["clipping", "clip", "back-formation", "bf", "backform", "deverbal", "abbrev", "ellipsis", "short",
+  "nom", "nominalization", "denominal", "denom", "vrd", "abbr", "abbreviation", "ellip", "acro", "acronym", "init", "initialism", "sylabbr", "apheretic", "apheresis", "aphetic", "metathesis", "translit", "transliteration", "rdp", "redup", "reduplication"]);
 const DOUBLET = new Set(["doublet", "dbt", "piecewise doublet"]);
 const COG = new Set(["cog", "cognate", "ncog", "noncog"]);
 
@@ -100,7 +101,7 @@ function etyGroups(body) {
   return groups;
 }
 function kindOf(kw) {
-  kw = kw.replace(/\+$/, "");
+  kw = kw.replace(/\+$/, "").replace(/^(?:sa-|vrd-)?af\b.*$/, "af");   // "af DER > 1. λεπτός": a reference that ran into the word
   if (CHAIN[kw]) return CHAIN[kw];
   if (PARTS.has(kw)) return "part";
   if (ONE.has(kw)) return "der";

@@ -17,7 +17,7 @@
 
 const LEAD_ONE = new RegExp(
   "^(?:(?:\\(\\d{3,4}\\)\\s*)?" +
-    "(?:from|deverbal (?:noun )?(?:from|of)|clipping of|clipped from|shortening of|short for|shortened from|" +
+    "(?:(?:nominali[sz]ation of |nominali[sz]ed from |substantiv\\w+ (?:of|from) |from )?(?:the )?(?:(?:perfect|present|future|past|neuter|feminine|masculine|substantive|adverbial|singular|plural|nominative|accusative|ablative|genitive|active|passive|deponent) )*(?:participle|supine|gerundive|gerund|accusative|ablative|form|forms|neuter|feminine|singular|plural)(?: form)? of(?: the)?|from|deverbal (?:noun )?(?:from|of)|clipping of|clipped from|shortening of|short for|shortened from|" +
     "back-?formation from|abbreviation of|ellipsis of|contraction of|alteration of|variant of|diminutive of|" +
     "augmentative of|nominali[sz]ation of|nominali[sz]ed (?:\\w+ )?(?:form )?of|substantivi[sz]ation of|" +
     "substantivi[sz]ed (?:\\w+ )?of|verbal noun of|agent noun of|derived from|derivation of|univerbation of|" +

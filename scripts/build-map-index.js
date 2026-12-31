@@ -134,6 +134,7 @@ const treeKind = new Uint8Array(N).fill(7);
 const cross = [], crossKind = [], against = new Uint8Array(N);
 const weak = new Uint8Array(N), others = new Map(); let loops = 0, reseated = 0;   // weak: how far its source is only implied; others: the sources that didn't become the parent
 let backwards = 0, affixRoots = 0, onlyEnding = 0;
+// *-óm, *-tis: an ending of the reconstructed languages is grammar, however it is explained
 const ending = (k) => /^\*?[-‐]/.test((recs.get(k).t || "").trim());
 // the consonants of a reconstruction, in order: *h₂eltós is visibly built on *h₂el-, *kl̥h₁rós on *kelh₁-
 const bones = (t) => String(t).replace(/\([^)]*\)/g, "").normalize("NFD").replace(/([kgKG])\u0301/g, "$1^").replace(/[\u0300-\u036f*\-‐]/g, "").replace(/#\d+$/, "").replace(/u/g, "w").replace(/i/g, "y").replace(/[aeoə]/gi, "");
@@ -142,7 +143,7 @@ let builtOnRoot = 0;
 // An ending that is a word in disguise (-dō "put", -φάγος "eater", -graphie) carries the meaning of what it ends, unlike -tiō
 // or -os: its line leads to a full word or a root. It keeps its place in that family, and words made with it belong there.
 const disguised = new Map(), full = (k, n = 0) => {
-  if (!ending(k)) return true; if (disguised.has(k)) return disguised.get(k); disguised.set(k, false); if (n > 12) return false;
+  if (!ending(k)) return true; if (recs.get(k).l === "Proto-Indo-European") return false; if (disguised.has(k)) return disguised.get(k); disguised.set(k, false); if (n > 12) return false;
   const v = (recs.get(k).up || []).some((u) => idx.has(u[0]) && u[1] !== "aff" && u[3] !== "i" && full(u[0], n + 1)); disguised.set(k, v); return v;
 };
 const prefix = (k) => /[-‐]$/.test((recs.get(k).t || "").trim()) && recs.get(k).l !== "Proto-Indo-European";
@@ -169,7 +170,9 @@ for (let i = 0; i < N; i++) {
   let best = 0; const affix = ending(keys[i]) || prefix(keys[i]);
   // a loan-translation copies a foreign word's pattern in words of its own: it stands with those (concipiō with capiō, not under συλλαμβάνω)
   const own = up.some((u) => u[1] === "cmp" && !prefix(u[0]) && !ending(u[0]));
-  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
+  // what its own text says comes before what a list elsewhere says: Latin ratus is of reor, not of the Germanic word for rat
+  const said = up.some((u) => !u[3] && u[1] !== "cmp" && u[1] !== "aff" && u[1] !== "cal");
+  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : u[1] === "aff" && !ending(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" ? 4 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0) + (u[3] === "d" && said ? 2.5 : 0);
   for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
   against[i] = later(up[best]) ? 1 : 0;
   parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]); weak[i] = up[best][3] === "i" ? 2 : treeKind[i] & 24 ? 1 : 0;
@@ -203,27 +206,35 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
 // nation + -al, stands under Old French nacion). An entry that calls its word's origin unknown is taken at its word.
 {
   const line = (i) => { const l = [i]; for (let x = parent[i], n = 0; x >= 0 && n < 200; x = parent[x], n++) l.push(x); return l; };
-  const OPEN = /\b(?:unknown|uncertain|obscure|unclear|disputed|imitative|onomatop)/i, stated = (i) => recs.get(keys[i]).x || "";
+  const OPEN = /\b(?:unknown|uncertain|obscure|unclear|disputed|imitative|onomatop)/i, stated = (i) => recs.get(keys[i]).x || (recs.get(keys[i]).st === 2 ? "unknown" : recs.get(keys[i]).st ? "said" : "");
+  // the word a form is built on must be that form's own kin: nation for national, not zebra for donkey (by way of zonkey)
+  const frame = (i) => recs.get(keys[i]).t.normalize("NFD").toLowerCase().replace(/þ|ð/g, "th").replace(/ph/g, "f").replace(/sch|sc|sh/g, "s").replace(/ck|[cqx]/g, "k").replace(/gh|ȝ|ġ/g, "g").replace(/[^\p{L}]|[aeiouyjæœ]/gu, "").replace(/(.)\1/g, "$1");
+  const holds = (x, y) => x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x)), kin = (a, b) => { const x = frame(a), y = frame(b); return holds(x, y) || holds(x.replace(/w/g, ""), y.replace(/w/g, "")) || recs.get(keys[a]).t.slice(0, 3) === recs.get(keys[b]).t.slice(0, 3); };
+  const lead = (i) => frame(i).slice(0, 1); let alone = 0; const TR = process.env.TRACEX;
   let extended = 0, borrowedFrom = 0; const seen = new Set();
+  const TC = process.env.TRACEC;
   for (let round = 0; round < 4; round++) {
     const votes = new Map(); const vote = (t, c, w) => { let m = votes.get(t); if (!m) votes.set(t, (m = new Map())); m.set(c, (m.get(c) || 0) + w); };
     for (let i = 0; i < N; i++) {
       const r = recs.get(keys[i]), l = line(i), t = l[l.length - 1];
-      const T = recs.get(keys[t]); if (T.x && !(T.up || []).length && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(T.x)) continue;   // it says where it comes from, or that it can't be said
+      const T = recs.get(keys[t]); if (T.e && stated(t) && (T.up || []).every((u) => ending(u[0]) || prefix(u[0])) && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(stated(t))) continue;   // it says where it comes from, or that it can't be said
       if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || seen.has(t) || OPEN.test(stated(t).slice(0, 160))) continue;
       const on = new Set(l), steps = (r.line || []).map((k) => idx.get(k)).filter((j) => j !== undefined);
       let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
-      const c = last < 0 ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && year[s] < year[t] - 50);
-      if (c !== undefined) vote(t, c, 100);
+      // a compound's text goes on to its other half: café au lait to lac
+      const c = last < 0 || (r.up || []).filter((u) => u[1] === "cmp").length > 1 || /\S\s+\S/.test(r.t) ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && year[s] < year[t] - 50);
+      if (c !== undefined) { vote(t, c, 100); if ((TR && keys[t] === TR) || (TC && keys[c] === TC)) process.stderr.write(`trace ${keys[t]} ← ${keys[c]} says ${keys[i]}\n`); }
       else if ((r.up || []).some((u) => u[3] === "f") || (!stated(t) && steps.every((s) => on.has(s)))) {
         const form = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0]) && !on.has(idx.get(u[0])));   // men, whose own line ends at *manniz: the line of man
-        const part = form || (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0]))); if (!part) continue;
-        const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && (form || parent[i] === t)) vote(t, older, form ? 50 : 1);
+        const part = form || (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0])) && (kin(idx.get(u[0]), t) || line(idx.get(u[0])).slice(1, 3).some((q) => kin(q, t)))); if (!part) continue;
+        const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && (form || parent[i] === t)) { vote(t, older, form ? 50 : 1); if (TC && keys[older] === TC) process.stderr.write(`trace ${keys[t]} ← ${keys[older]} by ${keys[i]} (${part[0]})\n`); }
       }
     }
     let now = 0;
     for (const [t, m] of votes) {
       const [c, w] = [...m].sort((a, b) => b[1] - a[1] || year[b[0]] - year[a[0]])[0]; if (line(c).includes(t)) { seen.add(t); continue; }
+      // one text alone, and nothing alike in the two forms: more likely its sentence turned to another word (latte: … from قَهْوَة … lac)
+      if (w === 100 && year[c] > -2500 && !kin(t, c) && lead(t) !== lead(c)) { seen.add(t); alone++; continue; }
       parent[t] = c; treeKind[t] = 2 | 16; weak[t] = 2; now++; if (w >= 100) extended++; else borrowedFrom++;
     }
     if (!now) break;
@@ -245,6 +256,7 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
     parent[i] = b; treeKind[i] = 2; gathered++;
   }
   process.stderr.write(`${gathered} inflected forms brought under their word\n`);
+  process.stderr.write(`${alone} further steps left out: one text alone names them\n`);
   process.stderr.write(`${extended} lines carried further back by what their descendants' texts say, ${borrowedFrom} by the word a descendant is built on\n`);
 }
 process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
