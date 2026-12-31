@@ -1,11 +1,10 @@
 {
 "iyar":{"d":[{"p":"n.","g":"The eighth month of the civil year and the second month of the ecclesiastical year in the Jewish calendar, after Nisan and before Sivan."}],"e":"Borrowed from Hebrew אִיָּר.","_at":"2026-12-29T23:40:44.739Z"},
-"iyyar":{"d":[{"p":"n.","g":"the eighth month of the civil year;  the second month of the ecclesiastical year (in April and May)"}]},
 "iyoba":{"d":[{"p":"n.","g":"A queen mother of the Kingdom of Benin."}],"e":"Borrowed from Yoruba iyọba."},
 "iyokan":{"d":[{"p":"n.","g":"A citrus fruit from Japan, with a more bitter taste than an orange, Citrus × iyo."}],"e":"Borrowed from Japanese 伊予柑.","i":"/ˈiːjəʊkɑn/"},
 "IYAM":{"d":[{"p":"phrase","g":"If you ask me."}]},
 "Iyer":{"d":[{"p":"n.","g":"A surname from Tamil."}],"e":"Borrowed from Tamil ஐயர் (aiyar), a caste of Hindu brahmins of Tamil origin.","i":"/ˈaɪɚ/","rs":"Y-ur"},
 "Iyengar":{"d":[{"p":"n.","g":"A surname from Tamil."}],"e":"Borrowed from Tamil ஐயங்கார் (aiyaṅkār)."},
 "iyashikei":{"d":[{"p":"n.","g":"A genre of slice of life fiction, portraying characters living out peaceful lives in calming environments, intended to have a healing effect on the audience.","dom":"fiction"}],"e":"Borrowed from Japanese 癒(いや)し系(けい) (iyashikei)."},
-"Iyuw Iyimuun":{"d":[{"p":"n.","g":"An Innu-speaking First Nation in eastern Quebec and Labrador."}],"e":"Borrowed from Naskapi ᐃᔪᐤ (iyuw, “a Native person”) + ᐃᔨᒧᐅᓐ (iyimuun, “word, language”), literally meaning \"native language\".","rel":{"t":"synonym of","l":"naskapi","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Naskapi":"Synonym of Naskapi (language)"},"_at":"2026-10-21T15:41:56.683Z"}
+"Iyuw Iyimuun":{"d":[{"p":"n.","g":"Synonym of Naskapi (language)","x":"\"I fell in love with that land because there's everything there,\" the elder said in Iyuw Iyimuun, a dialect of the Innu language spoken by the Naskapi people, as his grandson translated."}],"e":"Borrowed from Naskapi ᐃᔪᐤ (iyuw, “a Native person”) + ᐃᔨᒧᐅᓐ (iyimuun, “word, language”), literally meaning \"native language\".","rel":{"t":"synonym of","l":"naskapi","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Naskapi":"Synonym of Naskapi (language)"},"_at":"2026-10-21T15:41:56.683Z"}
 }

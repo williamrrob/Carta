@@ -61,9 +61,10 @@
   const short = (g) => { const s = String(g).split(/;| — /)[0].trim().replace(/\.$/, ""); return s.charAt(0).toUpperCase() + s.slice(1); };
   const names = (g, w) => { g = g.toLowerCase(); w = w.toLowerCase(); return g.includes(w) || (w.length >= 7 && g.includes(w.slice(0, -2))); };
   const POINTS = /^(a |an |the )?((alternative|alt\.?|variant|obsolete|archaic|dated|non-?standard|standard|common|eye|rare|informal|formal|colloquial|chiefly [a-z]+|british|american|canadian|australian|scottish|irish|dialectal) )?([a-z-]+ )?(form|plural|past|variant|alternative|synonym|misspelling|archaic|abbreviation|initialism|acronym|contraction|spelling|spellings|pronunciation) of\b/i;
+  const FORM = /^(\([^)]*\)\s*)?(simple past|past tense|past participle|present participle|present tense|gerund|third[- ]person|first[- ]person|second[- ]person|comparative|superlative|inflection|used other than)\b/i;   // "simple past of say"
   const BACK = /\b(in|of|with|like|on|for|to) (this|that|the (same|aforementioned|above)) (style|kind|sense|manner|fashion|way|sort|type|form|context|regard)\b|\b(of|in|from|with) (this|that) [a-z]+$/i;
   const PROPER = /^(a |an |the )?((male |female |unisex )?given name|surname|patronymic|nickname|genus of|largest city|chief town|((state |provincial )?capital (city )?of))\b|^(a |an |the )(city|town|township|village|hamlet|borough|suburb|port|seaport|commune|municipality|canton|oblast|krai|province|prefecture|governorate|county|island|isle|archipelago|peninsula|river|lake|mountain|volcano|gulf|bay|strait|cape)\b[^.]*\b(in|of|on|near|located|situated)\b|\b(ethnic group|indigenous (people|peoples|group))\b|\bdialects? of\b/i;
-  const fair = (g, w) => { const s = short(g || ""); return s.length >= 8 && s.length <= 140 && !POINTS.test(s) && !BACK.test(s) && !PROPER.test(s) && !names(s, w); };
+  const fair = (g, w) => { const s = short(g || ""); return s.length >= 8 && s.length <= 140 && !POINTS.test(s) && !FORM.test(s) && !BACK.test(s) && !PROPER.test(s) && !names(s, w); };
   function meaning(rec, w) {
     if (!rec || !rec.d || /^(an? )?(acronym|initialism|abbreviation)( for| of)\b/i.test(rec.e || "") || (rec.rel && /\bof$/.test(rec.rel.t || ""))) return null;
     const ok = rec.d.filter((s) => fair(s.g, w) && !/^(bio|al)?chem/i.test(s.dom || "")); return ok.length ? short(ok[Math.floor(Math.random() * ok.length)].g) : null;

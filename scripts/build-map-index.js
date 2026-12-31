@@ -27,6 +27,7 @@
  *                        { i: { g, tr, up:[[idx,kind,inferred?]], en:[words], ne, dbl:[[word, viaIdx]], cog } }
  */
 "use strict";
+const { whole } = require("./entry-text.js");
 const fs = require("fs");
 const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
@@ -206,14 +207,16 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
     const votes = new Map(); const vote = (t, c, w) => { let m = votes.get(t); if (!m) votes.set(t, (m = new Map())); m.set(c, (m.get(c) || 0) + w); };
     for (let i = 0; i < N; i++) {
       const r = recs.get(keys[i]), l = line(i), t = l[l.length - 1];
+      const T = recs.get(keys[t]); if (T.x && !(T.up || []).length && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(T.x)) continue;   // it says where it comes from, or that it can't be said
       if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || seen.has(t) || OPEN.test(stated(t).slice(0, 160))) continue;
       const on = new Set(l), steps = (r.line || []).map((k) => idx.get(k)).filter((j) => j !== undefined);
       let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
       const c = last < 0 ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && year[s] < year[t] - 50);
       if (c !== undefined) vote(t, c, 100);
-      else if (!stated(t) && !(r.line || []).length) {
-        const part = (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0]))); if (!part) continue;
-        const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && parent[i] === t) vote(t, older, 1);
+      else if ((r.up || []).some((u) => u[3] === "f") || (!stated(t) && steps.every((s) => on.has(s)))) {
+        const form = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0]) && !on.has(idx.get(u[0])));   // men, whose own line ends at *manniz: the line of man
+        const part = form || (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0]))); if (!part) continue;
+        const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && (form || parent[i] === t)) vote(t, older, form ? 50 : 1);
       }
     }
     let now = 0;
@@ -223,6 +226,23 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
     }
     if (!now) break;
   }
+  // An inflected form whose own line still ends in another family (said ← seide ← sǣde, and no further; paid, by way of a
+  // namesake, among the pagans) stands under its word. Forms of another stem (went, better, people) keep their own line.
+  let gathered = 0;
+  const alike = new Map(); for (let i = 0; i < N; i++) { const r = recs.get(keys[i]); if (r.l === "English") { const x = alike.get(r.t); if (x) x.push(i); else alike.set(r.t, [i]); } }
+  const bones = (s) => s.toLowerCase().replace(/[^\p{L}]/gu, "").replace(/(?:ing|ed|es|er|est|en|n|s|d|t)$/, "").replace(/[aeiouy]/g, "").replace(/(.)\1/g, "$1");
+  for (let i = 0; i < N; i++) {
+    const r = recs.get(keys[i]), ups = r.up || []; if (r.t === "people" || r.l !== "English") continue;
+    // said outright, or by its parts: "equivalent to pay + -ed"
+    const parts = ups.filter((u) => u[1] === "cmp" || u[1] === "aff"), f = ups.find((u) => u[3] === "f" && idx.has(u[0])) || (parts.length === 2 && parts[0][1] === "cmp" && /^English\|-(?:ed|ing|er|est|s|en|t|d)(?:#|$)/.test(parts[1][0]) && idx.has(parts[0][0]) ? parts[0] : null); if (!f) continue;
+    const b = idx.get(f[0]), li = line(i), lb = line(b);
+    if ((alike.get(recs.get(keys[b]).t) || []).some((j) => j !== i && line(j)[line(j).length - 1] === li[li.length - 1])) continue;   // already with a word so spelled (longing, with long "to desire")
+    if (b === i || lb.includes(i) || li[li.length - 1] === lb[lb.length - 1]) continue;
+    const x = r.t.toLowerCase(), y = recs.get(keys[b]).t.toLowerCase(); if (x[0] !== y[0] || !(x.slice(0, 3) === y.slice(0, 3) || (x.length < 5 && x.slice(0, 2) === y.slice(0, 2)) || bones(x) === bones(y))) continue;
+    if (parent[i] >= 0) { cross.push(i, parent[i]); crossKind.push(treeKind[i]); }
+    parent[i] = b; treeKind[i] = 2; gathered++;
+  }
+  process.stderr.write(`${gathered} inflected forms brought under their word\n`);
   process.stderr.write(`${extended} lines carried further back by what their descendants' texts say, ${borrowedFrom} by the word a descendant is built on\n`);
 }
 process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
@@ -293,8 +313,8 @@ fs.writeFileSync(path.join(OUT, "info.json"), JSON.stringify({
 // (words/) and the others show their own meaning (o)
 const firstDef = new Map();
 const spelled = new Map(); for (const k of keys) { const r = recs.get(k); if (r.hw) spelled.set(r.t, (spelled.get(r.t) || 0) + 1); }
-const whole = (g) => g.replace(/\p{Cs}/gu, "");   // a cut can leave half of a rare letter behind
-const clip = (g) => (g.length > 90 ? whole(g.slice(0, 88)) + "…" : g);
+const unhalf = (g) => g.replace(/\p{Cs}/gu, "");   // a cut can leave half of a rare letter behind
+const clip = (g) => (g.length > 90 ? unhalf(g.slice(0, 88)) + "…" : g);
 for (const row of db.prepare("select word, gloss from senses where rowid in (select min(rowid) from senses group by word)").all()) {
   if (row.gloss && !firstDef.has(row.word)) firstDef.set(row.word, clip(row.gloss));
 }
@@ -305,7 +325,8 @@ const owner = new Map();   // spelling → key of the entry the record is about:
   for (const k of keys) {
     const r = recs.get(k); if (!r.hw || !(spelled.get(r.t) > 1)) continue;
     const g = plain(r.g), ws = new Set(g.split(" ").filter((w) => w.length > 3)), all = senses.get(r.t) || [];
-    const at = g ? all.findIndex((x) => { const a = plain(x).slice(0, 40), b = g.slice(0, 40); return a.startsWith(b) || b.startsWith(a); }) : -1;
+    const mine = new Set([g, ...(r.sn || []).flatMap((s) => s[1]).map((x) => plain(Array.isArray(x) ? x[x.length - 1] : x))].filter(Boolean));   // the earliest of the record's meanings that is one of this entry's
+    const at = mine.size ? all.findIndex((x) => { const a = plain(x); if (mine.has(a)) return true; const k = x.indexOf(": "); return k > 0 && mine.has(plain(x.slice(k + 2))); }) : -1;
     const score = at >= 0 ? 1000 - at : all.length ? plain(all[0]).split(" ").filter((w) => ws.has(w)).length : 0, b = best.get(r.t);
     if (!b || score > b[0] || (score === b[0] && k.localeCompare(b[1], "en", { numeric: true }) < 0)) best.set(r.t, [score, k]);
   }
@@ -331,7 +352,7 @@ for (let i = 0; i < N; i++) {
   // the whole entry, read when the card opens: every sense by part of speech, and the etymology text
   { const own = d.o || !r.hw, f = {}, many = own && r.sn && (r.sn.length > 1 || r.sn[0][1].length > 1 || Array.isArray(r.sn[0][1][0]));
     if (own && r.sn && (many || POS[r.sn[0][0]])) f.s = r.sn.map(([p, a]) => [POS[p] || "", a]);
-    if (r.x) f.e = whole(r.x).replace(/ ?\[Term\?\]/g, "");   // the source marks a missing word so
+    if (r.x) { const e = whole(unhalf(r.x), r.t); if (e) f.e = e; }
     if (f.s || f.e) { d.f = 1; const c = Math.floor(i / CHUNK); let m = entries.get(c); if (!m) entries.set(c, (m = {})); m[i] = f; } }
   if (!Object.keys(d).length) continue;
   const c = Math.floor(i / CHUNK);

@@ -156,7 +156,7 @@ function relations(rec) {
     if (CHAIN[n]) {
       // a new sentence that doesn't continue the line ("… Compare Old Norse X"): the rest of the
       // classic chain is not read as steps back
-      if (tp.j === ".") dead = true;
+      if (tp.j === "." || (tp.j === "~" && cur !== self)) dead = true;
       if (dead) continue;
       const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "";
       let shown = 0, term = LATIN_AGE[scan(a[2]).head] ? "" : cited(uncoded(scan(a[2]).head, c));   // "NL." where the word should be
@@ -172,6 +172,11 @@ function relations(rec) {
       // is A ← B, so the line stays on A
       if (isAff && child !== undefined && cur !== self) { add(child, ref, "part", "tpl", child !== null); continue; }
       if (isAff) { add(cur, ref, "part", "tpl", cur !== self); continue; }
+      // "from A, via B": B is the stage between, so the word is from B and B from A
+      if (tp.j === "v" && cur !== self) {
+        const was = out.findIndex((r) => r.from === child && r.to === cur);
+        if (was >= 0) { const e = out[was]; out.splice(was, 1, { ...e, to: ref, k: CHAIN[n] }, { ...e, from: ref, to: cur, inferred: true }); if (child === self) { firstSteps.splice(firstSteps.indexOf(cur), 1, ref); } child = ref; continue; }
+      }
       add(cur, ref, CHAIN[n], "tpl", cur !== self);
       if (cur === self) firstSteps.push(ref);
       child = cur; cur = ref; curRef = ref;

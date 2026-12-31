@@ -1,9 +1,7 @@
 {
-"uighur":{"d":[{"p":"n.","g":"Alternative spelling of Uyghur."}],"_at":"2026-12-29T23:40:44.739Z"},
-"uigur":{"d":[{"p":"n.","g":"Alternative form of Uyghur."}],"_at":"2026-12-29T23:40:44.739Z"},
+"uighur":{"d":[{"p":"n.","g":"Alternative spelling of Uyghur."},{"p":"adj.","g":"Alternative spelling of Uyghur.","x":"[...]based on the Uighur alphabet, is still in use among the Mongols today."}],"_at":"2026-12-29T23:40:44.739Z"},
+"uigur":{"d":[{"p":"n.","g":"Alternative form of Uyghur.","x":"The southwestern section of Sinkiang, corresponding to the western half of the Tarim basin, contains the great oases of Aksu, Kashgar, Yarkand, and Khotan, as well as the bulk of the region's Uigur population."}],"_at":"2026-12-29T23:40:44.739Z"},
 "uintathere":{"d":[{"p":"n.","g":"Any member of the family †Uintatheriidae of extinct ungulates, especially of genus Uintatherium."}],"s":["dinoceras"],"ss":{"uintatheriid":"Any member of the family †Uintatheriidae of extinct ungulates, especially of genus Uintatherium."},"_at":"2026-10-21T15:41:56.683Z"},
-"uintatheriidae":{"d":[{"p":"n.","g":"an extinct family of Dinocerata"}]},
-"uintatherium":{"d":[{"p":"n.","g":"type genus of the Uintatheriidae;  extinct large herbivorous ungulates somewhat resembling elephants;  from the Eocene in Wyoming"}]},
 "uilleann pipes":{"d":[{"p":"n.","g":"The bagpipes of Ireland, which have a bellows strapped around the wrist and arm to inflate the bag rather than the player blowing to do so."}],"e":"Partial calque of Irish píb uilleann, literally \"elbow pipe\".","i":"/ˈɪl.ən ˌpaɪps/","au":"4/44/En-us-uilleann_pipes.ogg/En-us-uilleann_pipes.ogg.mp3"},
 "uilleann piper":{"d":[{"p":"n.","g":"One who plays uilleann pipes.","x":"Associated with The Long Note, he became its producer in 1978, in this series devoting time to documentary features, such as that on nineteenth-century uilleann piper and composer, Johnny Patterson."}],"e":"Partial calque of Irish píobairí uilleann, or from uilleann pipes."},
 "Uintah County":{"d":[{"p":"n.","g":"One of 29 counties in Utah, United States. County seat: Vernal."}],"e":"Named after a portion of the Ute tribe."},

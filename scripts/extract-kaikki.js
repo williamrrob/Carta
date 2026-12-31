@@ -99,28 +99,43 @@ function dropRefs(s) {
 //   "+"  a further component ("from A + B")
 //   "&"  an alternative or parallel source ("from A, or borrowed from B", "from A and B")
 //   "."  a new sentence that isn't continuing the line ("… A. Compare B") — not a step back
+//   "v"  the stage between ("from A, via B"; "from A through B"): the entry comes from B, and B from A
+//   "~"  it says where some other word comes from ("χρόνος + -eme, extracted from phoneme, from φώνημα": not χρόνος from φώνημα)
 //   none the next step back ("from A, from B"; "A. Ultimately from B")
+// gap: everything since the last source, with an affix or component in between written \u0001 and a word only mentioned \u0002
+function aside(gap) {
+  for (let was = null; was !== gap;) { was = gap; gap = gap.replace(/“[^“”]*”/g, "").replace(/\([^()]*\)/g, ""); }
+  if (/\+\s*\S/.test(gap)) return true;
+  const k = gap.lastIndexOf("\u0002"); if (k < 0) return false;
+  if (/^(?:[\s,/]|\u0002|\b(?:and|or|also)\b)*$/.test(gap.slice(0, k))) return false;   // "from A, B and C, from D": spellings of one word
+  // "a variant of X, from B", "genitive of X, from B" still speaks of the same word
+  return !/\b(?:variant|form|alteration|stem|root|feminine|masculine|neuter|plural|singular|participle|genitive|accusative|dative|ablative|nominative|infinitive|supine|spelling|equivalent to|also|or|earlier|later|older)\b[^,.;]*$/i.test(gap.slice(0, k));
+}
 function connector(sep) {
   // a full stop or an "or" inside a meaning ("smallest, least; etc.") or a bracket, or in an abbreviation, says nothing about the line
   for (let was = null; was !== sep;) { was = sep; sep = sep.replace(/“[^“”]*”/g, "").replace(/\([^()]*\)/g, ""); }
   sep = sep.replace(/\b(?:cf|ca?|etc|esp|lit|pl|sg|gen|acc|nom|dat|e\.g|i\.e|cent|st)\.(?=[\s,)])/gi, "");
   if (/\+\s*$/.test(sep)) return "+";
+  if (/\b(?:through|via|by way of)\s+(?:the\s+|an?\s+)?$/i.test(sep) && !/[.;]\s/.test(sep)) return "v";
   const brk = sep.search(/[.;]\s|[.;]$/);
   if (brk >= 0) { const after = sep.slice(brk + 1); return /\bfrom\s+(?:the\s+)?$/i.test(after) && !/\b(?:or|alternatively|compare|cognate|perhaps|possibly)\b/i.test(after) ? undefined : "."; }
   if (/\b(?:further|ultimately|in turn|itself|which is)\b[^,]*$/i.test(sep)) return undefined;   // "and further from"
+  // "from Middle English seide and iseid, from Old English sǣde": the "and" joined two spellings; the line goes on
+  if (/,\s*(?:(?:itself|ultimately|in turn|all|both|inherited|derived|borrowed)\s+)*from\s+(?:the\s+)?$/i.test(sep) && !/\b(?:alternatively|either|perhaps|possibly|influenced|compare|cognate|akin)\b/i.test(sep) && !/\b(?:or|and)\b[^,]*,[^,]*$/i.test(sep.replace(/\b(?:or|and)\b\s+(?:\*?[\p{L}\p{M}'’-]+\s*)?,/giu, ","))) return undefined;
   if (/\b(?:or|and|alternatively|either|influenced|compare|cognate|akin)\b/i.test(sep)) return "&";
   return undefined;
 }
 function slimEt(tpls, text) {
   const out = []; const seen = new Set();
-  let cursor = 0;
+  let cursor = 0, gap = "";
   for (const t of tpls) {
     const name = t.name.replace(/\+$/, "");
     // where this template's rendered text sits in the prose: the connector before it
     // ("+" = a further component, "and"/"or" = a parallel source) — see import-kaikki-etym.js
     let sep = null;
     const exp = String(t.expansion || "").split("\n").pop();
-    if (exp && text) { const k = text.indexOf(exp, cursor); if (k >= 0) { sep = text.slice(cursor, k); cursor = k + exp.length; } }
+    if (exp && text) { const k = text.indexOf(exp, cursor); if (k >= 0) { sep = text.slice(cursor, k); cursor = k + exp.length; gap += sep; } }
+    const before = gap; if (sep != null) gap = CHAINT.has(name) ? "" : gap + (REL.has(name) ? "\u0001" : /^(?:m|l|mention|link|m-lite|l-lite|cog|ncog|noncog|cognate|noncognate|m\+|w)$/.test(name) ? "\u0002" : exp);
     if (!REL.has(name)) continue;
     const args = t.args || {};
     if ((name === "ety" || name === "etymon") && args.nl) continue;           // "see the lemma's etymology"
@@ -137,6 +152,8 @@ function slimEt(tpls, text) {
       if (id && a[k].indexOf("<id:") < 0) a[k] += "<id:" + id + ">";
       if (tk && a[k].indexOf("<t:") < 0) a[k] += "<t:" + String(tk).slice(0, 60) + ">";
     }
+    // "From delirium + -ous" with the first part written outside the template: the word just before it
+    if (/^(?:suffix|suf|af|affix)$/.test(name) && a.length > 2 && !String(a[1]).trim() && exp && text) { const k = text.indexOf(exp), m = k > 0 && /(\*?[\p{L}\p{M}'’-]+)\s*(?:\([^()]*\)\s*)?$/u.exec(text.slice(0, k)); if (m && m[1].length > 1 && !/^(?:from|of|the|with|and|or|by|plus)$/i.test(m[1])) a[1] = m[1]; }
     if (bad) continue;                                                        // a stringified duplicate of a template
     const rec = { n: name, a };
     const gl = args.t || args.gloss || args.t1 || args.gloss1; if (gl) rec.t = String(gl).slice(0, 80);
@@ -145,7 +162,7 @@ function slimEt(tpls, text) {
       if (args.tree) rec.tree = 1;
       for (const m of String(t.expansion || "").matchAll(/"lang_name" : "([^"]+)", "status" : "[^"]*", "lang" : "([^"]+)"|"lang_name" : "([^"]+)", "term" : "[^"]*", "status" : "[^"]*", "lang" : "([^"]+)"/g)) vote(m[2] || m[4], m[1] || m[3]);
     } else if (CHAINT.has(name)) {
-      if (sep != null) rec.j = connector(sep);
+      if (sep != null) { rec.j = connector(sep); if (rec.j === undefined && aside(before)) rec.j = "~"; }
       const shown = a[3] || a[2];
       if (shown && exp) { const e2 = exp.replace(LEAD, ""); const k = e2.indexOf(String(shown).split(",")[0]); if (k > 0) vote(a[1], e2.slice(0, k).trim()); }
     }
@@ -219,7 +236,8 @@ function slim(r) {
       }
     }
   }
-  if (!real.length || !r.word) return fo ? Object.assign({ w: r.word, l: r.lang_code, p: r.pos, fo }, ft ? { ft } : {}) : null;
+  // fg: what a page that is only a form says of itself ("plural of child"), for the card of a common one
+  if (!real.length || !r.word) return fo ? Object.assign({ w: r.word, l: r.lang_code, p: r.pos, fo }, ft ? { ft } : {}, r.lang_code === "en" ? { fg: [...new Set(senses.map((s) => (s.glosses || [])[(s.glosses || []).length - 1]).filter(Boolean))].slice(0, 6), fn: r.etymology_number || 0 } : {}) : null;
   vote(r.lang_code, r.lang);
   const o = { w: r.word, l: r.lang_code, p: r.pos };
   if (fo) o.fo = fo;

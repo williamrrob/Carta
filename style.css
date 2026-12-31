@@ -121,6 +121,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .step .term { font-size: 18px; font-weight: 400; } .step.here .term { font-size: 20px; } .step .gl { margin-left: 8px; font-size: 15px; } .step .at { display: block; color: var(--muted); }
 .how { padding: 4px 0 6px; font-size: 14px; font-style: italic; color: var(--muted); } .how .lk { color: var(--ink); }
 .etym { margin-top: 10px; font-size: 15px; } .etym summary { min-height: 36px; display: flex; align-items: center; cursor: pointer; } .etym summary::before { content: "☞"; font-size: 17px; margin-right: 8px; letter-spacing: 0; }
+.etym-list { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; } .etym-list li { padding-left: 14px; text-indent: -14px; } .etym-list li::before { content: "· "; }
 .etym[open] summary::before { transform: rotate(90deg); }
 .dbl li { padding: 6px 0; border-top: var(--hair); } .dbl { margin-top: 8px; }
 .exrow { padding: 8px 0; border-top: var(--hair); } .exrow:first-of-type { border-top: 0; padding-top: 0; } .exacts { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }

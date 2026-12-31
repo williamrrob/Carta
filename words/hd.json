@@ -1,5 +1,5 @@
 {
-"hdl":{"d":[{"p":"n.","g":"Initialism of high-density lipoprotein."},{"p":"n.","g":"Initialism of high density liquid"},{"p":"n.","g":"Initialism of hardware description language."}],"_at":"2026-12-29T23:40:44.739Z"},
+"hdl":{"d":[{"p":"n.","g":"Initialism of high-density lipoprotein."},{"p":"n.","g":"Initialism of high density liquid"},{"p":"n.","g":"Initialism of hardware description language."}],"_at":"2026-12-29T23:40:44.739Z","e":"Abbreviation."},
 "hdtv":{"d":[{"p":"n.","g":"Initialism of high-definition television."}],"_at":"2026-12-29T23:40:44.739Z"},
-"HDR syndrome":{"d":[{"p":"n.","g":"A rare autosomal-dominant disease characterized by hypoparathyroidism, sensorineural deafness, and renal disease."}],"e":"From the initial letters of hypoparathyroidism, deafness, and renal.","rel":{"t":"synonym of","l":"barakat syndrome","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Barakat syndrome":"Synonym of Barakat syndrome."},"_at":"2026-10-21T15:41:56.683Z"}
+"HDR syndrome":{"d":[{"p":"n.","g":"Synonym of Barakat syndrome."}],"e":"From the initial letters of hypoparathyroidism, deafness, and renal.","rel":{"t":"synonym of","l":"barakat syndrome","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Barakat syndrome":"Synonym of Barakat syndrome."},"_at":"2026-10-21T15:41:56.683Z"}
 }

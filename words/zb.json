@@ -1,5 +1,5 @@
 {
-"zb":{"d":[{"p":"symbol.","g":"Abbreviation of zettabyte."},{"p":"symbol.","g":"Abbreviation of zebibyte."},{"p":"symbol.","g":"Abbreviation of Zbit."}],"s":["zettabit"],"_at":"2026-12-29T23:40:44.739Z"},
-"zbit":{"d":[{"p":"symbol.","g":"Abbreviation of zettabit."},{"p":"symbol.","g":"Abbreviation of zebibit."}],"s":["zettabit"],"_at":"2026-12-29T23:40:44.739Z"},
+"zb":{"d":[{"p":"symbol","g":"Abbreviation of zettabyte."},{"p":"symbol","g":"Abbreviation of zebibyte."},{"p":"symbol","g":"Abbreviation of Zbit."}],"s":["zettabit"],"_at":"2026-12-29T23:40:44.739Z"},
+"zbit":{"d":[{"p":"symbol","g":"Abbreviation of zettabit."},{"p":"symbol","g":"Abbreviation of zebibit."}],"s":["zettabit"],"_at":"2026-12-29T23:40:44.739Z"},
 "Zbikowski":{"d":[{"p":"n.","g":"A surname from Polish."}],"e":"Borrowed from Polish Żbikowski.","i":"/zbɪˈkaʊski/","rs":"zbi-KOW-skee"}
 }

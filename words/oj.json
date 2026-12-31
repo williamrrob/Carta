@@ -1,12 +1,12 @@
 {
 "ojibwa":{"d":[{"p":"n.","g":"Alternative spelling of Ojibwe."}],"i":"/oʊˈdʒɪbwə/","rs":"oh-JIB-wuh","_at":"2026-12-29T23:40:44.739Z"},
-"ojibway":{"d":[{"p":"n.","g":"Archaic spelling of Ojibwe."}],"_at":"2026-12-29T23:40:44.739Z"},
+"ojibway":{"d":[{"p":"n.","g":"Archaic spelling of Ojibwe.","x":"I put Lake Wobegon (pop. 942) on the western shore of the lake, for the beautiful sunrises. I said it took its name from an Ojibway word that means “the place where we waited all day for you in the rain,” and its slogan was “Sumus quod sumus” (We are who we are), […]"}],"_at":"2026-12-29T23:40:44.739Z"},
 "Ojos Azules":{"d":[{"p":"n.","g":"A domestic cat breed, originating in the southwest United States, that has deep blue eyes."}],"e":"From Spanish, literally, blue eyes."},
 "ojime":{"d":[{"p":"n.","g":"A Japanese carved bead worn between the inrō and netsuke."}],"e":"Borrowed from Japanese 緒締め (literally “cord fastener”)."},
 "ojek":{"d":[{"p":"n.","g":"A motorcycle taxi in Indonesia.","x":"It empties its perennially clogged streets of ojeks, the kamikaze-like motorcycle taxis that weave in and out of traffic, and find shortcuts on sidewalks."}],"e":"Borrowed from Indonesian ojek."},
 "ojousama":{"d":[{"p":"n.","g":"A rich girl.","dom":"fiction"}],"e":"Borrowed from Japanese お嬢様."},
 "Ojos de Agua":{"d":[{"p":"n.","g":"A town in Chalatenango department, El Salvador."}],"e":"Borrowed from Spanish Ojos de Agua."},
 "Ojha":{"d":[{"p":"n.","g":"A surname from Hindi."}],"e":"Borrowed from Hindi ओझा (ojhā), from Sanskrit उपाध्याय (upādhyāya). Doublet of Upadhyaya, Khoja, Khwaja, hodja, Hoxha, howadji, and Osho."},
-"Ojibwemowin":{"d":[{"p":"n.","g":"The language spoken by the native Algonquin people of central Canada, one of a closely related group of languages and dialects of the Algonquian branch of the Algic language family."}],"e":"Borrowed from Ojibwe ojibwemowin","rel":{"t":"synonym of","l":"ojibwe","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Ojibwe":"Synonym of Ojibwe (language)"},"_at":"2026-10-21T15:41:56.683Z"},
+"Ojibwemowin":{"d":[{"p":"n.","g":"Synonym of Ojibwe (language)"}],"e":"Borrowed from Ojibwe ojibwemowin","rel":{"t":"synonym of","l":"ojibwe","by":"assistant","at":"2026-06-29T16:23:04.459Z"},"ss":{"Ojibwe":"Synonym of Ojibwe (language)"},"_at":"2026-10-21T15:41:56.683Z"},
 "ojuelaite":{"d":[{"p":"n.","g":"A monoclinic-prismatic greenish yellow mineral containing arsenic, hydrogen, iron, oxygen, and zinc.","dom":"chemistry"}],"e":"From Ojuela + -ite."}
 }

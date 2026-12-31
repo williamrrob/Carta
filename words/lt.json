@@ -1,7 +1,7 @@
 {
-"ltm":{"d":[{"p":"n.","g":"Initialism of last twelve months."},{"p":"n.","g":"Initialism of long-term memory."}],"_at":"2026-12-29T23:40:44.739Z"},
+"ltm":{"d":[{"p":"n.","g":"Initialism of last twelve months."},{"p":"n.","g":"Initialism of long-term memory.","x":"The distinction between STM and LTM should not be taken for granted. Due to the strong interactions between these distinct processes, they can be confused or lumped together."}],"_at":"2026-12-29T23:40:44.739Z"},
 "ltte":{"d":[{"p":"n.","g":"Initialism of Liberation Tigers of Tamil Eelam."}],"_at":"2026-12-29T23:40:44.739Z"},
-"LTP":{"d":[{"p":"n.","g":"long-term potentiation","x":"Tim Bliss and Terje Lomo^(1,2) first reported the phenomenon of long-term potentiation (LTP), an increase in synaptic efficacy following synaptic activity, over 30 years ago. Since then, LTP has generated enormous interest...."},{"p":"n.","g":"last traded price"}]},
+"LTP":{"d":[{"p":"n.","g":"Initialism of long term partner."},{"p":"n.","g":"long-term potentiation","x":"Tim Bliss and Terje Lomo^(1,2) first reported the phenomenon of long-term potentiation (LTP), an increase in synaptic efficacy following synaptic activity, over 30 years ago. Since then, LTP has generated enormous interest...."},{"p":"n.","g":"last traded price"},{"p":"phrase","g":"Initialism of learn to play, an insult used in online gaming."}]},
 "LTO battery":{"d":[{"p":"n.","g":"A lithium titanate oxide battery.","x":"The biggest innovation with Class 93 is the inclusion of two LTO batteries that can deliver up to 400kW (540hp)."}]},
-"lth":{"d":[{"p":"adj.","g":"Occurring at position l in a sequence.","dom":"mathematics"}],"e":"From l + -th (ordinal suffix).","i":"/ɛlθ/"}
+"lth":{"d":[{"p":"adj.","g":"Occurring at position l in a sequence.","dom":"mathematics"},{"p":"n.","g":"Abbreviation of Licentiate in Theology."}],"e":"From l + -th (ordinal suffix).","i":"/ɛlθ/"}
 }

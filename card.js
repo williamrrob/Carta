@@ -236,7 +236,11 @@
     // where it came from
     const line = await lineage(i, d, { e: full.e || (rec && rec.e) }, go), own = full.e || (rec && rec.e), prose = own ? window.EtymParse.display(inf.label, own.replace(/ ?\[Term\?\]/g, "")) : "";   // full.e: of several words spelled alike, this one's own
     let more = null;
-    if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); more.append(el("p", null, prose)); }
+    if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); {
+      // some set out their cognates as a bulleted list, which arrives as one run of text with stars
+      const bits = prose.split(/\s\*+:?\s(?=\p{Lu})/u); more.append(el("p", null, bits[0]));
+      if (bits.length > 1) { const ul = el("ul", "etym-list"); bits.slice(1).forEach((b) => ul.append(el("li", null, b))); more.append(ul); }
+    } }
     if (line || more) card.append(section("Where it came from", line, more));
     // what came from it
     const kids = RM().children(i).map((j) => RM().info(j)), out = [], en = d.en || [];

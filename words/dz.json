@@ -1,6 +1,6 @@
 {
-"dziggetai":{"d":[{"p":"n.","g":"The Mongolian wild ass, Equus hemionus hemionus, a subspecies of the onager."}],"e":"Borrowed from Mongolian чихтэй (čixtej, “eared”).","s":["chigetai"],"i":"/ˈ(d)zɪɡətaɪ/","vars":["chigetai"]},
-"dzo":{"d":[{"p":"n.","g":"A male hybrid of a yak and a domesticated cow."}],"e":"Borrowed from Tibetan མཛོ (mdzo).","i":"/(d)zəʊ/","au":"1/1a/LL-Q1860_%28eng%29-Vealhurl-dzo_1.wav/LL-Q1860_%28eng%29-Vealhurl-dzo_1.wav.mp3"},
+"dziggetai":{"d":[{"p":"n.","g":"The Mongolian wild ass, Equus hemionus hemionus, a subspecies of the onager."}],"e":"Borrowed from Mongolian чихтэй (čixtei, “eared”).","s":["chigetai"],"i":"/ˈ(d)zɪɡətaɪ/","vars":["chigetai"]},
+"dzo":{"d":[{"p":"n.","g":"A hybrid of a yak and a domesticated cow, especially a male."}],"e":"Borrowed from Tibetan མཛོ (mdzo).","i":"/(d)zəʊ/","au":"1/1a/LL-Q1860_%28eng%29-Vealhurl-dzo_1.wav/LL-Q1860_%28eng%29-Vealhurl-dzo_1.wav.mp3"},
 "Dzongkha":{"d":[{"p":"n.","g":"The national language of Bhutan; Bhutanese."}],"e":"Borrowed from Dzongkha རྫོང་ཁ (rdzong kha), from རྫོང (rdzong, “jong”) + ཁ (kha, “language”).","i":"/ˈdzɒŋkə/"},
 "dzomo":{"d":[{"p":"n.","g":"A female dzo (yak–cow hybrid)."}],"e":"Borrowed from Tibetan མཛོ་མོ (mdzo mo)."},
 "dzud":{"d":[{"p":"n.","g":"An ecological crisis in the steppe-land of Mongolia and Central Asia causing loss of livestock, for example a drought, or a severe winter in which snow or ice block animals' access to the grass.","x":"But the country [Mongolia] is currently experiencing a \"dzud\" – when a summer drought followed by a severe winter decimates the grazing areas."}],"e":"Borrowed from Mongolian зуд (zud)/ᠵᠤᠳ (ǰud).","i":"/(d)zuːd/","au":"9/9b/LL-Q1860_%28eng%29-Vealhurl-dzud.wav/LL-Q1860_%28eng%29-Vealhurl-dzud.wav.mp3"},
@@ -14,10 +14,10 @@
 "Dziurzynski":{"d":[{"p":"n.","g":"A surname from Polish."}],"e":"Borrowed from Polish Dziurzyński."},
 "dzi bead":{"d":[{"p":"n.","g":"A kind of stone bead worn as an ornament for spiritual purposes in Tibet and other Central Asian cultures."}],"e":"From Tibetan གཟི། (gzi).","i":"/ˈziː biːd/"},
 "Dzungarian Gate":{"d":[{"p":"n.","g":"A geographically and historically significant mountain pass between China and Central Asia.","x":"The train was punctual in reaching the Dzungarian Gate, a low, wide valley through the snow-capped mountain ranges that separates China and Kazakhstan. Chinese customs officers there opened documents that had been sealed since the shipment left Chongqing."}]},
-"Dzerzhinsky":{"d":[{"p":"n.","g":"A surname from Russian; especially when referring to Felix Dzerzhinsky, chairman of the Cheka."}],"e":"Borrowed from Russian Дзержинский (Dzeržinskij), from Polish Dzierżyński."},
+"Dzerzhinsky":{"d":[{"p":"n.","g":"A surname from Russian; especially when referring to Felix Dzerzhinsky, chairman of the Cheka.","x":"Lenin also enumerates the faults of Trotsky, Pyatakov, Zinovyev, and Kamenev, and criticizes Bukharin for un-Marxist views. He blames Ordzhonikidze, Stalin, and Dzerzhinsky for Great Russian nationalism and the brutality of the methods used in the invasion of Georgia.."}],"e":"Borrowed from Russian Дзержинский (Dzeržinskij), from Polish Dzierżyński."},
 "dzharkenite":{"d":[{"p":"n.","g":"An isometric-diploidal black mineral containing iron and selenium.","dom":"chemistry"}],"e":"? + -ite"},
 "dzhalindite":{"d":[{"p":"n.","g":"An isometric-diploidal yellow brown mineral containing hydrogen, indium, and oxygen.","dom":"chemistry"}],"e":"? + -ite"},
 "dzhigit":{"d":[{"p":"n.","g":"A skilled horseman in the Caucasus and Central Asia."},{"p":"n.","g":"A brave man in general."}],"e":"From Turkic languages (compare Nogai йигит (yigit), Tatar егет (yeget, “young male”)), via Russian джиги́т (džigít).","r":["dzhigitovka"]},
-"dzilla":{"d":[{"p":"n.","g":"brass neck rings worn by married women among the South Ndebele peoples of Africa"}],"e":"From Southern Ndebele [Term?]."},
+"dzilla":{"d":[{"p":"n.","g":"brass neck rings worn by married women among the South Ndebele peoples of Africa"}],"e":"From Southern Ndebele."},
 "dzierżanowskite":{"d":[{"p":"n.","g":"A dark orange trigonal mineral containing sulphur, calcium, and copper.","dom":"chemistry"}],"e":"Named after Piotr Dzierżanowski (died 2016), head of the microprobe laboratory at the University of Warsaw. Dzierżanowski + -ite"}
 }
