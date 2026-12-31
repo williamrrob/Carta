@@ -57,6 +57,7 @@ T.wordbox = async (p) => {
     await p.evaluate((w) => Carta.word(w), w); await p.waitForFunction((w) => Carta.at() >= 0 && RootMap.label(Carta.at()) === w && document.querySelector("#callout .co-def"), w); await p.waitForTimeout(500);
     assert.match(await p.textContent("#callout .co-def"), re, w); }
   assert.strictEqual(await out(), false, "from a word there is");
+  for (const w of ["water", "make", "south", "hospital", "house"]) { await p.evaluate((w) => Carta.word(w), w); await p.waitForTimeout(1200); await settled(p); assert(await p.evaluate(() => RootMap.named(Carta.at())), w + " is named where you stand"); }
   await p.evaluate(() => CartaDiv.go("Search")); await p.waitForSelector(".q input"); await p.fill(".q input", "definately"); await p.waitForFunction(() => /Close to it/.test(document.querySelector(".count").textContent)); assert.match(await p.textContent(".res"), /definitely/);
   for (const [q, re] of [["das", /Deutsch/], ["est", /être/], ["1st", /first/]]) { await p.fill(".q input", q); await p.waitForTimeout(900); assert.match(await p.textContent(".res"), re, q); }
 };

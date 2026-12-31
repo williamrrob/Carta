@@ -593,7 +593,7 @@
       if (B) texts.push([font(itB, f2), B, s[0] + (w - w2) / 2, s[1] + f1 * 1.15 + f2 * 0.5, `rgba(${ink},${0.68 * a})`]);
       return true;
     };
-    for (const i of lit.slice(0, 80)) { const x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]), r = Math.max(1.5, Math.min(24, (1 + G.emph[i] * SHRINK[G.stepLit(i)] / 40) * Math.max(2.4, Math.min(8, cam.s * 0.34))) * 0.43); if (i !== focus.idx && x > 0 && x < W && y > 0 && y < H) take(x - r, y - r, x + r, y + r); }   // no name over a lit mark
+    if (focus) for (let i = G.parent[focus.idx], n = 0; i >= 0 && n < 40; i = G.parent[i], n++) { const x = sx(G.xy[i * 2]), y = sy(G.xy[i * 2 + 1]), r = Math.max(1.5, Math.min(24, (1 + G.emph[i] * SHRINK[G.stepLit(i)] / 40) * Math.max(2.4, Math.min(8, cam.s * 0.34))) * 0.43); if (x > 0 && x < W && y > 0 && y < H) take(x - r, y - r, x + r, y + r); }   // no name over a mark on the line of descent
     const keep = hold ? cand.filter((i, n) => n < lit.length || lettered.has(i)) : [], now = new Set();
     for (const i of hold ? keep.concat(cand) : cand) {
       if (placed >= max) break;
@@ -1118,6 +1118,7 @@
     if (anim) anim.step = true; return q;
   };
   RM.nameOf = function (i) { const j = G && i >= 0 ? nameOf(i) : -1; return j >= 0 ? G.labels[j] : ""; };   // the familiar word a family goes by, for its oldest form
+  RM.named = function (i) { return lettered.has(i); };   // is its name on the screen now
   RM.label = function (i) { return G ? G.labels[i] : ""; };
   // hide languages (bits: 1 English, 2 French, 4 German, 8 Latin); nothing moves
   RM.setHidden = function (bits) {
