@@ -178,6 +178,20 @@ function packRegion(list) {
   const later = []; for (const t of bySize) if (small(t)) { if (t.host && placed.has(t.host.id)) beside(t); else later.push(t); }
   const lone = []; for (const t of later) { if (t.host && !placed.has(t.host.id)) throw new Error("host not placed"); if (t.host) beside(t); else if (near[t.id].size) inMiddle(t); else lone.push(t); }
   for (const t of lone) inMiddle(t);
+  // leaning to their kin the families pile up on one side: the ones furthest out take the free seats of the other, so the group fills its circle
+  if (list.length > 60) {
+    let w = 0, mx = 0, my = 0, area = 0; for (const t of list) { const a = t.pack ** 2; w += a; mx += t.x * a; my += t.y * a; area += (t.pack + 0.3) ** 2; } mx /= w; my /= w;
+    for (const t of list) { t.x -= mx; t.y -= my; }
+    const far = (t) => Math.hypot(t.x, t.y) + t.pack, was = Math.max(...list.map(far)), seatOf = list.map((t) => [t, t.x, t.y]);
+    for (let r = Math.sqrt(area / 0.8); r < was; r *= 1.015) {
+      rim = r; grid.clear(); middle.clear(); const out = [];
+      for (const [t, x, y] of seatOf) { t.x = x; t.y = y; if (far(t) > r) out.push(t); else each(x, y, t.pack, (g) => { let L = grid.get(g); if (!L) grid.set(g, (L = [])); L.push(t); }); }
+      out.sort((a, b) => b.pack - a.pack || a.id - b.id); let ok = true;
+      for (const t of out) { const k = place(t, 0, 0, Math.max(0, (middle.get(t.size) || 0) - 50), r); if (k < 0) { ok = false; break; } middle.set(t.size, k); }
+      if (ok) { log(`    drawn in from ${was.toFixed(0)} to ${r.toFixed(0)}: ${out.length} moved`); break; }
+      for (const [t, x, y] of seatOf) { t.x = x; t.y = y; }
+    }
+  }
   const e = enclose(list.map((t) => ({ x: t.x, y: t.y, r: t.pack })));
   for (const t of list) { t.x -= e.x; t.y -= e.y; }
   return [e.r, lost, lone.length];

@@ -1,19 +1,19 @@
 1. Points per language (all points / drawn)
    language   old map              new map
-   en          498570 / 404411      498593 / 453711
-   fr          106883 / 66904       106880 / 80872
-   de          111263 / 94465       111254 / 96999
-   la           59425 / 50740        68207 / 58350
-   other       177747 / 176344      169292 / 169199
-   (new map total 954226 points, 793320 drawn after the layout's phrase rule; old 953888)
-   English dictionary entries not on the map (no page in words/, not an ancestor): 417406; kept as ancestors: 20894
-   per-language detail: {"ancestors":{"points":169292,"drawn":169199,"entries":77672,"folded":0,"quiet":0,"unconnected":0},"en":{"points":498447,"drawn":453711,"entries":491821,"folded":350896,"quiet":17485,"unconnected":30170},"fr":{"points":106880,"drawn":80872,"entries":92663,"folded":49637,"quiet":885,"unconnected":25318},"de":{"points":111254,"drawn":96999,"entries":100339,"folded":68295,"quiet":471,"unconnected":13862},"la":{"points":68207,"drawn":58350,"entries":41337,"folded":36646,"quiet":14,"unconnected":9845}}
+   en          498593 / 404459      498438 / 453555
+   fr          106880 / 67192       106870 / 80863
+   de          111254 / 94486       111244 / 96990
+   la           59691 / 50776        68225 / 58376
+   other       177808 / 176407      169449 / 169356
+   (new map total 954226 points, 793335 drawn after the layout's phrase rule; old 954226)
+   English dictionary entries not on the map (no page in words/, not an ancestor): 417421; kept as ancestors: 20879
+   per-language detail: {"ancestors":{"points":169449,"drawn":169356,"entries":77718,"folded":0,"quiet":0,"unconnected":0},"en":{"points":498292,"drawn":453555,"entries":491806,"folded":350775,"quiet":17485,"unconnected":30171},"fr":{"points":106870,"drawn":80863,"entries":92664,"folded":49642,"quiet":885,"unconnected":25317},"de":{"points":111244,"drawn":96990,"entries":100339,"folded":68295,"quiet":471,"unconnected":13861},"la":{"points":68225,"drawn":58376,"entries":41339,"folded":36735,"quiet":14,"unconnected":9837}}
 
-2. Citations: exact 2721468 · by a language rule 231787 · bare 534186 · ambiguous 158789 (affixes 61373, words 97416)
-   homographs 508935: by id 80041, by Descendants list 0, by gloss 0, affix by what it forms 0, by part of speech 0; Descendants-tree items ambiguous 16226
+2. Citations: exact 2724542 · by a language rule 232978 · bare 536061 · ambiguous 158000 (affixes 61498, words 96502)
+   homographs 509660: by id 80133, by Descendants list 0, by gloss 0, affix by what it forms 0, by part of speech 0; Descendants-tree items ambiguous 16225
 
-3. Of the 12000 starting words, 11977 (99.8%) reach an ancestor at least as old as before;
-   11896 (99.1%) have a primary line at least as many steps long. 0 are missing from the new map.
+3. Of the 12000 starting words, 11984 (99.9%) reach an ancestor at least as old as before;
+   11913 (99.3%) have a primary line at least as many steps long. 0 are missing from the new map.
 
 4. Checks
    PASS  *h₃reǵ- is one family — 1 PIE point(s) [Proto-Indo-European|h₃reǵ-]; descend from it: Latin rēx ✓, Latin regō ✓, English right ✓, German recht ✓, English regal ✓
@@ -26,26 +26,26 @@
    PASS  French chanter resolves to one Latin verb — Latin ancestors: Latin|canto cantō, Latin|cano canō
    PASS  English schadenfreude is borrowed from German — German|Schadenfreude (bor)
 
-5. Families that still look like duplicates (same language and form once marks and * are ignored, one of them a bare citation): 162 groups (plus 141 groups of the dictionary's own homographs). Largest twenty, with family sizes:
+5. Families that still look like duplicates (same language and form once marks and * are ignored, one of them a bare citation): 161 groups (plus 141 groups of the dictionary's own homographs). Largest twenty, with family sizes:
    Proto-Indo-European: werǵ- (1361) · werg- [bare] (10)
-   Proto-Indo-European: skey- (1003) · sḱēy- [bare] (13)
-   Proto-Indo-European: seǵʰ- (860) · segʰ- [bare] (143)
+   Proto-Indo-European: skey- (1002) · sḱēy- [bare] (13)
    Proto-Indo-European: ḱen- [bare] (772) · ken- (208)
+   Proto-Indo-European: seǵʰ- (824) · segʰ- [bare] (143)
    Proto-Indo-European: nu (949) · nū [bare] (3)
    Proto-Indo-European: ḱerd- (822) · kerd- [bare] (5)
-   Proto-Indo-European: weǵ- (651) · weg- [bare] (156)
-   Proto-Indo-European: gʰes- [bare] (389) · ǵʰes- (367)
-   Proto-Indo-European: gʰreh₁- (531) · ǵʰreh₁- [bare] (148)
-   Proto-Indo-European: kewk- (469) · ḱewk- [bare] (25)
-   Proto-Indo-European: krep- (394) · ḱrep- [bare] (87)
-   Proto-Indo-European: līnom [bare] (456) · linom [bare] (10)
-   Proto-Indo-European: gew- (360) · gēw- [bare] (35)
+   Proto-Indo-European: weǵ- (643) · weg- [bare] (156)
+   Proto-Indo-European: gʰes- [bare] (397) · ǵʰes- (365)
+   Proto-Indo-European: gʰreh₁- (531) · ǵʰreh₁- [bare] (146)
+   Proto-Indo-European: kewk- (471) · ḱewk- [bare] (25)
+   Proto-Indo-European: krep- (393) · ḱrep- [bare] (87)
+   Proto-Indo-European: līnom [bare] (453) · linom [bare] (10)
    Proto-Germanic: keukô [bare] (328) · keukǭ [bare] (45)
    Ancient Greek: λῐ́θος (344) · λιθος [bare] (3)
+   Proto-Indo-European: gew- (312) · gēw- [bare] (35)
    Proto-Indo-European: ǵʰel- [bare] (234) · gʰel- (106) · gʰel- [bare] (25)
-   Proto-Indo-European: doh₁ [bare] (260) · doh₁ [bare] (36)
-   Proto-Indo-European: gʰays- [bare] (274) · ǵʰays- [bare] (19)
+   Proto-Indo-European: gʰays- [bare] (274) · ǵʰays- [bare] (18)
    Proto-Indo-European: meh₂ḱ- (237) · meh₂k- [bare] (27)
    Proto-Indo-European: ḱeh₃- [bare] (184) · keh₃- (64)
+   Proto-Indo-European: kewb- [bare] (145) · ḱewb- [bare] (96)
 
-6. IPA for the 25,000 most common English words: 20536 (82.1%); 24876 of them are dictionary points; 4340 points lack IPA, e.g. pm, jan, details, terms, posted, uk, hours, conditions, windows, dec, pc, ii
+6. IPA for the 25,000 most common English words: 20536 (82.1%); 24875 of them are dictionary points; 4339 points lack IPA, e.g. pm, jan, details, terms, posted, uk, hours, conditions, windows, dec, pc, ii

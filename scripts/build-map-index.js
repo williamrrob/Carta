@@ -213,6 +213,23 @@ for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a p
   }
 }
 for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); }
+// ---- which of the words so spelled --------------------------------------------------------------------
+// *aiks "oak" goes back to *h₂eyǵ-, and two roots are spelled so, "goat" and "oak". Where a form's own page doesn't say which it means,
+// the words that come from it and name the root with its meaning decide.
+{
+  const bareKey = (k) => k.replace(/#.*$/, ""), votes = new Map(); let turned = 0; const got = [];
+  for (let i = 0; i < N; i++) { const told = recs.get(keys[i]).told; if (!told) continue;
+    const want = new Map(told.filter((k) => idx.has(k)).map((k) => [bareKey(k), k])), twice = new Set(told.map(bareKey)).size < told.length; if (twice) continue;
+    for (let c = i, n = 0; parent[c] >= 0 && n < 30; c = parent[c], n++) { const pk = keys[parent[c]], w = want.get(bareKey(pk)); if (!w || (treeKind[c] & 7) === 4) continue; let m = votes.get(c); if (!m) votes.set(c, (m = new Map())); m.set(w, (m.get(w) || 0) + 1); } }
+  for (const [c, m] of votes) { const was = keys[parent[c]]; if (m.size > 1 || m.has(was)) continue; const [to] = [...m.keys()];   // all of one mind
+    const say = recs.get(keys[c]).x || "", above = parent[parent[c]]; if (/#form$/.test(to) || recs.get(keys[c]).hw || (above >= 0 && say.includes(recs.get(keys[above]).t.replace(/^\*/, "")))) continue;   // its own text goes on to where that one comes from
+    const j = idx.get(to);
+    if ((recs.get(keys[c]).told || []).includes(was)) continue;
+    let loop = false; for (let z = j, n = 0; z >= 0 && n < 200; z = parent[z], n++) if (z === c) loop = true; if (loop) continue;
+    const r = recs.get(keys[c]), u = (r.up || []).find((q) => q[0] === was); if (u && !(r.up || []).some((q) => q[0] === to)) u[0] = to;
+    parent[c] = j; turned++; if (turned % 9 === 1) got.push(`${keys[c]} ← ${to}, not ${was}`); }
+  process.stderr.write(`${turned} forms moved to the namesake their descendants mean: ${got.slice(0, 40).join("; ")}\n`);
+}
 // ---- lines that stop short ---------------------------------------------------------------------------
 // Often the last form on a line has no entry, or one that says nothing of its history, while the words that come from it do say where
 // it came from. (a) The next step back their texts name after it, the one most of them name; (b) failing that, for a form
@@ -220,7 +237,8 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
 // nation + -al, stands under Old French nacion). An entry that calls its word's origin unknown is taken at its word.
 {
   const line = (i) => { const l = [i]; for (let x = parent[i], n = 0; x >= 0 && n < 200; x = parent[x], n++) l.push(x); return l; };
-  const OPEN = /\b(?:explanations|theories|hypothes[ei]s|perhaps|possibly|unknown|uncertain|obscure|unclear|disputed|imitative|onomatop)/i, stated = (i) => recs.get(keys[i]).x || (recs.get(keys[i]).st === 2 ? "unknown" : recs.get(keys[i]).st ? "said" : "");
+  const OPEN = /\b(?:explanations|theories|hypothes[ei]s|perhaps|possibly|unknown|uncertain|obscure|unclear|disputed|imitative|onomatop)/i, NAMESNONE = /^(?:(?:Inherited|Borrowed|Learned borrowing|Derived) )?(?:[Ff]rom )?(?:(?:Old|Middle|Ancient|Late|Medieval|Vulgar|New|High|Low|Early|Classical)[ -])*\p{Lu}[\p{L}-]+\.?$/u,   // "Old French.": says nothing of a source
+    stated = (i) => { const x = recs.get(keys[i]).x; return x && x.length < 48 && NAMESNONE.test(x) ? "" : x || told0(i); }, told0 = (i) => (recs.get(keys[i]).st === 2 ? "unknown" : recs.get(keys[i]).st ? "said" : "");
   // the word a form is built on must be that form's own kin: nation for national, not zebra for donkey (by way of zonkey)
   const frame = (i) => recs.get(keys[i]).t.normalize("NFD").toLowerCase().replace(/þ|ð/g, "th").replace(/ph/g, "f").replace(/sch|sc|sh/g, "s").replace(/ck|[cqx]/g, "k").replace(/gh|ȝ|ġ/g, "g").replace(/[^\p{L}]|[aeiouyjæœ]/gu, "").replace(/(.)\1/g, "$1");
   const holds = (x, y) => x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x)), kin = (a, b) => { const x = frame(a), y = frame(b); return holds(x, y) || holds(x.replace(/w/g, ""), y.replace(/w/g, "")) || recs.get(keys[a]).t.slice(0, 3) === recs.get(keys[b]).t.slice(0, 3); };
@@ -229,6 +247,9 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
   const cons = (w) => w.replace(/[aeiouyæœø]/g, "").replace(/(.)\1/g, "$1"), sameStem = (a, b) => { const x = cons(bare(a).replace(/(?:j?ana|i?j?an|on|en)$/, "")), y = cons(bare(b)); return x.length > 1 && y.startsWith(x) && bare(a)[0] === bare(b)[0]; };
   // ποιητής and poētria: Greek read in our letters
   const GR = { β: "b", γ: "g", δ: "d", ζ: "z", θ: "th", κ: "k", λ: "l", μ: "m", ν: "n", ξ: "ks", π: "p", ρ: "r", σ: "s", ς: "s", τ: "t", φ: "f", χ: "k", ψ: "ps" }, latin = (i) => cons([...frame(i)].map((ch) => GR[ch] ?? (/[α-ω]/.test(ch) ? "" : ch)).join("")), sameSound = (a, b) => { const x = latin(a).replace(/s$/, ""), y = latin(b); return x.length > 1 && y.startsWith(x); };
+  const words = new Map(), speaks = (t, c) => { let w = words.get(t); if (!w) words.set(t, (w = new Set((stated(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/\p{L}+/gu)) || []))); const b = bare(c); return b.length > 1 && w.has(b); };
+  // Germanic, Romance: a silent form isn't handed a source from the other side by one word that comes after both (frāht from frangō, aggravātus from *grabą)
+  const side = (i) => { const l = recs.get(keys[i]).l; return /Latin|French|Italic$|Italian|Spanish|Portuguese|Occitan|Catalan|Norman/.test(l) ? 1 : /German|English|Norse|Dutch|Frankish|Saxon|Frisian|Scots|Gothic|Danish|Swedish|Norwegian|Icelandic/.test(l) ? 2 : 0; }, across = (t, c) => side(t) && side(c) && side(t) !== side(c) && !/English|Scots/.test(recs.get(keys[t]).l);   // English takes from both
   const lead = (i) => frame(i).slice(0, 1); let alone = 0; const TR = process.env.TRACEX;
   let extended = 0, borrowedFrom = 0; const seen = new Set();
   const TC = process.env.TRACEC;
@@ -239,7 +260,7 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
     const roots = new Map(); const votes = new Map(); const vote = (t, c, w) => { let m = votes.get(t); if (!m) votes.set(t, (m = new Map())); m.set(c, (m.get(c) || 0) + w); };
     for (let i = 0; i < N; i++) {
       const r = recs.get(keys[i]), l = line(i), t = l[l.length - 1];
-      const T = recs.get(keys[t]); if (T.e && stated(t) && (T.up || []).every((u) => ending(u[0]) || prefix(u[0])) && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(stated(t)) && !OPEN.test(stated(t).slice(0, 160))) continue;   // it says where it comes from, or that it can't be said
+      let settled = false; const T = recs.get(keys[t]); if (T.e && stated(t) && (T.up || []).every((u) => ending(u[0]) || prefix(u[0])) && !/^(?:cognate|compare|see|doublet|akin|related)\b/i.test(stated(t)) && !OPEN.test(stated(t).slice(0, 160))) settled = true;   // it says where it comes from: only a source it names itself is taken
       if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || seen.has(t) || unknown[t]) continue; const open = OPEN.test(stated(t).slice(0, 160));   // where its own page can't say, a text that does is followed as a "perhaps"
       const on = new Set(l), steps = (r.line || []).map((k) => idx.get(k)).filter((j) => j !== undefined);
       let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
@@ -247,9 +268,10 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
       const c = last < 0 || (r.up || []).filter((u) => u[1] === "cmp").length > 1 || /\S\s+\S/.test(r.t) ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && (year[s] < year[t] - 50 || (open && year[s] <= year[t] && recs.get(keys[s]).l === recs.get(keys[t]).l && kin(s, t) && bare(s) !== bare(t))));
       // its own entry names the root besides the form between (gradus: *graðus, *gʰredʰ-): the form between is of that root
       const beyond = c === undefined && parent[i] === t && !/\s/.test(r.t) && /^Proto-/.test(recs.get(keys[t]).l) && !(r.up || []).some((u) => u[1] === "cmp") ? (r.up || []).filter((u) => (!u[3] || u[3] === "r") && u[0] !== keys[t] && idx.has(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" && !ending(u[0]) && !on.has(idx.get(u[0]))) : [];
-      if (beyond.length === 1 && year[idx.get(beyond[0][0])] < year[t] - 50) { if (!roots.has(t)) roots.set(t, idx.get(beyond[0][0])); continue; }
+      if (beyond.length === 1 && year[idx.get(beyond[0][0])] < year[t] - 50) { const c0 = idx.get(beyond[0][0]); if (!roots.has(t)) roots.set(t, c0); const k = t + ">" + c0; said.set(k, (said.get(k) || 0) + 1); if (beyond[0][4] || open) doubts.set(k, (doubts.get(k) || 0) + 1); continue; }
       if (c !== undefined && l.some((q) => named(q, c))) continue;   // יְהוּדָה doesn't come from יְהוּדָה
-      if (c !== undefined && open && !kin(c, t) && !sameSound(c, t)) continue;
+      if (settled && (c === undefined || !speaks(t, c))) continue;
+      if (c !== undefined && open && !speaks(t, c)) continue;   // testa, "unknown, perhaps from torreō", isn't from testis because English test names both
       if (c !== undefined) { if (open || (r.lq || []).includes(keys[c])) { const k = t + ">" + c; doubts.set(k, (doubts.get(k) || 0) + 1); } const kk = t + ">" + c; said.set(kk, (said.get(kk) || 0) + 1); vote(t, c, parent[i] === t && steps[last] === t ? 600 : 100);   // gradus, the word taken straight from it, knows better than a far descendant built with another word
         if ((TR && keys[t] === TR) || (TC && keys[c] === TC)) process.stderr.write(`trace ${keys[t]} ← ${keys[c]} says ${keys[i]}\n`); }
       else if ((!/[\s-]/.test(r.t) && (r.up || []).some((u) => u[3] === "f")) || ((!stated(t) || open || /^related to\b/i.test(stated(t))) && steps.every((s) => on.has(s) || recs.get(keys[s]).l === recs.get(keys[t]).l))) {
@@ -259,8 +281,8 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
         const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t);
         // reader, "equivalent to read + -er": its old form *rādāri is of *rādan, as reader is of read (one word and an ending, handed down whole, and alike to the end)
         const grown = !form && parent[i] !== t && older !== undefined && (r.up || []).filter((u) => u[1] === "cmp").length === 1 && (r.up || []).some((u) => u[1] === "aff") && l.slice(0, -1).every((q) => (treeKind[q] & 7) !== 4) && (kin(older, t) || bare(t).startsWith(bare(older)) || sameStem(older, t));
-        if ((open || stated(t)) && !form && !grown) continue;
-        if (older !== undefined && (form || grown || parent[i] === t) && (!form || kin(older, t))) { vote(t, older, form ? 50 : 1); if (TC && keys[older] === TC) process.stderr.write(`trace ${keys[t]} ← ${keys[older]} by ${keys[i]} (${part[0]})\n`); }
+        if ((open || (stated(t) && !/^related to\b/i.test(stated(t)))) && !form) continue;
+        if (older !== undefined && (form || grown || parent[i] === t) && (!form || kin(older, t)) && !across(t, older)) { vote(t, older, form ? 50 : 1); if (TC && keys[older] === TC) process.stderr.write(`trace ${keys[t]} ← ${keys[older]} by ${keys[i]} (${part[0]})\n`); }
       }
     }
     let now = 0;
@@ -271,6 +293,7 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
       // one text alone, and nothing alike in the two forms: more likely its sentence turned to another word (latte: … from قَهْوَة … lac)
       if (/^(?:Middle|Old) English$/.test(recs.get(keys[c]).l) && !/English|Scots/.test(recs.get(keys[t]).l)) { seen.add(t); alone++; continue; }   // an English word's line isn't its French, German or Dutch source's: refrescher isn't from fersċ
       if (recs.get(keys[t]).e && /^(?:English|French|German)$/.test(recs.get(keys[t]).l) && !kin(t, c)) { seen.add(t); alone++; continue; }
+      if (w < 200 && across(t, c)) { seen.add(t); alone++; continue; }
       if (w === 100 && year[c] > -2500 && !kin(t, c) && lead(t) !== lead(c)) { seen.add(t); alone++; continue; }
       parent[t] = c; treeKind[t] = 2 | 16; weak[t] = 2; now++; { const k = t + ">" + c; if ((doubts.get(k) || 0) * 2 >= (said.get(k) || 1e9)) carriedQ[t] = 1; } if (w >= 100) extended++; else borrowedFrom++;
     }
@@ -301,6 +324,10 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
 process.stderr.write(`${namesakes} places in another word's list of descendants given up for what the word's own page says\n`);
 process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
 process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} endings and roots head their own families, ${onlyEnding} words have only an ending to go by\n`);
+// A form with no entry of its own, and the words right under it that have one: if those that name its source mostly say "perhaps" of it, so does the map
+// (Neapolitan pizza, whose Italian heir is "possibly related to" πίτα).
+const doubtedBelow = new Set(); { const say = new Map(); for (let i = 0; i < N; i++) { const p = parent[i]; if (p < 0 || recs.get(keys[p]).e || parent[p] < 0) continue; const r = recs.get(keys[i]); if (!r.e) continue; const k = keys[parent[p]], u = (r.up || []).find((x) => x[0] === k && (!x[3] || x[3] === "r")), named = u || (r.line || []).includes(k); if (!named) continue; const v = say.get(p) || [0, 0]; v[(u && u[4]) || (r.lq || []).includes(k) ? 0 : 1]++; say.set(p, v); }
+  for (const [p, v] of say) if (v[0] && v[0] >= v[1]) doubtedBelow.add(p); process.stderr.write(`${doubtedBelow.size} steps of forms without an entry marked by what the words under them say\n`); }
 let CHIEF = [];
 // Of the English points spelled alike (Spanish and spanish among them) one stands for the spelling: the word most people mean by it.
 // What speaks for a point: how many words come from it, how many senses it has, being the first history on its page. The past of a
@@ -312,12 +339,14 @@ let CHIEF = [];
   const rank = new Map(fs.readFileSync(path.join(ROOT, "review", "ranks.tsv"), "utf8").split("\n").slice(1).map((l) => l.split("\t")).map((c) => [c[0], +c[1]])), at = (w) => rank.get(w.toLowerCase()) || 1e6;
   const senses = (r) => r.ns || 0;
   const g = new Map(); for (let i = 0; i < N; i++) { const r = recs.get(keys[i]); if (r.l === "English" && (r.hw || r.e)) { const w = (r.cap || r.t).toLowerCase(), a = g.get(w); if (a) a.push(i); else g.set(w, [i]); } }
-  const MEANT = { i: /speaker or writer/ };   // checked by eye
+  const MEANT = { i: /speaker or writer/, can: /^To know how to/, sound: /^A sensation perceived/, sheet: /^Bedsheet/, bound: /^Obliged/, palm: /^The inner/, yard: /^A small, usually/, seal: /^A pinniped/, second: /^Number-two/,
+    present: /^Relating to now/, fly: /^To travel through the air/, min: /^Abbreviation of minute/, po: /chamberpot/, fed: /^simple past/, tart: /open pie/, gull: /^A seabird/, quail: /game birds/, meal: /^Food/, scale: /^Part of an overlapping|mass or weight/,
+    shed: /temporary structure/, tester: /administers a test/, lake: /landlocked/, hope: /feeling|belief|trust/i };   // checked by eye
   const chief = []; for (const [w, a] of g) { if (a.length < 2) continue; const rw = at(w);
     const score = (i) => { const r = recs.get(keys[i]), own = senses(r), first = !/#/.test(keys[i]);
       const plain = own || (r.ne || 0) ? Math.log2(1 + Math.min(32, r.ne || 0)) + 1.3 * Math.log2(1 + own) + (first && own ? 1 : 0) : 0;
       const f = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0])) || (/#form$/.test(keys[i]) && (r.up || []).find((u) => idx.has(u[0]))), b = f && recs.get(f[0]); if (!b) return plain;
-      const rivals = Math.max(0, ...a.filter((j) => j !== i).map((j) => senses(recs.get(keys[j])))), rb = at(b.t), form = /euphemis/i.test(r.g || "") ? 0 : PAST.has(w) ? (rb < rw * 1.5 ? (rw < 3000 ? 2 : 0.5) : -4) : rivals < 2 && rb < rw * 3 ? 0 : null;
+      const rivals = Math.max(0, ...a.filter((j) => j !== i).map((j) => senses(recs.get(keys[j])))), rb = at(b.t), form = /euphemis/i.test(r.g || "") ? null : PAST.has(w) ? (rb < rw * 1.5 ? (rw < 3000 ? 2 : 0.5) : -4) : rivals < 2 && rb < rw * 3 ? 0 : null;
       return form === null ? Math.min(plain, 1) : Math.max(plain, Math.log2(1 + (b.ne || 0) * 0.9) + 1.3 * Math.log2(1 + Math.min(8, senses(b))) + form); };
     const s = a.map((i) => [i, MEANT[w] && MEANT[w].test(recs.get(keys[i]).g || "") ? 99 : score(i) - (/^\p{Lu}/u.test(recs.get(keys[i]).cap || recs.get(keys[i]).t) ? (recs.get(keys[i]).nm && !/\b(?:country|continent|island|state of the United States|capital)\b/i.test(recs.get(keys[i]).g || "") ? 2.5 : 1) : 0)]).sort((x, y) => y[1] - x[1]), best = s[0][0]; if (s[0][1] <= 0) continue;
     const plainFirst = [...a].sort((x, y) => (recs.get(keys[y]).ne || 0) - (recs.get(keys[x]).ne || 0))[0]; if (best !== plainFirst || a.some((i) => (recs.get(keys[i]).cap || recs.get(keys[i]).t) !== (recs.get(keys[best]).cap || recs.get(keys[best]).t))) chief.push(best); }
@@ -418,6 +447,7 @@ for (let i = 0; i < N; i++) {
   const d = {};
   if (r.hw) { const own = (owner.has(r.t) && owner.get(r.t) !== keys[i]) || (!firstDef.has(r.t) && !!r.g), g = own ? r.g : firstDef.get(r.t); if (g) d.sd = g; if (own) d.o = 1; }   // children, sawed: words/ has nothing for them, the point says what they are
   const pu = parent[i] >= 0 && (r.up || []).find((u) => idx.get(u[0]) === parent[i]);
+  if (parent[i] >= 0 && doubtedBelow.has(i)) d.q = 1;
   if (parent[i] >= 0 && ((pu ? pu[4] : carriedQ[i]) || r.dq || (!r.hq && pu) && /^(?:(?:of|the|origin|etymology|is)\s+)*(?:unknown|uncertain|obscure|unclear|disputed|perhaps|possibly|probably|maybe|presumably|likely)\b/i.test(r.x || ""))) d.q = 1;   // the dictionary itself says "perhaps"
   if (parent[i] < 0 && (r.up || []).some((u) => u[4])) d.hq = 1;
   if (r.g && !r.hw) d.g = r.g;

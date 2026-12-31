@@ -39,7 +39,7 @@
     "am been being have has had having do does did doing done who whom whose which what when where while why how if then than so not no nor but because there here he she they them their his her him we us you your i me my our " +
     "will would shall should can could may might must all any some more most very much many such other another own too also only just about into out up off over").split(" "));
   // little words that say the same, which no list of synonyms has room for; and what is said in two or three words for one
-  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money|phone call telephone|officer agent|guess hypothesis supposition|annoying tiresome nuisance|people population inhabitants|performer artist|tramp vagabond|suggest denote indicate|should would supposed|implicit imply|vine grapevine|rise elevation hill|lullaby cradle|tremble quiver shake".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
+  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as|approximately about around roughly nearly|everyone everybody people|little slightly few|sum amount money|phone call telephone|officer agent|guess hypothesis supposition|annoying tiresome nuisance|people population inhabitants|performer artist|tramp vagabond|suggest denote indicate|should would supposed|implicit imply|vine grapevine|fear afraid frightened scared dread terrified|over above|police policeman policewoman cop|furniture furnishings|ago earlier before previously formerly past|rise elevation hill|lullaby cradle|tremble quiver shake".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
   const PHRASE = new Map(); ("go on=continue|carry on=continue|keep on=continue|in the end=finally eventually|at last=finally|at length=finally|in fact=actually indeed|of course=naturally certainly|at once=immediately|right away=immediately|straight away=immediately|" +
     "give up=abandon renounce|give in=yield|find out=discover learn|come back=return|go back=return|give back=return|look for=seek search|look at=watch regard|take place=happen occur|get up=rise|stand up=rise|as well=also|no longer=anymore|any more=anymore|" +
     "no one=nobody person|a lot=many much|lots of=many much|a few=some several|all of a sudden=suddenly|all at once=suddenly|right now=now|set off=leave depart|go away=leave depart|go out=leave exit|go in=enter|come in=enter|go up=rise climb|go down=descend|" +
@@ -76,6 +76,7 @@
   // unhappy is not happy, careless not careful
   const no = (w) => (/^(?:un(?!i|d[eo]r|til|cle)|dis(?!c|t|h|k)|non)[a-z]{4}/.test(w) ? 1 : 0) + (/less(?:ly|ness)?$/.test(w) && w.length > 6 ? 1 : 0);
   function slip(a, b) {   // one letter added, dropped, changed or two swapped; two such in a long word
+    if (a.length === 4 && b.length === 4) { const i = [0, 1, 2, 3].filter((x) => a[x] !== b[x]); return i.length === 2 && i[1] === i[0] + 1 && a[i[0]] === b[i[1]] && a[i[1]] === b[i[0]]; }   // haed
     const max = b.length >= 9 ? 2 : 1; if (a.length < 4 || b.length < 5 || a[0] !== b[0] || Math.abs(a.length - b.length) > max) return false;
     const d = [...Array(a.length + 1)].map((_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
     for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
@@ -90,7 +91,7 @@
     for (const m of strip(text).match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []) {
       const w = m.toLowerCase(), k = w.indexOf("'");
       if (CONTR[w]) out.push([m, CONTR[w]]); else if (/n't$/.test(w)) out.push([m, [w.slice(0, -3), "not"]]);
-      else if (k > 0) { const t = w.slice(k); out.push([m, t === "'s" ? [w.slice(0, k)] : TAIL[t] ? [w.slice(0, k), TAIL[t]] : [w.slice(0, k), w.slice(k + 1)]]); }
+      else if (k > 0) { const t = w.slice(k); out.push([m, t === "'s" ? (/^(?:he|she|it|that|there|here|who|what|where|how)$/.test(w.slice(0, k)) ? [w.slice(0, k), "be", "have"] : [w.slice(0, k)]) : TAIL[t] ? [w.slice(0, k), TAIL[t]] : [w.slice(0, k), w.slice(k + 1)]]); }
       else out.push([m, [w]]);
     }
     for (const m of strip(text).match(/[A-Za-z]{2,}-[A-Za-z]{2,}(?![A-Za-z-])/g) || []) out.push([m, [m.toLowerCase().replace("-", "")]]);   // make-up is makeup
@@ -111,7 +112,7 @@
   const ADV = /^(?:just|too|also|only|very|still|about|most|more|so|then|now|here|there|again|even|once)$/;   // an adverb's own sense however far down the list
   function senseWords(g) {
     const out = new Map(); let n = 0; const put = (w, free) => out.set(w, out.get(w) || free);
-    for (const sense of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\b[a-z]+-(?=[a-z]+(?:ed|en)\b)/g, "").split(/;/)) {
+    for (const sense of strip(g).toLowerCase().replace(/\b(?:just |might |may )*as well(?: as)?\b/g, (x) => (/^as well$/.test(x) ? "also" : " ")).replace(/(^|[;,]\s*)well(?=,)/g, "$1").replace(/\([^)]*\)/g, " ").replace(/\b[a-z]+-(?=[a-z]+(?:ed|en)\b)/g, "").split(/;/)) {
       for (const m of sense.match(/(?:^|[\s,])[a-z]{2,}-[a-z]{2,}(?=\s*(?:$|[,/]))/g) || []) put(m.replace(/[^a-z]/g, ""), true);
       const any = /^\s*(?:any|every|used|expresses|referring|initialism|abbreviation)\b/.test(sense), bits = sense.split(/[,/:]|\bor\b/);
       for (let part of any ? bits.slice(0, 1) : bits) {
@@ -125,26 +126,27 @@
     }
     return out;
   }
-  const APART = new Set(["plant animal", "plants animal", "plant animals", "plants animals"]);   // listed as near words, but one is no answer for the other
+  const APART = new Set(["plant animal", "plants animal", "plant animals", "plants animals", "good familiar", "say converse", "good well"]);   // listed as near words, but one is no answer for the other
   function CartaCheck(en) {
     const syn = (en && en.s) || {}, has = (w) => Object.prototype.hasOwnProperty.call(syn, w), vocab = new Set(((en && en.v) || "").split(" "));
     const real = (w) => { for (const f of forms(w)) if (has(f) || vocab.has(f)) return true; return false; };
     const synMemo = new Map(), plain = (w) => (/[a-z]{3}ness$/.test(w) ? [w.replace(/iness$/, "y").replace(/ness$/, "")] : []), syns = (w) => { let s = synMemo.get(w); if (!s) { s = new Set(); for (const f of [...forms(w), ...plain(w)]) if (has(f)) for (const x of syn[f].split(" ")) s.add(x); synMemo.set(w, s); } return s; };
     const wide = (w) => (syn[w] || "").split(" ").length > 14;   // go, run, make: a word of many meanings has synonyms for each, so both must name the other
-    function same(u, g, adj, loose, free) {
+    function same(u, g, adj, loose, free, noun) {
       const U = forms(u), G = forms(g); for (const x of U) if (G.has(x)) return true;
       if (adj) for (const x of compared(u)) if (G.has(x)) return true;
       if (u.length >= 5 && g.length >= 4 || g.length >= 5 && u.length >= 4) { const a = root(u), b = root(g); if (a.length >= 4 && a === b && no(u) === no(g)) return true; }
       if (ALIKE[g] && [...U].some((x) => ALIKE[g].has(x))) return true;
       if (SMALL.has(u) || SMALL.has(g)) return false;
-      if (free !== false && !(APART.has(u + " " + g) || APART.has(g + " " + u))) {
+      if (noun && /^(?:say|says|said|saying|went|did|done|got|made|took|came|gave)$/.test(u)) return false;   // "state" is said, but the state (Land) isn't
+      if (free !== false && ![...U].some((x) => [...G].some((y) => APART.has(x + " " + y) || APART.has(y + " " + x)))) {
         const A = syns(g), B = syns(u), a = [...U].some((x) => A.has(x)), b = [...G].some((x) => B.has(x));
         if (a && b || (a || b) && free !== "both" && ![...U, ...G].some(wide)) return true;   // "both": each must name the other
       }
-      return !!loose && slip(u, g) && !real(u);
+      return !!loose && !(u.length === 4 ? has(u) || vocab.has(u) || IRR[u] : real(u)) && [...U].some((x) => slip(x, g));   // recieved
     }
     const find = (it, toks, loose) => {
-      for (const [g, free] of it.words) for (const t of toks) for (const u of t[1]) if (same(u, g, it.adj, loose, free)) return t[0];
+      for (const [g, free] of it.words) for (const t of toks) for (const u of t[1]) if (same(u, g, it.adj, loose, free, it.noun)) return t[0];
       if (it.cog) { const c = strip(it.cog).toLowerCase(); for (const t of toks) for (const u of t[1]) if (same(u, c, it.adj, loose)) return t[0]; }
       return null;
     };
@@ -154,7 +156,7 @@
         it.words = new Map(); for (const g of it.senses) for (const [w, free] of senseWords(g)) it.words.set(w, it.words.get(w) || free); if (!it.words.size) continue;
         let hit = find(it, mine, true); const told = !hit && theirs && find(it, theirs, false);
         // or you put it by another word for the one the translation uses
-        if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false, "both")) { hit = t[0]; break; }
+        if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false, "both", it.noun)) { hit = t[0]; break; }
         if (hit) { r.got.push(it.id); r.mine.add(hit.toLowerCase()); } else if (theirs && !told) r.open.push(it.id); else r.missed.push(it.id);
       }
       return r;

@@ -33,7 +33,7 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 
 - **Radius is time** from a family's oldest ancestor, on a log scale. **Neighbours are relations**: inside the region
   of its branch, a family stands by the ones it shares words with, then by those that mean something alike; small
-  families gather round the big one they have most to do with. The build prints how many neighbours are kin.
+  families gather round the big one they have most to do with, and the outermost take the free seats, so each group fills its circle. The build prints how many neighbours are kin.
 - **A family goes by a word you know**, with its oldest form small beneath: *water* over *wed-*. The word is one of the
   family's own, chosen by how common it is and how close to the root's meaning (`build-map-names.js`), in the first of
   the languages shown that has one.
@@ -61,7 +61,9 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
   ending that is a word in disguise (*-cracy*, *-graph*) passes the line on to that word, and a prefix that means
   something (*hydro-*) stays in the family it came from.
 - An inflected form (*paid*, *men*) stands with its word, even where the dictionary's line for the form stops short.
-- What the map infers from a descendant's entry gives way to what an entry says of itself. Where the dictionary says nobody
+- What the map infers from a descendant's entry gives way to what an entry says of itself; a page that says its origin is unknown takes only a source
+  its own text names, and that as "perhaps". Where a page tells an ancestor's parts (*from Arabic سُعُودِيّ, from سُعُود + …*), those are its source.
+  A Latin case form (*cōnsuētūdinem*) is its word. Where the dictionary says nobody
   knows (*donkey*), the word heads its own family; where it says perhaps, the card says so, at the step the doubt is about.
 - What stands for a spelling is its everyday word (*Canada* the country, *saw* the past of *see*): the page with most made from it and most
   senses, whatever its capitals; families and Search go by the same choice (`chief` in `build-map-index.js`). A long list of places or
@@ -102,7 +104,8 @@ rule from the dictionary's IPA, with one fixed hint per foreign sound.
 ## Search and Saved
 
 Search is words only, inflected forms understood; the living languages rank above Latin. The word itself comes first, then what it is a form of, so *schon* finds *schon* before *schonen*. A form of a common word comes before
-a rare word so spelled (*made* of *make*), a common word before a rare one that is only spelled like its form (*mouse* for *mice*), and endings can be
+a rare word so spelled (*made* of *make*), a common word before a rare one that is only spelled like its form (*mouse* for *mice*), a spelling far commoner in French or German than in English is looked up there first (*suis*, *wurde*),
+a shortened form finds what it is short for (*we're*), a hyphen or a space makes no difference, and endings can be
 looked up (*-ment*). Opening a result
 swaps the page for the map and leaves it as a strip at the foot; the other results stay marked. Saved holds
 words, excerpts, words being learned, and Settings (slang layer, reading speed, reset a level, updates, sync).

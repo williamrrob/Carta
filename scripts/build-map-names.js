@@ -56,6 +56,8 @@ const terms = (s) => (String(s || "").toLowerCase().match(/\p{L}+/gu) || []).fil
 // words that hold sentences together: a family goes by one only if that is what its root means
 const LITTLE = new Set("inter at by of to in on up as or if so an the and but not no nor for from with than then that this these those there here he she it we you they me my his her him its our your their be is are was were am been do does did have has had will would can could may might shall should must about after again all also any because before between both each few into just more most much now only other over own same some such through too under until very while one off out down get got upon let yet per via le la un une et de du des les au en sur par pour que qui ne pas der die das und zu von mit auf".split(" "));
 const NAME = /\b(?:given name|surname|nickname|diminutive of the|(?:a|the) (?:federal )?(?:state|city|town|municipality|village|river|country|district|canton) (?:in|of)\b)/i;
+// lower-case words whose count is mostly somebody's name (checked by eye)
+const given = new Set("harry terry august holly louis cole mary robin marceline isabelle ben ken ray jack frank".split(" "));
 const out = [], used = new Set();
 for (const f of fams) {
   // what the family is about: the root's own gloss, else its nearest glossed old forms'
@@ -79,6 +81,8 @@ for (const f of fams) {
     if (/\.$/.test(w) || (w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase())) s -= 2;   // Dr., NATO
     if (d.o && !named) s -= 1.5;                                                    // shares its spelling with a commoner word: its count is mostly the other's
     if (l === 0 && !named && hit < 0.5 && alsoName.has(w) && z < 4 && (kids[i] || []).length < 12) s -= 1.6;
+    if (l < 2 && !said.has(w) && given.has(w)) s -= 2.5;
+    if (l === 1 && !z) s -= 1.5;                                        // chorévêque: no French you'd meet
     if (l === 0 && !named && far(i)) s -= 1;
     if (w.length < 3 && !named) s -= 1.5;                                // id: mostly the abbreviation
     if (fold(i)) s -= 1.5;

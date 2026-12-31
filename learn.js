@@ -338,12 +338,12 @@
       const i = idOf(y); if (!(i >= 0)) continue;
       const L = d.lex[i]; if (!L || !L[1] || L[7] & 9 || SKIP_POS.test(L[2] || "") || L[3] >= CHECK_MAX_Z) continue;
       let it = by.get(L[0]);
-      if (!it) { if (helping(q, k, L)) continue; it = { id: L[0], L, senses: [L[1]], cog: L[5] === 1 ? L[4] : "", adj: /adj|adv/.test(L[2] || "") }; by.set(L[0], it); items.push(it); }
+      if (!it) { if (helping(q, k, L)) continue; it = { id: L[0], L, senses: [L[1]], cog: L[5] === 1 ? L[4] : "", adj: /adj|adv/.test(L[2] || ""), noun: /^noun$/.test(L[2] || "") }; by.set(L[0], it); items.push(it); }
       at[i] = L[0];
       if (sep[k] != null) it.senses.push(d.lex[sep[k]][1] || "");   // weh (in "tut … weh"): "hurt" counts
       if (phr[k]) it.senses.push(phr[k].g);   // il y avait: "there was" counts for all three
       // the same spelling with another origin, and the other word it could be (lit: "bed" or "reads")
-      for (const j of homsOf(i).concat(Array.isArray(y) && y[3] != null ? [y[3]] : [])) { const A = d.lex[j]; if (A && A[1]) { it.senses.push(A[1]); if (/adj|adv/.test(A[2] || "")) it.adj = true; } }
+      for (const j of homsOf(i).concat(Array.isArray(y) && y[3] != null ? [y[3]] : [])) { const A = d.lex[j]; if (A && A[1]) { it.senses.push(A[1]); if (/adj|adv/.test(A[2] || "")) it.adj = true; if (/verb|intj/.test(A[2] || "")) it.noun = false; } }
     }
     const r = checker.judge(items, text, q.en || q.mt || ""), got = new Set(r.got), missed = new Set(r.missed), res = {};
     for (const i in at) if (got.has(at[i])) res[i] = true; else if (missed.has(at[i])) res[i] = false; else res[i] = null;
@@ -469,10 +469,13 @@
   }
   // English you went on mending after Check is the English that is kept with it
   function mend() { const x = st.fin && st.tx && st.tx[st.tx.length - 1]; if (x && st.cur && x.t === st.cur.t && (st.draft || "").trim() && x.you !== st.draft) { x.you = st.draft; x.m = Date.now(); } }
+  // the paragraph on screen is behind you, unless the story has been begun again since it came up
+  const stale = (c) => !!(c && c.wk && c.at && ((st.wr || {})[c.wk] || 0) > c.at);
+  function past(c) { if (c.wk && !stale(c)) { st.wp = st.wp || {}; st.wp[c.wk] = Math.max(st.wp[c.wk] || 0, c.wi + 1); } }
   // leaving an excerpt you haven't finished: it waits with your English (a paragraph of a work at its place, any other at the head of the queue)
   function park() {
     const c = st.cur; if (!c || !c.t) return; mend(); const mine = { dr: st.draft || "", tp: st.tap || [] };
-    if (c.wk) { st.wp = st.wp || {}; if (st.fin) { st.wp[c.wk] = Math.max(st.wp[c.wk] || 0, c.wi + 1); if (st.wd) delete st.wd[c.wk]; } else if (mine.dr || mine.tp.length) (st.wd = st.wd || {})[c.wk] = Object.assign({ i: c.wi }, mine); }
+    if (c.wk) { if (st.fin) { past(c); if (st.wd) delete st.wd[c.wk]; } else if (mine.dr || mine.tp.length) (st.wd = st.wd || {})[c.wk] = Object.assign({ i: c.wi, at: c.at || 0 }, mine); }
     else if (st.fin) st.seen[keyOf(c)] = 1;
     else if (mine.dr || mine.tp.length) (st.queue = st.queue || []).unshift(Object.assign({}, c, mine));
     st.cur = null; st.draft = ""; st.tap = []; st.checked = null; st.fin = 0;
@@ -492,6 +495,7 @@
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
     checked = null; tapped = null; tappedHere = new Set(st.cur && st.tap || []);   // what you looked up or missed here still counts as that
+    if (st.cur && stale(st.cur)) { if (st.wd) delete st.wd[st.cur.wk]; st.cur = null; st.draft = ""; st.tap = []; st.checked = null; st.fin = 0; save(); }   // begun again elsewhere: from the top
     if (st.cur && st.cur.t && !/^\s*Translation\s*:/.test(st.cur.t)) { cur = st.cur; render(); } else next();
   }
   async function next(commit) {
@@ -508,7 +512,7 @@
     }
     // skipped: it won't come round again, but nothing is learned from it: no word counts as read
     // done with before the wait below: closed meanwhile, it doesn't come back to be counted again; and a sync landing reads what's stored
-    if (commit && cur) { mend(); st.seen[keyOf(cur)] = 1; if (cur.wk) { st.wp = st.wp || {}; st.wp[cur.wk] = Math.max(st.wp[cur.wk] || 0, cur.wi + 1); } st.cur = null; st.draft = ""; st.tap = []; st.checked = null; st.fin = 0; save(); }
+    if (commit && cur) { mend(); st.seen[keyOf(cur)] = 1; past(cur); st.cur = null; st.draft = ""; st.tap = []; st.checked = null; st.fin = 0; save(); }
     const note = (t, again) => { scroll.innerHTML = ""; page.classList.remove("ln-holed"); const b = el("div", "block"); b.append(header(false), el("p", "note", t)); if (again) b.append(button("btn", "Try again", () => next())); scroll.appendChild(b); };
     const turn = ++turns; waiting("Finding an excerpt…", () => next());
     // an example queued from a word card comes first
@@ -519,7 +523,9 @@
       try { list = await works(lc, W.slug); } catch (e) { if (turn === turns && view === "tr") note("Couldn’t load the story. Are you online?", true); return; }
       if (turn !== turns || view !== "tr") return;
       st.wp = st.wp || {};
-      q = workPara(W.slug, list, W.id, st.wp[key] || 0);
+      // English you left half-written comes back with its paragraph, even if another device has read on since
+      const d = st.wd && st.wd[key], back = d && (d.dr || "").trim() && d.i < (st.wp[key] || 0) && (!d.at || ((st.wr || {})[key] || 0) <= d.at);
+      q = workPara(W.slug, list, W.id, back ? d.i : st.wp[key] || 0); if (q) q.at = Date.now();
       if (!q) { st.work = null; st.wm = Date.now(); openWork = null; st.cur = null; save(); return shelf(lc, (WORKS[lc] || []).find((x) => x.slug === W.slug)); }
     }
     if (!q && st.queue && st.queue.length) q = st.queue.shift();

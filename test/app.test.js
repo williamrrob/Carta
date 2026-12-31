@@ -110,7 +110,7 @@ T.search = async (p) => {
   await p.waitForFunction(() => /result/.test(document.querySelector(".count").textContent)); const first = await p.textContent(".list .res >> nth=0"); assert(/^hospital(English|ity)/.test(first), "first for hospit: " + first);
   await p.fill(".q input", "gewesen"); await p.waitForFunction(() => /is a form of it/.test(document.querySelector(".list").textContent)); assert((await p.textContent(".list")).includes("sein"));
   // marks round a word, joined letters, an elided article; a common word's own form comes before a rarer namesake; other scripts ask for no missing file
-  for (const [q, want] of [["water!", /^water/], ["\u201cwater\u201d", /^water/], ["\ufb01sh", /^fish/], ["l'amour", /^amour/], ["leapt", /^leap/], ["biggest", /^big(?!g)/], ["m'appelle", /^appel/], ["lorsqu'il", /^(?:il|lorsque)/], ["\u6c34", null], ["\ud83d\ude00", null]]) {
+  for (const [q, want] of [["water!", /^water/], ["\u201cwater\u201d", /^water/], ["\ufb01sh", /^fish/], ["l'amour", /^amour/], ["leapt", /^leap/], ["biggest", /^big(?!g)/], ["m'appelle", /^appel/], ["lorsqu'il", /^(?:il|lorsque)/], ["we're", /^we/], ["'tis", /^it/], ["w/o", /^without/], ["been", /^be(?!e)/], ["suis", /^être/], ["ging", /^gehen/], ["wurde", /^werden/], ["Wässer", /^Wasser/], ["chevaux", /^cheval/], ["mothers-in-law", /^mother-in-law/], ["good bye", /^good-?bye/], ["ice-cream", /^ice cream/], ["chat", /^chat/], ["main", /^main/], ["\u6c34", null], ["\ud83d\ude00", null]]) {
     await p.fill(".q input", q); await p.waitForTimeout(700); const t = await p.locator(".list .res").count() ? await p.textContent(".list .res >> nth=0") : ""; if (want) assert.match(t, want, q); }
   for (const [q, base] of [["mice", "mouse"], ["feet", "foot"], ["caught", "catch"], ["children", "child"]]) { await p.fill(".q input", q); await p.waitForFunction((b) => [...document.querySelectorAll(".list .res .res-w")].some((x) => x.textContent === b), base); }
   await p.fill(".q input", "zzqxv"); await p.waitForFunction(() => /Nothing by that spelling/.test(document.querySelector(".count").textContent));
@@ -149,6 +149,18 @@ T.drafts = async (p) => {
   await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.strictEqual(await p.textContent(".ln-ex"), ex); assert.strictEqual(await p.inputValue(".ln-you"), "Half of it", "and so does the excerpt");
   const q = await p.evaluate(async () => { const b = await (await fetch("reader/de/q/2.json")).json(); CartaLearn.queue("de", b[7]); CartaLearn.open("de"); return b[7].t; });
   await p.waitForFunction((t) => (document.querySelector(".ln-ex") || {}).textContent === t, q); assert((await st()).queue.some((x) => x.dr === "Half of it"), "the one you were on waits its turn"); await p.click(".phead .close");
+};
+// a story on two devices: begun again on one it isn't pushed on by the other; and English left half-written comes back with its paragraph
+T.story = async (p) => {
+  const st = () => p.evaluate(() => JSON.parse(localStorage["carta.read.de"])), other = (f, x) => p.evaluate(([f, x]) => { const s = JSON.parse(localStorage["carta.read.de"]); new Function("s", "x", f)(s, x); localStorage["carta.read.de"] = JSON.stringify(s); window.dispatchEvent(new Event("carta-sync")); }, [f, x]);
+  const story = async () => { await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=5"); };
+  await goTo(p, "Learn"); await story(); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); const key = (await st()).cur.wk;
+  for (let k = 2; k < 4; k++) { await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction((k) => new RegExp(k + " of").test((document.querySelector(".ln-src") || {}).textContent), k); }
+  await p.fill(".ln-you", "Half of three"); await p.waitForTimeout(400); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); await p.click(".phead .close");   // elsewhere meanwhile, so the paragraph waits
+  await other("s.wp[x] = 4", key); await story(); await p.waitForFunction(() => /3 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual(await p.inputValue(".ln-you"), "Half of three", "your English comes back with its paragraph");
+  await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction(() => /5 of/.test((document.querySelector(".ln-src") || {}).textContent));   // then on from where the other device got to
+  await other("s.wp[x] = 0; (s.wr = s.wr || {})[x] = Date.now() + 5", key); await p.waitForTimeout(800); await p.click(".ln-skip"); await p.waitForFunction(() => /1 of/.test((document.querySelector(".ln-src") || {}).textContent)); assert.strictEqual((await st()).wp[key], 0, "begun again there, begun again here");
 };
 // a new level keeps what you were writing; a device with no room left says so and forgets nothing while Carta is open
 T.room = async (p) => {

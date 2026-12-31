@@ -300,6 +300,7 @@
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const ctr = [cam.x + (insets.right - insets.left) / 2 / cam.s, cam.y + (insets.bottom - insets.top) / 2 / cam.s];
     const attr = (P, name, b, n, type, norm) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(P.a[name]); gl.vertexAttribPointer(P.a[name], n, type || gl.FLOAT, !!norm, 0, 0); };
+    for (let k = 0; k < 8; k++) gl.disableVertexAttribArray(k);   // the last frame's may have been a word's own, let go since
     // edges
     const lines = (P) => { gl.useProgram(P.p); gl.uniform2f(P.u.ctr, ctr[0], ctr[1]); gl.uniform1f(P.u.s, cam.s); gl.uniform2f(P.u.res, W, H); gl.uniform3f(P.u.oc, ...INK3); };
     lines(P_LN);

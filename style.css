@@ -65,7 +65,7 @@ p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: no
 .map-msg.no, .map-ready .map-msg, :is(.map-failed, .map-nogl) .map-msg { display: none; } :is(.map-failed, .map-nogl) .map-msg.no { display: block; }
 .app { position: fixed; inset: 0; pointer-events: none; }
 .app > * { pointer-events: auto; }
-.langs { position: fixed; z-index: 2; left: 16px; right: 78px; top: calc(var(--sat) + 14px); display: flex; justify-content: space-between; border-bottom: var(--hair); }
+.langs { text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper), 0 0 6px var(--paper); position: fixed; z-index: 2; left: 16px; right: 78px; top: calc(var(--sat) + 14px); display: flex; justify-content: space-between; border-bottom: var(--hair); }
 .lang { min-height: 40px; padding: 0 2px; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 6px var(--paper); }
 .lang[aria-pressed="false"] { text-decoration: line-through; color: var(--muted); }
 .rose { position: fixed; z-index: 2; right: 12px; top: calc(var(--sat) + 8px); width: 54px; height: 54px; }

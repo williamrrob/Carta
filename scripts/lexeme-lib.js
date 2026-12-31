@@ -129,7 +129,8 @@ function relations(rec) {
   const L = rec.l;
   const TONGUE = /^(?:(?:Low|High|Middle|Old|Upper|Central|East|West|North|South|Swiss|Austrian|Vulgar|Late|Medieval|Classical|New|Ecclesiastical|Ancient|Modern)\s+)+(?:German|Latin|French|English|Dutch|Norse|Greek|Italian|Franconian|Saxon|Frisian)$|^(?:Bavarian|Alemannic|Swabian|Rotwelsch|Yiddish)$/;
   const add = (from, to, k, src, inferred) => {
-    if (to && to.c === L && /^(?:en|fr|de)$/.test(L) && /[āēīōū]/.test(to.t) && rec.x && new RegExp("Latin (?:\\w+ )?" + to.t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u").test(rec.x)) to.c = "la";   // "From Latin alphabēticus + -al", its parts tagged as English
+    if (to && to.c === L && /^(?:en|fr|de)$/.test(L) && /[āēīōū]/.test(to.t) && rec.x && new RegExp("Latin (?:\\w+ )?" + to.t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u").test(rec.x)) to.c = "la";
+    if (to && to.c === L && /^(?:it|es|pt|fro|frm|en|fr|de)$/.test(L) && rec.x && /^\p{L}{4,}$/u.test(to.t)) { const at = rec.x.split(to.t); if (at.length === 2 && /\bLatin $/.test(at[0]) && !/^\p{L}/u.test(at[1]) && !new RegExp("\\bfrom (?:\\w+ )?Latin $").test(at[0])) to.c = "la"; }   // "From dis- + Latin astrum"   // "From Latin alphabēticus + -al", its parts tagged as English
     if (to && !junk(to.t) && !(TONGUE.test(String(to.d || to.t)) && to.c !== "en")) out.push({ from, to, k, src, inferred: !!inferred }); };
   // walk one ety group set for `owner` (null = the record)
   const walkEty = (owner, groups, defLang, depth) => {
@@ -154,6 +155,7 @@ function relations(rec) {
   // "American English. First recorded … probably a variant of Middle English hey": the first source, though a sentence stands before it
   const said1 = (tp) => { const w = cited(String((tp.a || [])[3] || (tp.a || [])[2] || "")), at = rec.x && w ? rec.x.indexOf(w) : -1; return at > 0 && !out.length && !/\b(?:unknown|uncertain|obscure|unclear|disputed)\b/i.test(rec.x.split(/\.(?:\s|$)/)[0]) && /\b(?:from|variant of|alteration of|variation of|borrowing of) (?:an? |the )?(?:[A-Z][\p{L}-]+ ){1,3}$/u.test(rec.x.slice(0, at)); };
   const instead = (a, b) => { const p = rec.x.indexOf(cited(a.d || a.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(b.d || b.t), p + 1); return q > 0 && q - p < 260 && /\b(?:instead|alternatively|or else|or (?:possibly|perhaps|directly|less likely|more likely)) (?:\w+ )?(?:\w+ )?from (?:an? |the )?(?:[A-Z][\p{L}-]+ ){1,3}\*?$/u.test(rec.x.slice(p, q)); };
+  const orFrom = (a, b) => { const p = rec.x.indexOf(cited(a.d || a.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(b.d || b.t), p + 1); return q > 0 && q - p < 200 && /\bor (?:\w+ )?from (?:an? |the )?(?:[A-Z][\p{L}-]+ ){1,3}\*?$/u.test(rec.x.slice(p, q)); };
   let dead = false, tree = false;
   for (const tp of rec.et || []) {
     const afterTree = tree; tree = !!tp.tree;
@@ -194,7 +196,7 @@ function relations(rec) {
       if (isAff) lastAff = ref;
       if (cur !== self && rec.x) { const p = rec.x.indexOf(cited(cur.d || cur.t)), q = p < 0 ? -1 : rec.x.indexOf(cited(ref.d || ref.t), p + 1); if (q > 0 && /[\p{L}]-\s*(?:\([^()]*\)\s*)?\(from [^()]*$/u.test(rec.x.slice(p, q))) continue; }   // the same where the prefix is only named, not linked
       if (!tp.j && cur !== self && rec.x && instead(cur, ref)) { add(child, ref, "der", "tpl", child !== null); continue; }
-      if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); if (tp.j === "+" && !isAff) plus = ref; continue; }
+      if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); if (tp.j === "+" && !isAff) plus = ref; else if (tp.j === "&" && !isAff && cur !== self && rec.x && orFrom(cur, ref)) cur = curRef = ref; continue; }   // "from saray or from serrāculum, from serāre": serāre is behind the second
       if (plus) { if (!isAff) { add(plus, ref, CHAIN[n], "tpl", true); plus = ref; } continue; }   // contrā + rotulus, rotula: the line goes on from the last part
       // an affix is a part of the form before it, never the next step back: "from A + -is, from B"
       // is A ← B, so the line stays on A
@@ -214,6 +216,9 @@ function relations(rec) {
       continue;
     }
     if (PARTS.has(n)) {
+      // "from Arabic سُعُودِيّ, from سُعُود + ـِيّ": what the step before is made of
+      if (a[0] !== L && cur !== self && !dead && cur.c === a[0] && tp.j !== "." && tp.j !== "~") { const ps = markAffixes(n, a.slice(1).map((v) => etyTerm(v, a[0]))).filter((x) => !junk(x.t)); const w0 = ps.find((x) => !/^\*?[-ـ]|[-ـ]$/.test(x.t)), p0 = rec.x ? rec.x.indexOf(cited(cur.d || cur.t)) : -1, p1 = p0 < 0 || !w0 ? -1 : rec.x.indexOf(cited(w0.alt || w0.t), p0 + 1);
+        if (ps.filter((x) => !/^\*?[-ـ]|[-ـ]$/.test(x.t)).length === 1 && p1 > 0 && p1 - p0 < 140 && !/participle|supine|infinitive|\bsee\b|\. /.test(rec.x.slice(p0, p1))) for (const x of ps) { const ref = { c: x.c, t: x.t }; if (x.g) ref.g = x.g; if (x.id) ref.id = x.id; add(cur, ref, "part", "tpl", true); } continue; }
       if (a[0] !== L) continue;
       const parts = markAffixes(n, a.slice(1).map((v) => etyTerm(v, L))).filter((x) => !junk(x.t));   // marked first: "suffix||*raz" leaves the base out, and *-raz is still an ending
       for (const x of parts) { const ref = { c: x.c, t: x.t }; if (x.g) ref.g = x.g; if (x.id) ref.id = x.id; add(self, ref, "part", "tpl"); }
