@@ -131,12 +131,20 @@ const ekind = (u) => (KCODE[u[1]] ?? 2) | (u[3] === "d" ? 8 : 0) | (u[3] === "r"
 const parent = new Int32Array(N).fill(-1);
 const treeKind = new Uint8Array(N).fill(7);
 const cross = [], crossKind = [], against = new Uint8Array(N);
+const weak = new Uint8Array(N), others = new Map(); let loops = 0, reseated = 0;   // weak: how far its source is only implied; others: the sources that didn't become the parent
 let backwards = 0, affixRoots = 0, onlyEnding = 0;
 const ending = (k) => /^\*?[-‐]/.test((recs.get(k).t || "").trim());
 // the consonants of a reconstruction, in order: *h₂eltós is visibly built on *h₂el-, *kl̥h₁rós on *kelh₁-
 const bones = (t) => String(t).replace(/\([^)]*\)/g, "").normalize("NFD").replace(/([kgKG])\u0301/g, "$1^").replace(/[\u0300-\u036f*\-‐]/g, "").replace(/#\d+$/, "").replace(/u/g, "w").replace(/i/g, "y").replace(/[aeoə]/gi, "");
 const builtOn = (word, root) => { const r = bones(root); return r.length > 1 && bones(word).startsWith(r); };
 let builtOnRoot = 0;
+// An ending that is a word in disguise (-dō "put", -φάγος "eater", -graphie) carries the meaning of what it ends, unlike -tiō
+// or -os: its line leads to a full word or a root. It keeps its place in that family, and words made with it belong there.
+const disguised = new Map(), full = (k, n = 0) => {
+  if (!ending(k)) return true; if (disguised.has(k)) return disguised.get(k); disguised.set(k, false); if (n > 12) return false;
+  const v = (recs.get(k).up || []).some((u) => idx.has(u[0]) && u[1] !== "aff" && u[3] !== "i" && full(u[0], n + 1)); disguised.set(k, v); return v;
+};
+const prefix = (k) => /[-‐]$/.test((recs.get(k).t || "").trim()) && recs.get(k).l !== "Proto-Indo-European";
 for (let i = 0; i < N; i++) {
   // a source is not younger than what came from it, with one exception: languages borrow from their contemporaries and
   // Latin and Arabic were written for centuries, so a borrowing the word's own entry (or its source's) states stands
@@ -152,16 +160,17 @@ for (let i = 0; i < N; i++) {
   // A prefix or combining form that means something (hydro-) keeps its place in its family, except a Proto-Indo-European
   // root, whose hyphen only says it is one: roots built on roots would run half the language together.
   const t = recs.get(keys[i]).t || "";
-  if (ending(keys[i]) || (recs.get(keys[i]).l === "Proto-Indo-European" && /[-‐]$/.test(t.trim()))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
+  if ((ending(keys[i]) && !full(keys[i])) || (recs.get(keys[i]).l === "Proto-Indo-European" && /[-‐]$/.test(t.trim()))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } affixRoots++; continue; }
   if (!up.length) continue;
   // nor does a word come from its ending: with nothing else known of it, it stands alone, linked to the ending
-  if (up.every((u) => ending(u[0]))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } onlyEnding++; continue; }
+  if (up.every((u) => ending(u[0]) && !full(u[0]))) { for (const u of up) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); } onlyEnding++; continue; }
   // the nearest source stands as the parent: a root named only as the far end of the line comes after it
-  let best = 0; const far = (u) => (ending(u[0]) ? 50 : 0) + (KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
+  let best = 0; const affix = ending(keys[i]) || prefix(keys[i]);
+  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0);
   for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
   against[i] = later(up[best]) ? 1 : 0;
-  parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]);
-  for (let j = 0; j < up.length; j++) if (j !== best) { cross.push(i, idx.get(up[j][0])); crossKind.push(ekind(up[j])); }
+  parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]); weak[i] = up[best][3] === "i" ? 2 : treeKind[i] & 24 ? 1 : 0;
+  if (up.length > 1) others.set(i, up.filter((u, j) => j !== best).sort((a, b) => far(a) - far(b)));
 }
 for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a parent (a node whose line
   // merely runs into a loop keeps its own); within the loop, cut an edge from a Descendants tree or an
@@ -170,13 +179,53 @@ for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a p
   while (x >= 0) {
     if (x === i) {
       const loop = [i]; for (let y = parent[i]; y !== i; y = parent[y]) loop.push(y);
-      const cut = loop.find((y) => treeKind[y] & 24) ?? loop.find((y) => against[y]) ?? i;
-      cross.push(cut, parent[cut]); crossKind.push(treeKind[cut]); parent[cut] = -1; treeKind[cut] = 7; break;
+      // which word gives way: one whose source is only implied, then one placed by a list of descendants, then one against
+      // the dates; between equals, one that names another source which doesn't lead back here, else one without a text
+      const free = (y) => (others.get(y) || []).findIndex((u) => { if ((ending(u[0]) && !full(u[0])) || u[1] === "cmp") return false; for (let z = idx.get(u[0]), n = 0; z >= 0 && n < 200; z = parent[z], n++) if (z === y) return false; return true; });
+      const tier = [(y) => weak[y] === 2, (y) => weak[y], (y) => against[y], () => true].map((f) => loop.filter(f)).find((l) => l.length);
+      const cut = tier.find((y) => free(y) >= 0) ?? tier.find((y) => !recs.get(keys[y]).x) ?? tier[0], rest = others.get(cut) || [];
+      const j = free(cut), was = parent[cut], wasKind = treeKind[cut]; loops++;
+      if (j >= 0) { const u = rest.splice(j, 1)[0]; parent[cut] = idx.get(u[0]); treeKind[cut] = ekind(u); weak[cut] = u[3] === "i" ? 2 : treeKind[cut] & 24 ? 1 : 0; reseated++; } else { parent[cut] = -1; treeKind[cut] = 7; weak[cut] = 0; }
+      cross.push(cut, was); crossKind.push(wasKind); break;
     }
     if (seen.has(x)) break;
     seen.add(x); x = parent[x];
   }
 }
+for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[0])); crossKind.push(ekind(u)); }
+// ---- lines that stop short ---------------------------------------------------------------------------
+// Often the last form on a line has no entry, or one that says nothing of its history, while the words that come from it do say where
+// it came from. (a) The next step back their texts name after it, the one most of them name; (b) failing that, for a form
+// with no text at all: the older forms of the word its descendant is built on (Middle French national, beside English
+// nation + -al, stands under Old French nacion). An entry that calls its word's origin unknown is taken at its word.
+{
+  const line = (i) => { const l = [i]; for (let x = parent[i], n = 0; x >= 0 && n < 200; x = parent[x], n++) l.push(x); return l; };
+  const OPEN = /\b(?:unknown|uncertain|obscure|unclear|disputed|imitative|onomatop)/i, stated = (i) => recs.get(keys[i]).x || "";
+  let extended = 0, borrowedFrom = 0; const seen = new Set();
+  for (let round = 0; round < 4; round++) {
+    const votes = new Map(); const vote = (t, c, w) => { let m = votes.get(t); if (!m) votes.set(t, (m = new Map())); m.set(c, (m.get(c) || 0) + w); };
+    for (let i = 0; i < N; i++) {
+      const r = recs.get(keys[i]), l = line(i), t = l[l.length - 1];
+      if (t === i || year[t] <= -3000 || ending(keys[t]) || prefix(keys[t]) || seen.has(t) || OPEN.test(stated(t).slice(0, 160))) continue;
+      const on = new Set(l), steps = (r.line || []).map((k) => idx.get(k)).filter((j) => j !== undefined);
+      let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
+      const c = last < 0 ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && year[s] < year[t] - 50);
+      if (c !== undefined) vote(t, c, 100);
+      else if (!stated(t) && !(r.line || []).length) {
+        const part = (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0]))); if (!part) continue;
+        const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && parent[i] === t) vote(t, older, 1);
+      }
+    }
+    let now = 0;
+    for (const [t, m] of votes) {
+      const [c, w] = [...m].sort((a, b) => b[1] - a[1] || year[b[0]] - year[a[0]])[0]; if (line(c).includes(t)) { seen.add(t); continue; }
+      parent[t] = c; treeKind[t] = 2 | 16; weak[t] = 2; now++; if (w >= 100) extended++; else borrowedFrom++;
+    }
+    if (!now) break;
+  }
+  process.stderr.write(`${extended} lines carried further back by what their descendants' texts say, ${borrowedFrom} by the word a descendant is built on\n`);
+}
+process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
 process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} endings and roots head their own families, ${onlyEnding} words have only an ending to go by\n`);
 // ---- per-node arrays -------------------------------------------------------------------
 const meta = new Uint8Array(N * 2), langArr = new Uint16Array(N);

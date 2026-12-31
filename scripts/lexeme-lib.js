@@ -61,8 +61,10 @@ function alone(t) {
 // what a link says beyond the word: an encyclopedia's prefix ("w:fr:Piret"), a section ("wyrt#Etymology_2")
 const cited = (t) => String(t == null ? "" : t).replace(/\s*\n[\s\S]*$/, "").replace(/^w:(?:[a-z]{2,3}:)?(?=\S)/, "").replace(/(\S)#\p{Lu}[\p{L}]*(?:[_: ].*)?$/u, "$1");
 // the dictionary's older codes for the ages of Latin
-const LATIN_AGE = { "NL.": "la-new", "LL.": "la-lat", "ML.": "la-med", "VL.": "la-vul", "EL.": "la-ecc", "CL.": "la-cla", "RL.": "la-ren" };
+const LATIN_AGE = { __proto__: null, "NL.": "la-new", "LL.": "la-lat", "ML.": "la-med", "VL.": "la-vul", "EL.": "la-ecc", "CL.": "la-cla", "RL.": "la-ren" };
 
+// the link of one Latin word under the name of another ("evolutio" shown as ēxecūtiō): what is shown is meant
+const slip = (t, d) => { const [a, b] = [t, d].map((s) => String(s).normalize("NFD").replace(/[\u0300-\u036f*()\-]/g, "").toLowerCase()); return a.length > 5 && b.length > 5 && !/\s/.test(b) && a.slice(0, 2) !== b.slice(0, 2) && a.slice(0, 1) + b.slice(0, 1) !== "hh" && a.replace(/^h/, "").slice(0, 2) !== b.replace(/^h/, "").slice(0, 2) && a.slice(-3) === b.slice(-3); };
 // one ety term → { c, t, g?, id?, alt?, ety?: "kw<term>…" }
 function etyTerm(s, defLang) {
   const { head, mods } = scan(s);
@@ -76,6 +78,8 @@ function etyTerm(s, defLang) {
     else if (k === "alt" && !o.alt) o.alt = v;
     else if (k === "ety" && !o.ety) o.ety = v;
   }
+  if (LATIN_AGE[o.t]) { o.c = LATIN_AGE[o.t]; o.t = ""; }                 // "la:NL.<alt:allīterātiō>": the age stands where the word should
+  if (o.alt && /^la\b/.test(o.c) && slip(o.t, o.alt)) o.t = o.alt;
   if (!o.t && o.alt) { const a = o.alt.match(CODE); o.t = a ? a[2] : o.alt; }
   return o;
 }
@@ -154,9 +158,13 @@ function relations(rec) {
       // classic chain is not read as steps back
       if (tp.j === ".") dead = true;
       if (dead) continue;
-      const c = LATIN_AGE[a[1]] || a[1], term = cited(uncoded(scan(a[2]).head, c)), disp = a[3] ? scan(a[3]).head : "";
+      const c = LATIN_AGE[a[1]] || a[1], disp = a[3] ? scan(a[3]).head.replace(/^.*\/\//, "") : "";
+      let shown = 0, term = LATIN_AGE[scan(a[2]).head] ? "" : cited(uncoded(scan(a[2]).head, c));   // "NL." where the word should be
+      if (junk(term) && !junk(disp) && !/\s\S+\s/.test(disp)) { term = cited(firstSpelling(disp)); shown = 1; }   // named only by the way it is shown (it has no page of its own)
+
+      if (/^la\b/.test(c || "") && !junk(disp) && slip(term, disp)) term = disp;
       if (!c || junk(term)) continue;
-      const ref = { c, t: term }; if (disp && disp !== term && !junk(disp)) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
+      const ref = { c, t: term }; if (shown) ref.shown = 1; if (disp && disp !== term && !junk(disp)) ref.d = disp; if (tp.t) ref.g = tp.t; if (tp.id) ref.id = tp.id;
       const id2 = scan(a[2]).mods.find((m) => m[0] === "id"); if (id2 && !ref.id) ref.id = id2[1];
       const isAff = /^\*?-|-$/.test(term);
       if ((tp.j === "+" || tp.j === "&") && child !== undefined) { add(child, ref, tp.j === "+" ? "part" : CHAIN[n], "tpl", child !== null); continue; }
@@ -171,8 +179,7 @@ function relations(rec) {
     }
     if (PARTS.has(n)) {
       if (a[0] !== L) continue;
-      let parts = a.slice(1).map((v) => etyTerm(v, L)).filter((x) => !junk(x.t));
-      parts = markAffixes(n, parts);
+      const parts = markAffixes(n, a.slice(1).map((v) => etyTerm(v, L))).filter((x) => !junk(x.t));   // marked first: "suffix||*raz" leaves the base out, and *-raz is still an ending
       for (const x of parts) { const ref = { c: x.c, t: x.t }; if (x.g) ref.g = x.g; if (x.id) ref.id = x.id; add(self, ref, "part", "tpl"); }
       continue;
     }

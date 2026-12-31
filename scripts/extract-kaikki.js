@@ -101,6 +101,9 @@ function dropRefs(s) {
 //   "."  a new sentence that isn't continuing the line ("… A. Compare B") — not a step back
 //   none the next step back ("from A, from B"; "A. Ultimately from B")
 function connector(sep) {
+  // a full stop or an "or" inside a meaning ("smallest, least; etc.") or a bracket, or in an abbreviation, says nothing about the line
+  for (let was = null; was !== sep;) { was = sep; sep = sep.replace(/“[^“”]*”/g, "").replace(/\([^()]*\)/g, ""); }
+  sep = sep.replace(/\b(?:cf|ca?|etc|esp|lit|pl|sg|gen|acc|nom|dat|e\.g|i\.e|cent|st)\.(?=[\s,)])/gi, "");
   if (/\+\s*$/.test(sep)) return "+";
   const brk = sep.search(/[.;]\s|[.;]$/);
   if (brk >= 0) { const after = sep.slice(brk + 1); return /\bfrom\s+(?:the\s+)?$/i.test(after) && !/\b(?:or|alternatively|compare|cognate|perhaps|possibly)\b/i.test(after) ? undefined : "."; }
@@ -191,19 +194,25 @@ function inflectionOf(s) {
   if (/^forms?$/i.test(ws[0])) return null;   // "Forms the past participle of verbs": what an ending does, not a form
   return ws.every((w) => INFL_WORD.test(w)) && (ws.some((w) => INFL_SURE.test(w)) || ws.length > 1) ? m[2] : null;
 }
+// A sense marked form-of that names a word MADE from another, not an inflection of it: "agent noun of lehren: one who
+// teaches, teacher" (Lehrer), "female equivalent of Lehrer", "diminutive of …", German "gerund of essen" (das Essen).
+// Such a word is an entry of its own, and what it is made from is its source when the page says nothing more.
+const MADE = /^(?:\([^)]*\)\s*)?(?:[a-z-]+:\s*)?(?:(?:alternative|jocular|informal|rare|obsolete|dated|or|and|a|an|the)\s+)*(?:agent noun|(?:female|feminine|male|masculine) equivalent|diminutive|augmentative|verbal noun|abstract noun|action noun|nominali[sz](?:ation|ed\s+[a-z]+)|frequentative|causative|intensive|collective|singulative|(?:endearing|pejorative|diminutive|augmentative)\s+form)(?:\s+(?:form|and|or)\s+[a-z]+)?\s+of\s/i;
+const madeSense = (r, s) => { if (!(s.form_of || []).length) return false; const g = (s.glosses || [])[(s.glosses || []).length - 1] || ""; return MADE.test(g) || (r.lang_code === "de" && r.pos === "noun" && /^gerund of\s/i.test(g)); };
 function slim(r) {
   const senses = r.senses || [], said = new Map();
   if (INFL_LANGS.has(r.lang_code) && !/^-|-$/.test(r.word || "")) for (const s of senses) if (!s.form_of) { const w = inflectionOf(s); if (w && w !== r.word) said.set(s, w); }
-  const real = senses.filter((s) => !(s.form_of || said.has(s) || (s.tags || []).includes("form-of")));
+  const made = new Set(senses.filter((s) => madeSense(r, s)));
+  const real = senses.filter((s) => made.has(s) || !(s.form_of || said.has(s) || (s.tags || []).includes("form-of")));
   // FORMS=1: the lemmas this page is an inflected form of (suis → être, suivre), every one
   let fo = null;
   let ft = null;
   if (process.env.FORMS && r.word) {
-    const s2 = new Set(); for (const s of senses) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); for (const w of said.values()) s2.add(w); if (s2.size) fo = [...s2];
+    const s2 = new Set(); for (const s of senses) if (!made.has(s)) for (const f of s.form_of || []) if (f.word && f.word !== r.word) s2.add(f.word); for (const w of said.values()) s2.add(w); if (s2.size) fo = [...s2];
     // the grammatical reading of each form-of sense (dem: der, "dative masculine singular" …), for the grammar terms
     if (SENSE_LANGS.has(r.lang_code)) {
       const seen = new Set();
-      for (const s of senses) for (const f of s.form_of || []) {
+      for (const s of senses) if (!made.has(s)) for (const f of s.form_of || []) {
         if (!f.word || f.word === r.word) continue;
         const t = gramTags(s.tags); if (!t.length) continue;
         const key = f.word + "|" + t.join(" "); if (!seen.has(key)) { seen.add(key); (ft = ft || []).push([f.word, t.join(" ")]); }
@@ -215,6 +224,7 @@ function slim(r) {
   const o = { w: r.word, l: r.lang_code, p: r.pos };
   if (fo) o.fo = fo;
   if (ft) o.ft = ft;
+  if (made.size && real.every((s) => made.has(s))) { const f = [...made][0].form_of[0].word; if (f && f !== r.word) o.mf = f; }
   if (process.env.FORMS && SENSE_LANGS.has(r.lang_code)) Object.assign(o, lemmaForms(r));
   if (r.etymology_number) o.n = r.etymology_number;
   for (const f of r.forms || []) if ((f.tags || []).includes("canonical") && f.form && f.form !== r.word && samePlain(f.form, r.word)) { o.h = f.form; break; }
@@ -230,7 +240,7 @@ function slim(r) {
       const par = gs.length > 1 ? gs[0] : null, f = senseFlag(s, x) || (par && AUX_RE.test(par) ? 1 : 0);
       // a parent that is not a heading ("As a copulative verb:") is the meaning, its children refinements
       // (Gesetz: "law, legal act, bill, statute" › "a bill by the parliamentary legislator…")
-      const useParent = par && (f === 1 || (!/:\s*$/.test(par) && !(s.form_of || []).length));
+      const useParent = par && (f === 1 || (!/:\s*$/.test(par) && (made.has(s) || !(s.form_of || []).length)));
       gl.push([useParent ? par : x, f]);
     }
     if (gl.length) o.gl = gl.slice(0, 24);

@@ -265,6 +265,11 @@ def build(lc):
     for i in order:
         e = R.E[i]
         g = define(e["gl"]) if e.get("gl") else clean("; ".join(list(dict.fromkeys(e.get("g") or []))[:3]))   # scripts/definitions.py
+        m = re.search(r"\b(?:equivalent|diminutive|augmentative|gerund|agent noun|verbal noun) of ([^\s,.;:()]+)$", g)
+        if m:                                     # Fahrerin "female equivalent of Fahrer": what Fahrer means, too
+            b = next((j for j in R.entries_for(m.group(1)) if not R.demoted(j) and j != i), None)
+            bg = (define(R.E[b]["gl"]) if R.E[b].get("gl") else "") if b is not None else ""
+            if bg: g += ": " + "; ".join(bg.split("; ")[:2])
         mi = kix.get(e.get("k"), -1)
         flags = (1 if e.get("nm") else 0)
         if mi >= 0:

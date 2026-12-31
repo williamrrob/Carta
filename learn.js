@@ -183,8 +183,9 @@
     if (h.length < 4) return;
     const avg = h.slice(-5).reduce((a, b) => a + b, 0) / Math.min(5, h.length);
     st.z0 = st.z0 || st.z;
-    if (avg >= 0.85 && st.z > 26) { st.z = st.z > 70 ? 62 : st.z - 2; st.hist = []; }
-    else if (avg < 0.5 && st.z < st.z0 + 8) { st.z += 2; st.hist = []; }
+    // about four words in five coming across is the right difficulty: well above it goes up, well below it comes down again
+    if (avg >= 0.88 && st.z > 26) { st.z = st.z > 70 ? 62 : st.z - 2; st.hist = []; }
+    else if (avg < 0.68 && st.z < Math.max(st.z0, 45) + 12) { st.z += 2; st.hist = []; }
   }
   function known(i) {
     const L = D[lc].lex[i]; if (!L) return false;
@@ -201,43 +202,57 @@
 
   // a sentence break inside the excerpt: end punctuation, then (after a quote or dash) a capital
   const MULTI = /[.!?…»"”]\s+[«"“—–-]?\s*[A-ZÀ-ÖØ-Þ]/;
+  // Words come back first: the most overdue of yours (the often missed and the commoner before the rare), each in an excerpt that has it and little
+  // else new (reader/<lc>/where.json: the bands each word is in). Otherwise something new, from where you have got to: the
+  // excerpts are in order of difficulty, st.b is the first band that still has enough you don't know, and it moves on as you do.
+  function keyIx() { const d = D[lc]; if (!d.keyIx) { d.keyIx = new Map(); d.lex.forEach((L, i) => { if (L && !d.keyIx.has(wk(L))) d.keyIx.set(wk(L), i); }); } return d.keyIx; }
+  const some = (a, n) => a[Math.floor(Math.random() * Math.min(a.length, n))];
   async function pick() {
-    const d = D[lc], ids = [...Array(d.idx.bands.length).keys()];
-    const good = [], near = []; let fewest = null, fewestShare = 2;
-    const oneOnly = levelOf(lc, st) === 0;   // the first level: one sentence at a time
-    for (const b of ids) {
-      for (const q of await band(b)) {
-        if (st.seen[keyOf(q)]) continue;
-        if (oneOnly && MULTI.test(q.t.trim())) continue;
-        if (st.queue && st.queue.length) break;
-        const u = unknownIn(q).size, cov = 1 - u / q.w.length;
-        if (u >= 1 && u <= 3 && cov >= 0.85) good.push(q); else if (u <= 6 && cov >= 0.7) near.push([u, q]);
-        else if (u / q.w.length + Math.random() * 0.02 < fewestShare) { fewestShare = u / q.w.length; fewest = q; }
+    const d = D[lc], last = d.idx.bands.length - 1, now = Date.now(), oneOnly = levelOf(lc, st) === 0;   // the first level: one sentence at a time
+    const open = (q) => !st.seen[keyOf(q)] && !(oneOnly && MULTI.test(q.t.trim()));
+    const from = Math.min(st.b || 0, last);
+    if (!d.where) d.where = await get(lc + "/where.json").catch(() => ({}));
+    const late = Object.keys(st.learn).map((k) => [k, lrn(k)]).filter(([k, x]) => isDue(x) && keyIx().has(k))
+      .map(([k, x]) => [keyIx().get(k), Math.min(6, (now - x.due) / INT[Math.min(x.s, INT.length - 1)]) + Math.min(x.n, 6) / 2 + Math.max(0, d.lex[keyIx().get(k)][3] - 25) / 8]).sort((a, b) => b[1] - a[1]);
+    if (late.length && Math.random() < Math.min(0.92, 0.6 + late.length / 200)) {   // the longer the list, the less is added to it
+      const w = new Map(late), bands = new Set();
+      for (const [i] of late.slice(0, 16)) { for (const b of (d.where[i] || []).slice().sort((x, y) => Math.abs(x - from) - Math.abs(y - from)).slice(0, 2)) if (bands.size < 10) bands.add(b); }
+      const c = [];
+      for (const b of bands) for (const q of await band(b)) {
+        if (!open(q)) continue;
+        let v = 0; for (const i of new Set(q.w.map(idOf))) v += w.get(i) || 0; if (!v) continue;
+        const u = unknownIn(q); let fresh = 0; for (const i of u) if (!w.has(i)) fresh++;
+        if (fresh > 4 || u.size / q.w.length > 0.35) continue;
+        c.push([v - fresh * (late.length > 40 ? 3 : 1.5) + (q.en ? 0.5 : 0), q]);
       }
-      if (good.length >= 25 && (!Object.keys(st.learn).length || good.some((q) => dueIn(q) > 0) || b > ids[0] + 12)) break;
+      if (c.length) return some(c.sort((a, b) => b[0] - a[0]), 4)[1];
     }
-    if (good.length) {
-      // an excerpt the dictionary also gives in English comes first, so Check can show it
-      const tr = good.filter((q) => q.en); if (tr.length) good.splice(0, good.length, ...tr);
-      const due = good.filter((q) => dueIn(q) > 0);
-      if (due.length && Math.random() < 0.75) return due[Math.floor(Math.random() * Math.min(due.length, 12))];
-      return good[Math.floor(Math.random() * Math.min(good.length, 25))];
+    const good = [], near = []; let fewest = null, fewestShare = 2;
+    for (let b = from; b <= last; b++) {
+      let left = 0, fresh = 0;
+      for (const q of await band(b)) {
+        if (!open(q)) continue; left++;
+        const u = unknownIn(q), n = u.size, cov = 1 - n / q.w.length; let nw = 0; for (const i of u) if (typeof i === "string" || !lrn(wk(d.lex[i]))) nw++;
+        if (nw) fresh++;
+        if (nw && n <= 3 && cov >= 0.85) good.push(q); else if (n && n <= 6 && cov >= 0.7) near.push([n, q]);
+        else if (n / q.w.length + Math.random() * 0.02 < fewestShare) { fewestShare = n / q.w.length; fewest = q; }
+      }
+      if (b === (st.b || 0) && b < last && fresh < Math.max(20, left * 0.3)) st.b = b + 1;   // little new left here: start further on next time
+      if (good.length >= 25 && b >= from + 2) break;
+      if (b >= from + 12 && (good.length || near.length)) break;
     }
-    near.sort((a, b) => a[0] - b[0] || (b[1].en ? 1 : 0) - (a[1].en ? 1 : 0));
-    return near.length ? near[Math.floor(Math.random() * Math.min(near.length, 8))][1] : fewest;
+    // an excerpt the dictionary also gives in English comes first more often than not
+    if (good.length) { const tr = good.filter((q) => q.en); return tr.length > 4 && Math.random() < 0.6 ? some(tr, 25) : some(good, 60); }
+    if (near.length) { near.sort((a, b) => a[0] - b[0] || (b[1].en ? 1 : 0) - (a[1].en ? 1 : 0)); return some(near, 8)[1]; }
+    if (!fewest && from) { st.b = 0; return pick(); }   // everything from here on read: whatever was passed over
+    return fewest;
   }
 
-  // ---- the meaning check: every content word's dictionary sense should turn up in your English ----
-  const STOP = new Set("the a an of to in on at by for from with and or as be is are was were it its this that these those one someone something someplace sth sb used form not no very more most also".split(" "));
+  // ---- the meaning check: every content word's sense should turn up in your English (the comparing is check.js) ----
   const SKIP_POS = /^(article|det|pron|prep|postp|conj|particle|contraction|intj|interfix|punct|num)/i;
   const CHECK_MAX_Z = 62;
-  const stem = (w) => w.toLowerCase().replace(/(ing|ed|es|s|ly)$/, "").slice(0, 5);
-  function senseStems(g) {
-    const out = new Set();
-    for (const part of g.split(/[;,/]|\bor\b/)) for (const m of part.toLowerCase().replace(/\([^)]*\)/g, " ").match(/[a-z]+/g) || []) { if (m.length >= 3 && !STOP.has(m)) out.add(stem(m)); }
-    return out;
-  }
-  const near = (m, g) => m === g || (g.length >= 4 && m.length >= 4 && (m.startsWith(g.slice(0, 4)) || g.startsWith(m.slice(0, 4))));
+  let checker = null;   // { lc → CartaCheck }, with the English it knows (reader/en.json)
+  function loadCheck() { return checker ? Promise.resolve() : get("en.json").catch(() => null).then((en) => { checker = window.CartaCheck(en); }); }
   // the same spelling with another origin (Weide 1 "pasture", Weide 2 "willow"): which one an
   // excerpt means isn't in the data, so the card shows them all and Check accepts any of them
   function homsOf(i) {
@@ -271,30 +286,43 @@
     for (const x of q.p || []) { const ph = P[x[0]]; if (!ph) continue; const o = { t: ph[0], g: ph[1], ks: x.slice(1) }; for (const k of o.ks) out[k] = o; }
     return out;
   }
+  // avoir, haben and the like only mean something of their own when they aren't making a tense (il avait interrogé, ich habe gesehen)
+  const HELP = { fr: new Set(["avoir", "être"]), de: new Set(["haben", "sein", "werden"]) };
+  function helping(q, k, L) {
+    if (!HELP[lc].has(L[0])) return false;
+    for (let m = k + 1; m < q.w.length && m <= k + (lc === "fr" ? 5 : 14); m++) {
+      if (/[.!?;:]/.test(q.t.slice(q.w[m - 1][1], q.w[m][0])) || (lc === "de" && /,/.test(q.t.slice(q.w[m - 1][1], q.w[m][0])))) return false;
+      const M = D[lc].lex[idOf(q.w[m])], x = q.t.slice(q.w[m][0], q.w[m][1]).toLowerCase(); if (!M) continue;
+      const verb = /verb/.test(M[2] || "") && !/^adv/.test(M[2]);
+      if (lc === "fr") { if (verb && x !== M[0]) return /(?:é|i|is|it|u|û|us|ert|int|aint|eint|ort)(?:e|s|es)?$/.test(x); if (!/^(adv|pron|det)|,(adv|pron)/.test(M[2] || "") && !/^(pas|plus|jamais|rien|tout|bien|mal|déjà|encore|toujours|même|aussi)$/.test(x)) return false; }
+      else if (verb && /^(?:.{0,8}ge.+|be.+|ver.+|er.+|ent.+|zer.+|emp.+|miss.+|.+iert)(?:t|en)$/.test(x) && (x !== M[0] || L[0] !== "sein")) return true;
+    }
+    return false;
+  }
   function judge(q, text) {
-    const mine = (text.match(/[A-Za-z]+/g) || []).map((w) => [w, stem(w)]);
-    const got = [], missed = [], hitStems = new Set(), byTitle = new Map(), res = {}, sep = sepVerbs(q), phr = phrasesIn(q);
+    const d = D[lc], items = [], by = new Map(), at = {}, sep = sepVerbs(q), phr = phrasesIn(q);
     for (const [k, y] of q.w.entries()) {
       const i = idOf(y); if (!(i >= 0)) continue;
-      const L = D[lc].lex[i]; if (!L || !L[1] || L[7] & 9 || SKIP_POS.test(L[2] || "") || L[3] >= CHECK_MAX_Z) continue;
-      if (byTitle.has(L[0])) { res[i] = byTitle.get(L[0]); continue; }
-      const gs = senseStems(L[1]); if (!gs.size) continue;
-      if (sep[k] != null) senseStems(D[lc].lex[sep[k]][1] || "").forEach((g) => gs.add(g));
-      if (phr[k]) senseStems(phr[k].g).forEach((g) => gs.add(g));   // il y avait: "there was" counts for all three   // weh (in "tut … weh"): "hurt" counts
-      for (const j of homsOf(i).concat(Array.isArray(y) && y[3] != null ? [y[3]] : [])) { const A = D[lc].lex[j]; if (A && A[0] === L[0] && A[1]) senseStems(A[1]).forEach((g) => gs.add(g)); }
-      let hit = null;
-      for (const g of gs) for (const [, m] of mine) if (near(m, g)) { hit = m; break; }
-      if (!hit && L[4]) { const c = stem(L[4]); for (const [, m] of mine) if (m.length >= 4 && m.startsWith(c.slice(0, 4))) hit = m; }
-      if (hit) hitStems.add(hit);
-      res[i] = !!hit; byTitle.set(L[0], !!hit);
-      (hit ? got : missed).push(L);
+      const L = d.lex[i]; if (!L || !L[1] || L[7] & 9 || SKIP_POS.test(L[2] || "") || L[3] >= CHECK_MAX_Z) continue;
+      let it = by.get(L[0]);
+      if (!it) { if (helping(q, k, L)) continue; it = { id: L[0], L, senses: [L[1]], cog: L[5] === 1 ? L[4] : "", adj: /adj|adv/.test(L[2] || "") }; by.set(L[0], it); items.push(it); }
+      at[i] = L[0];
+      if (sep[k] != null) it.senses.push(d.lex[sep[k]][1] || "");   // weh (in "tut … weh"): "hurt" counts
+      if (phr[k]) it.senses.push(phr[k].g);   // il y avait: "there was" counts for all three
+      // the same spelling with another origin, and the other word it could be (lit: "bed" or "reads")
+      for (const j of homsOf(i).concat(Array.isArray(y) && y[3] != null ? [y[3]] : [])) { const A = d.lex[j]; if (A && A[1]) { it.senses.push(A[1]); if (/adj|adv/.test(A[2] || "")) it.adj = true; } }
     }
-    return { got, missed, res, hitStems };
+    const r = checker.judge(items, text, q.en || q.mt || ""), got = new Set(r.got), missed = new Set(r.missed), res = {};
+    for (const i in at) if (got.has(at[i])) res[i] = true; else if (missed.has(at[i])) res[i] = false; else res[i] = null;
+    return { got: r.got.map((t) => by.get(t).L), missed: r.missed.map((t) => by.get(t).L), res, mine: r.mine };
   }
 
   // ---- state of the division ----
   let page, scroll, lc = null, st = null, cur = null, view = "landing", tapped = null, inlayOpen = false, checked = null;
-  let tappedHere = new Set();
+  let tappedHere = new Set(), draftT = 0;
+  const keepDraft = () => { clearTimeout(draftT); if (st && st.cur) try { localStorage.setItem(SKEY(lc), JSON.stringify(st)); } catch (e) {} };
+  const tapHere = (K) => { tappedHere.add(K); st.tap = [...tappedHere]; };
+  addEventListener("pagehide", () => { if (view === "tr") keepDraft(); });
   const S = { get() { try { return JSON.parse(localStorage.getItem("carta.learn")) || {}; } catch (e) { return {}; } }, set(v) { try { localStorage.setItem("carta.learn", JSON.stringify(v)); } catch (e) {} } };
   function remember() { S.set({ view, lc }); }
 
@@ -392,13 +420,13 @@
   async function translate(l, inWork) {
     view = "tr"; lc = l; remember();
     scroll.innerHTML = '<div class="block"><p class="note">Loading…</p></div>';
-    try { await load(lc); } catch (e) { scroll.innerHTML = '<div class="block"><p class="note">Couldn’t load the excerpts.</p></div>'; return; }
+    try { await Promise.all([load(lc), loadCheck()]); } catch (e) { scroll.innerHTML = '<div class="block"><p class="note">Couldn’t load the excerpts.</p></div>'; return; }
     st = loadState(lc);
     if (!st || st.reset) return placement();
     if (!inWork && st.work) { st.work = null; if (st.cur && st.cur.wk) st.cur = null; save(); }
     // the marks belong to one excerpt: without this, a Check left every later excerpt "checked"
     // (taps did nothing, and Next stood where Check should be)
-    checked = null; tapped = null;
+    checked = null; tapped = null; tappedHere = new Set(st.cur && st.tap || []);   // what you looked up or missed here still counts as that
     if (st.cur && st.cur.t && !/^\s*Translation\s*:/.test(st.cur.t)) { cur = st.cur; render(); } else next();
   }
   async function next(commit) {
@@ -429,7 +457,7 @@
     if (!q) q = await pick();
     cur = q; tappedHere = new Set(); checked = null; tapped = null;
     if (q && !q.conv) { q.w = q.w.map((x) => [x[0], x[0] + x[1], x[2], x[3]]); q.conv = 1; }
-    st.cur = q; st.draft = ""; st.checked = null; save();
+    st.cur = q; st.draft = ""; st.checked = null; st.tap = []; st.fin = 0; save();
     if (!q) { scroll.innerHTML = ""; const b = el("div", "block"); b.append(header(false), el("p", "note", "Nothing left at this level.")); scroll.appendChild(b); return; }
     render();
   }
@@ -459,14 +487,17 @@
     fig.innerHTML = '<div class="ln-co"></div>';
     const full = button("ln-full", "⤢", () => toSwap(), "Full screen");
     const know = button("ln-know sc", "I know this", () => iKnow());
-    fig.append(full, know);
+    const shut = button("ln-shut", "×", () => closeInlay(), "Close the map");
+    fig.append(full, know, shut);
     const bottom = el("div", "block ln-bottom");
     const wrap = el("div", "ln-you-wrap");
     const ta = el("textarea", "ln-you"); ta.rows = 1; ta.lang = "en"; ta.placeholder = "Your English…";
     ta.setAttribute("aria-label", "Your English"); ta.setAttribute("autocapitalize", "sentences"); ta.spellcheck = true;
-    ta.value = st.checked && st.draft ? st.draft : "";
+    ta.value = st.draft || "";
     wrap.dataset.v = ta.value;
-    ta.addEventListener("input", () => { wrap.dataset.v = ta.value; foot(); });
+    // kept as you type: closing Learn, or the phone closing Carta, loses nothing
+    ta.addEventListener("input", () => { wrap.dataset.v = ta.value; st.draft = ta.value; clearTimeout(draftT); draftT = setTimeout(keepDraft, 300); foot(); });
+    ta.addEventListener("blur", keepDraft);
     // the keyboard must not push the excerpt off the top: the first tap focuses without
     // scrolling, the page shrinks to sit above the keyboard (ln-typing, --kb) and stays at the top.
     // An open map window stays open while you type.
@@ -533,7 +564,7 @@
       // a tap means "show me": the word joins your words unless you say you know it
       const K = wk(L);
       if (!tappedHere.has(K)) {
-        tappedHere.add(K);
+        tapHere(K);
         const x = lrn(K) || { n: 0, s: 0, due: 0, src: cur.a || "" };
         lapse(x); x.due = Date.now() + INT[0]; x.ctx = ctxOf(w);
         st.learn[K] = x; delete st.known[K]; save();
@@ -642,7 +673,7 @@
   function iKnow() {
     if (!tapped) return;
     const L = tapped.i >= 0 ? D[lc].lex[tapped.i] : null;
-    if (L) { const K = wk(L); delete st.learn[K]; tappedHere.delete(K); st.known[K] = Date.now(); st.undo = { k: K, d: Date.now() }; save(); tapped.w.classList.remove("ln-new"); }
+    if (L) { const K = wk(L); delete st.learn[K]; tappedHere.delete(K); st.tap = [...tappedHere]; st.known[K] = Date.now(); st.undo = { k: K, d: Date.now() }; save(); tapped.w.classList.remove("ln-new"); }
     closeInlay();
     const ta = page.querySelector(".ln-you"); if (ta) ta.focus({ preventScroll: true }); // inside the tap, so iOS raises the keyboard
   }
@@ -665,8 +696,9 @@
     // marks in place: on the excerpt, and on the words of yours that carried a meaning across
     page.querySelectorAll(".ln-ex .ln-w").forEach((w) => { const v = r.res[+w.dataset.i]; w.classList.remove("ln-sel"); if (v === true) w.classList.add("ln-got"); else if (v === false) w.classList.add("ln-miss"); });
     const done = el("div", "ln-you-done"); done.lang = "en";
-    for (const part of text.split(/([A-Za-z]+)/)) {
-      if (/^[A-Za-z]+$/.test(part) && r.hitStems.has(stem(part))) done.appendChild(el("span", "ln-got", part)); else done.appendChild(document.createTextNode(part));
+    const plain = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'").toLowerCase();
+    for (const part of text.split(/([A-Za-zÀ-ɏ]+(?:['’][A-Za-z]+)?)/)) {
+      if (/^[A-Za-zÀ-ɏ]/.test(part) && r.mine.has(plain(part))) done.appendChild(el("span", "ln-got", part)); else done.appendChild(document.createTextNode(part));
     }
     done.addEventListener("click", () => { // back to writing: the marks go
       checked = null; st.checked = null; save(); done.remove(); ta.parentElement.hidden = false;
@@ -676,40 +708,40 @@
     ta.parentElement.hidden = true; ta.parentElement.after(done);
     const n = r.got.length + r.missed.length;
     const out = page.querySelector(".ln-result"); out.innerHTML = "";
-    out.appendChild(el("span", "sc", !n ? "Nothing to check here" : (cur.en ? "Translation · " : "Word by word · ") + r.got.length + " of " + n));
+    out.appendChild(el("span", "sc", !n ? "Nothing to check here" : (cur.en ? "Translation · " : cur.mt ? "" : "Word by word · ") + r.got.length + " of " + n));
     if (cur.en) out.appendChild(el("p", "ln-tr", cur.en));
-    else {
-      // a machine translation (made on the Mac, scripts/merge-machine-translations.py): shown, marked as such, above the words
-      if (cur.mt) { out.appendChild(el("span", "sc ln-mt-cap", "Machine translation")); out.appendChild(el("p", "ln-tr ln-mt", cur.mt)); } // no published translation with this excerpt: each word's sense, in the order they come
-      const ul = el("ul", "ln-wbw"), shown = new Set();
-      for (const y of cur.w) {
-        const i = idOf(y); if (!(i >= 0) || !(i in r.res)) continue;
-        const L = D[lc].lex[i]; if (shown.has(L[0])) continue; shown.add(L[0]);
-        const li = el("li", r.res[i] ? "ln-got-row" : "ln-miss-row"); li.lang = lc;
-        const other = homsOf(i).map((j) => D[lc].lex[j][1]).filter((g) => g && g !== L[1]);
-        const k = cur.w.indexOf(y), sv = sepVerbs(cur)[k], S = sv != null && sv !== i ? D[lc].lex[sv] : null;
-        const surface = cur.t.slice(y[0], y[1]), head = el("span", "ln-wbw-h"), lem = el("span", "ln-wbw-l", surface !== L[0] ? L[0] : "");
-        head.append(el("b", null, surface), lem);
-        li.append(head, el("span", "ln-wbw-g", L[1] + other.map((g) => " · or " + g).join("") + (S ? " · here part of " + S[0] + ": " + S[1] : "")));
-        { const at = lc; Promise.all([lemmaOf(at, i), readingsOf(at, surface, i)]).then(([m, rs]) => {
-            if (!li.isConnected) return;
-            const f = lemmaForms(at, L[0], m); if (f) lem.textContent = f.head + (f.sub ? ", " + f.sub : "");
-            if (rs.length) li.appendChild(formLine(rs));
-          }); }
-        ul.appendChild(li);
-      }
-      // the phrases in it, as phrases
-      const seen = new Set();
-      for (const ph of Object.values(phrasesIn(cur))) {
-        if (seen.has(ph)) continue; seen.add(ph);
-        const li = el("li", "ln-ph-row"); li.lang = lc;
-        li.append(el("b", null, ph.t), document.createTextNode(" " + ph.g)); ul.appendChild(li);
-      }
-      out.appendChild(ul);
+    // a machine translation (made on the Mac, scripts/merge-machine-translations.py): shown, marked as such
+    else if (cur.mt) { out.appendChild(el("span", "sc ln-mt-cap", "Machine translation")); out.appendChild(el("p", "ln-tr ln-mt", cur.mt)); }
+    // word by word: what you missed first; the rest a tap away, or all of it when there is no translation to read
+    const ul = el("ul", "ln-wbw"), rest = el("ul", "ln-wbw"), shown = new Set();
+    for (const [k, y] of cur.w.entries()) {
+      const i = idOf(y); if (!(i >= 0) || !(i in r.res)) continue;
+      const L = D[lc].lex[i]; if (shown.has(L[0])) continue; shown.add(L[0]);
+      const li = el("li", r.res[i] ? "ln-got-row" : r.res[i] === false ? "ln-miss-row" : ""); li.lang = lc;
+      const other = homsOf(i).map((j) => D[lc].lex[j][1]).filter((g) => g && g !== L[1]);
+      const sv = sepVerbs(cur)[k], S = sv != null && sv !== i ? D[lc].lex[sv] : null;
+      const surface = cur.t.slice(y[0], y[1]), head = el("span", "ln-wbw-h"), lem = el("span", "ln-wbw-l", surface !== L[0] ? L[0] : "");
+      head.append(el("b", null, surface), lem);
+      li.append(head, el("span", "ln-wbw-g", L[1] + other.map((g) => " · or " + g).join("") + (S ? " · here part of " + S[0] + ": " + S[1] : "")));
+      { const at = lc; Promise.all([lemmaOf(at, i), readingsOf(at, surface, i)]).then(([m, rs]) => {
+          if (!li.isConnected && !rest.contains(li)) return;
+          const f = lemmaForms(at, L[0], m); if (f) lem.textContent = f.head + (f.sub ? ", " + f.sub : "");
+          if (rs.length) li.appendChild(formLine(rs));
+        }); }
+      (r.res[i] === false || !(cur.en || cur.mt) ? ul : rest).appendChild(li);
     }
-    if (!restoring) {
+    // the phrases in it, as phrases
+    const seenPh = new Set();
+    for (const ph of Object.values(phrasesIn(cur))) {
+      if (seenPh.has(ph)) continue; seenPh.add(ph);
+      const li = el("li", "ln-ph-row"); li.lang = lc;
+      li.append(el("b", null, ph.t), document.createTextNode(" " + ph.g)); (cur.en || cur.mt ? rest : ul).appendChild(li);
+    }
+    if (ul.children.length) out.appendChild(ul);
+    if (rest.children.length) { const more = button("ln-more sc", ul.children.length ? "The other words" : "Word by word", () => { more.replaceWith(rest); }); out.appendChild(more); }
+    if (!restoring && !st.fin) {   // the first try is the one that counts: mending your English and checking again changes no score
       for (const L of r.missed) { // a word you didn't carry over joins your words, as if you'd tapped it
-        const K = wk(L); if (tappedHere.has(K)) continue; tappedHere.add(K);
+        const K = wk(L); if (tappedHere.has(K)) continue; tapHere(K);
         const x = lrn(K) || { n: 0, s: 0, due: 0, src: cur.a || "" };
         lapse(x); x.due = Date.now() + INT[0];
         const w = [...page.querySelectorAll(".ln-ex .ln-w")].find((s) => D[lc].lex[+s.dataset.i] === L); if (w) x.ctx = ctxOf(w);
@@ -719,7 +751,8 @@
       adapt(n ? r.got.length / n : null, n);
       (st.tx = st.tx || []).push({ a: cur.a || "", t: cur.t, you: text, got: r.got.length, n, d: Date.now() });
       if (st.tx.length > 300) st.tx.splice(0, st.tx.length - 300);
-    }
+      st.fin = 1;
+    } else if (!restoring && st.tx && st.tx.length && st.tx[st.tx.length - 1].t === cur.t) st.tx[st.tx.length - 1].you = text;
     st.draft = text; st.checked = 1; save();
     foot();
   }

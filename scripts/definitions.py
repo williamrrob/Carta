@@ -87,6 +87,17 @@ ARTICLE_LABEL = re.compile(rf"^(?:{_G}[\s/,-]*)+(?:definite|indefinite) article$
 FORM_PTR = re.compile(rf"^(?:{_G}[\s/,-]*)+of\s+\S+$", re.I)   # "accusative masculine singular of der"
 
 
+# a word defined by what it is made from: "agent noun of lehren: one who teaches, teacher" says it itself; the
+# meaning in brackets is kept ("female equivalent of Lehrer (“teacher”)")
+MADE = re.compile(r"^((?:[\w-]+\s+){0,3}(?:noun|equivalent|diminutive|augmentative|gerund|form|frequentative|causative|nominali[sz]ation) of [^\s:;(]+)\s*(?:[:;]\s*(.+)|\(\s*[“\"‘](.+?)[”\"’][^)]*\))\s*$", re.S)
+
+
+def own_words(g):
+    m = MADE.match(g or "")
+    if not m: return g
+    return m.group(2) if m.group(2) else m.group(1) + ": " + m.group(3)
+
+
 def is_pointer(g):
     t = tidy(g)
     return bool(POINTER.search(t) or FORM_PTR.match(t))
@@ -108,7 +119,7 @@ def _cut(s, n):
 
 def define(records):
     """records: one [[gloss, flag], ...] list per part of speech, in page order."""
-    recs = [[(tidy(g), 2 if is_pointer(g) else 1 if AUX.search(g) else 3 if USAGE.match(tidy(g)) else 0)
+    recs = [[(tidy(own_words(g)), 2 if is_pointer(g) else 1 if AUX.search(g) else 3 if USAGE.match(tidy(g)) else 0)
              for g, f in (r or []) if g and not g.rstrip().endswith(":")] for r in records or []]
     recs = [[(re.sub(r"(?<=[a-z])\.$", "", g), f) for g, f in r] for r in recs]   # one-sentence glosses: no closing period
     recs = [[(g, f) for g, f in r if g] for r in recs]

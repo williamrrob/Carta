@@ -143,7 +143,7 @@ function addRecord(r) {
   if (r.fo) {
     const fo = [].concat(r.fo);
     if (r.l === "en") { if (!formOf.has(r.w)) formOf.set(nfc(r.w), nfc(fo[0])); }
-    else if (READER[r.l]) { const m = READER[r.l].forms; const w = nfc(r.w); let x = m.get(w); if (!x) m.set(w, (x = new Set())); for (const f of fo) x.add(nfc(f)); }
+    else if (READER[r.l]) { const m = READER[r.l].forms; const w = nfc(r.w); let x = m.get(w); if (!x) m.set(w, (x = new Map())); for (const f0 of fo) { const f = nfc(f0); let p = x.get(f); if (!p) x.set(f, (p = new Set())); if (r.p) p.add(r.p); } }
     if (!r.g) return;   // a page that is only a form
   }
   const fam = famOf(r.l);
@@ -176,11 +176,12 @@ function addRecord(r) {
   let gotRel = false;
   if (r.et) {
     const rel = relations(r);
-    if (rel.length) { x.rels = x.rels ? x.rels.concat(rel) : rel; gotRel = true; }
+    if (rel.length) { x.rels = x.rels ? x.rels.concat(rel) : rel; gotRel = !rel.every((q) => q.to.shown || q.k === "root"); if (!gotRel && r.x && x.rels === rel) x.prose = r.x.slice(0, 400); }   // sources with no page of their own: the sentence may say more, and is read first
     if (r.l === "en") { const d = doublets(r); if (d.length) x.dbl = (x.dbl || []).concat(d); const c = cognates(r); if (c.length && !x.cog) x.cog = c.slice(0, 12); }
   }
   if (!gotRel && r.x && !x.rels) x.prose = r.x.slice(0, 400);   // where it came from is said first; the rest compares cognates
   if (r.ao && !x.ao) x.ao = nfc(r.ao);
+  if (r.mf && !x.mf) x.mf = nfc(r.mf);
   x.lcode = r.l;
 }
 // ---- prose fallback (etym-parse.js, etym-derive.js) for entries whose templates gave nothing ----
@@ -207,6 +208,11 @@ function proseRelations(i, langNames) {
     }
     if (!real(st)) continue;
     const r = ref(st); rel.push({ from: cur, to: r, k: st.k || "der", src: "prose", inferred: cur !== null }); cur = r;
+  }
+  // "From English cliffhanger.", "From the English adjective lame": the same word in another language, which the parser takes for the entry itself
+  if (!rel.length) {
+    const m = /^(?:(?:Unadapted |Learned )?[Bb]orrow(?:ed|ing) |Inherited |Derived )?[Ff]rom (?:the )?((?:[A-Z][\p{L}-]+ ){1,3})(?:(?:proper noun|noun|verb|adjective|word|term|phrase) )?(\*?[\p{L}\p{M}'’-]+)(?=\s*(?:[.,;(]|$|where\b))/u.exec(x.prose), l = m && langNames.includes(m[1].trim()) ? m[1].trim() : null;
+    if (l && l !== self && !PROSE.test(m[2])) rel.push({ from: null, to: { ln: l, t: m[2] }, k: /orrow/.test(m[0]) ? "bor" : "der", src: "prose", inferred: false });
   }
   if (rel.length) { fromProse++; return rel; }
   const tit = byTitle.get(x.f) || new Map();
@@ -337,6 +343,10 @@ function build() {
     x.rels = [{ from: null, to: { c: x.lcode, t }, k: "der", src: "alt", inferred: false }]; alt++;
   }
   log(`alternative spellings placed under their main spelling: ${alt}`); stat.altOf = alt;
+  // a word its own entry defines as made from another (Fahrer, "agent noun of fahren") comes from that one, if nothing more is said
+  let mk = 0;
+  for (let i = 0; i < nEntries; i++) { const x = N[i]; if (x.rels || !x.mf || x.mf === x.t || !(byTitle.get(x.f) || new Map()).has(x.mf)) continue; x.rels = [{ from: null, to: { c: x.lcode, t: x.mf }, k: "der", src: "alt", inferred: false }]; mk++; }
+  log(`words placed under the word their definition says they are made from: ${mk}`); stat.madeFrom = mk;
   // an English headword whose lemma pages say nothing of their history but which is also an inflected
   // form (bones: the instrument; plural of bone) takes the form-of link
   let fo = 0;
@@ -352,19 +362,24 @@ function build() {
     const ctx = { f: x.f, w: x.t, pos: x.p };
     const refIdx = new Map();
     const R = (ref) => { const k = (ref.c || ref.ln) + "|" + ref.t + "|" + (ref.id || ""); let j = refIdx.get(k); if (j === undefined) refIdx.set(k, (j = resolve(ref, ctx, true))); return j; };
+    const line = [];   // the steps its text takes back, nearest first: build-map-index.js uses them where a line stops short
     for (const r of x.rels) {
-      const p = R(r.to);
+      const p = R(r.to); if (r.k !== "part" && r.k !== "root" && p !== i && !line.includes(p)) line.push(p);
       if (r.from === null) edge(own, i, p, r.k, r.k === "root" ? "r" : "");
       else { const c = R(r.from); if (c === p) continue; edge(inf, c, p, r.k, ""); const v = inf.get(c).get(p); if (v.last !== i) { v.votes = (v.votes || 0) + 1; v.last = i; } }
     }
-    x.rels = null;
+    x.rels = null; if (line.length > 1) x.line = line.slice(0, 12);
   }
   log(`entries' own relations: ${own.size} children; inferred chains for ${inf.size}`);
   // an ancestor's own entry outranks a chain inferred from a descendant's entry
   let infKept = 0, infDropped = 0;
   const hasOwnHistory = (i) => { const m = own.get(i); if (!m) return false; for (const v of m.values()) if (v.k !== "root") return true; return false; };
-  let infOutvoted = 0;
+  let infOutvoted = 0, infReversed = 0;
+  // does i's stated line of descent (its own entries' words, nothing pieced together) run through c?
+  const comesFrom = (i, c, n = 0) => { const m = own.get(i); if (!m || n > 12) return false; for (const [p, v] of m) if (v.s !== "i" && v.s !== "d" && v.k !== "part" && v.k !== "root" && (p === c || comesFrom(p, c, n + 1))) return true; return false; };
   for (const [c, m] of inf) {
+    for (const p of m.keys()) if (comesFrom(p, c)) { m.delete(p); infReversed++; }   // "from A and B" is not A from B: Mach's Japanese namesake comes from it
+    if (!m.size) continue;
     if (hasOwnHistory(c)) { infDropped += m.size; continue; }
     // several descendants route different chains through one form that has no entry of its own
     // (Old French suer "sister" / suer "to sweat"): per source language, keep the source most of
@@ -377,7 +392,7 @@ function build() {
     }
   }
   inf.clear();
-  log(`inferred steps kept ${infKept}, dropped ${infDropped} (the ancestor's own entry says otherwise), ${infOutvoted} outvoted`);
+  log(`inferred steps kept ${infKept}, dropped ${infDropped} (the ancestor's own entry says otherwise), ${infOutvoted} outvoted, ${infReversed} the wrong way round`);
   Object.assign(descStat, { infKept, infDropped, infOutvoted });
   // Descendants trees
   const loaded = new Set(); for (let i = 0; i < nEntries; i++) loaded.add(N[i].f);
@@ -411,7 +426,7 @@ function build() {
       const kind = it.fl === 1 ? "bor" : it.fl === 2 ? "cal" : N[c].f === N[pi].f ? "der" : "inh";
       const m = own.get(c);
       if (m && m.has(pi)) { descAgree++; continue; }
-      if (N[c].e ? crossParent(c) : false) { descSkipped++; continue; }
+      if ((N[c].e && crossParent(c)) || comesFrom(pi, c)) { descSkipped++; continue; }
       edge(own, c, pi, kind, "d"); descAdded++;
     }
     N[i].ds = null;
@@ -579,6 +594,7 @@ async function main() {
     if (!rec.hw || (byTitle.get("English").get(x.t) || []).length > 1) { if (x.say) rec.x = x.say; if (x.sn) rec.sn = x.sn; }   // English headwords have theirs in words/, one record a spelling
     const m = own.get(i);
     const ups = m ? [...m].filter(([p]) => keep[p]) : [];
+    if (x.line) { const l = x.line.map((p) => keyOfNode[p]).filter(Boolean); if (l.length > 1) rec.line = l; }
     if (ups.length) rec.up = ups.map(([p, v]) => { const kind = v.k === "part" ? (isAff(N[p].t) ? "aff" : "cmp") : v.k; const o = [keyOfNode[p], kind]; if (v.s && v.s !== "d") o.push(1); else if (v.s === "d") o.push(0); if (v.s) o.push(v.s); return o; });
     if (ups.length && ups.every(([p]) => N[p].f === x.f)) rec.fold = ups.filter(([p]) => !isAff(N[p].t)).map(([p]) => keyOfNode[p]);
     let drawn = 1;
@@ -608,7 +624,10 @@ async function main() {
       lines.push(JSON.stringify(o));
     }
     fs.writeFileSync(path.join(OUT, "lex-" + lc + ".jsonl"), lines.join("\n") + "\n");
-    const fm = {}; for (const [f, ls] of READER[lc].forms) fm[f] = [...ls];
+    const fm = {}; for (const [f, ls] of READER[lc].forms) fm[f] = [...ls.keys()];
+    // which part of speech each form is of its lemma: will is the verb wollen's, not the adjective's (wollen "woolen")
+    const fp = {}; for (const [f, ls] of READER[lc].forms) { const o = {}; for (const [l, p] of ls) o[l] = [...p]; fp[f] = o; }
+    fs.writeFileSync(path.join(OUT, "formpos-" + lc + ".json"), JSON.stringify(fp));
     fs.writeFileSync(path.join(OUT, "forms-" + lc + ".json"), JSON.stringify(fm));
     log(`reader lexicon ${lc}: ${lines.length} entries, ${READER[lc].forms.size} inflected forms`);
   }

@@ -36,7 +36,7 @@ ELIDED = {"l": ["le", "la"], "d": ["de"], "j": ["je"], "m": ["me"], "n": ["ne"],
           "qu": ["que"], "jusqu": ["jusque"], "lorsqu": ["lorsque"], "puisqu": ["puisque"], "quoiqu": ["quoique"]}
 CLOSED = {"pron", "det", "article", "prep", "conj", "particle", "postp", "contraction"}
 DEMOTE_TAGS = {"obsolete", "archaic", "rare", "dated", "nonstandard", "misspelling"}
-SENT_END = re.compile(r"[.!?…:;«»„“\"(\[—–]\s*$")
+SENT_END = re.compile(r"[.!?…:;«»„“‚‘›‹\"(\[—–]\s*$")
 
 def norm(s):
     """the form looked up: long s, curly apostrophe and editorial brackets normalised (same length
@@ -87,6 +87,8 @@ class Resolver:
         self.by_title = collections.defaultdict(list)
         for i, e in enumerate(self.E): self.by_title[e["t"]].append(i)
         with open(os.path.join(root, "g", f"forms-{lc}.json"), encoding="utf-8") as f: self.forms = json.load(f)
+        fp = os.path.join(root, "g", f"formpos-{lc}.json")
+        self.formpos = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
         for fm, ls in self.forms.items():             # some links carry a gloss: "laufen 'to run'" → laufen
             self.forms[fm] = [l if l in self.by_title else re.split(r"\s+['‘’“(]", l)[0].strip() for l in ls]
         self.forms_of = collections.defaultdict(set)  # lemma title → its forms
@@ -140,7 +142,8 @@ class Resolver:
         if e.get("nm"): return True
         if DEMOTE_TAGS & set(e.get("q") or []): return True
         gs = e.get("g") or [""]
-        return all(re.search(r"\bspelling of\b|\bform of\b(?! address)|\bobsolete\b|\barchaic\b", g, re.I) for g in gs)
+        # "alternative form of X", but not "anything in the form of a tree" (arbre) or "a form of dance"
+        return all(re.search(r"\bspelling of\b|(?:^|\b(?:alternative|obsolete|archaic|dated|rare|old|older|variant|inflected|contracted|apocopic|elided|shortened|short|colloquial|dialectal|letter-case|unstressed|standard|nonstandard|emphatic|combining)\s+)form of\b(?! (?:address|an?|the|one)\b)|\bobsolete\b|\barchaic\b", re.sub(r"\([^)]*\)", " ", g), re.I) for g in gs)
 
     def alt_target(self, i):
         """the main spelling an old/variant spelling points to, if it is a known word"""
@@ -150,14 +153,24 @@ class Resolver:
         return None
 
     def spelling_target(self, i):
-        g = (self.E[i].get("g") or [""])[0]
-        m = re.search(r"\b(?:spelling|letter-case form|form) of ([^\s,.;:()]+)", g)
+        g = re.sub(r"\([^)]*\)", " ", (self.E[i].get("g") or [""])[0])
+        m = re.search(r"\b(?:spelling|letter-case form|form) of (?!(?:an?|the|one)\b)([^\s,.;:()]+)", g)
         return m.group(1) if m and m.group(1) in self.by_title or (m and m.group(1) in self.forms) else None
 
     def entries_for(self, title):
         """entries with this title, best first: non-names, non-demoted, then the first etymology"""
         ids = self.by_title.get(title, [])
         return sorted(ids, key=lambda i: (self.demoted(i), i))
+
+    def entry_of_form(self, form, lemma):
+        """the lemma's entry this form belongs to, by its part of speech: will is the verb wollen's, not the adjective's
+        (wollen "woolen"); neuve the adjective neuf's, not the numeral's. None: no entry of that kind."""
+        ids = self.entries_for(lemma); ps = set((self.formpos.get(form) or {}).get(lemma) or [])
+        if not ids or not ps: return ids[0] if ids else None
+        fit = [i for i in ids if ps & set(self.E[i].get("p") or [])]
+        if not fit and ps & {"det", "pron", "article"}: fit = [i for i in ids if {"det", "pron", "article"} & set(self.E[i].get("p") or [])]
+        if not fit and ps & {"adj", "verb"}: fit = [i for i in ids if {"adj", "verb"} & set(self.E[i].get("p") or [])]   # a participle
+        return fit[0] if fit else None
 
     # ---- readings ----------------------------------------------------------------------------
     def readings(self, s, initial=False, depth=0):
@@ -189,13 +202,14 @@ class Resolver:
                 if self.demoted(i): add(i, "title", 5 + vpen); continue
                 closed = bool(CLOSED & set(e.get("p") or []))
                 add(i, "title", (0.5 if closed else 2) + vpen)
-            lemmas = []
+            lemmas = []; via = {}
             for l in self.forms.get(v, []):
+                fm0 = v
                 # a form of a form (devenue → devenu → devenir): follow up to three hops to an entry
                 for _ in range(3):
-                    if self.by_title.get(l) or l not in self.forms: break
-                    l = self.forms[l][0]
-                if l not in lemmas: lemmas.append(l)
+                    if (self.by_title.get(l) and (fm0 is None or self.entry_of_form(fm0, l) is not None)) or l not in self.forms: break
+                    fm0, l = l, self.forms[l][0]
+                if l not in lemmas: lemmas.append(l); via[l] = fm0
             rivals = tuple(sorted(set(lemmas) | ({v} if title else set())))
             if title: tstrength = max(tstrength, self.agg_other(v, v, rivals) / fs if fs > 0 else 0)
             # German: a capitalised word with a noun entry of its own is that noun (Stellung, Anzug), not the verb
@@ -203,7 +217,8 @@ class Resolver:
             noun = self.lc == "de" and v[:1].isupper() and any("noun" in (self.E[i].get("p") or []) and not self.demoted(i) for i in title)
             for l in lemmas:
                 ratio = self.agg_other(l, v, rivals) / fs if fs > 0 else 1
-                for j in self.entries_for(l)[:1]:
+                j0 = self.entry_of_form(via.get(l) or v, l)
+                for j in ([j0] if j0 is not None else self.entries_for(l)[:1]):
                     closed_l = bool(CLOSED & set(self.E[j].get("p") or []))   # cette → ce, des → un
                     add(j, "form", (0.6 if closed_l else 1 if ratio >= 0.8 and ratio > tstrength and not (noun and l[:1].islower()) else 3) + vpen - min(ratio, 50) / 1000)
             if v in self.over and not (v != s and self.lc == "de" and not initial and s in self.nouns):   # wolle → wollen says nothing about Wolle
@@ -222,11 +237,57 @@ class Resolver:
 
     # ---- tokens and contractions -----------------------------------------------------------------
     def tokens(self, text):
+        out = []
         for m in WORD.finditer(text):
             s, e = m.start(), m.end()
             initial = s == 0 or bool(SENT_END.search(text[max(0, s - 3):s])) or text[:s].strip() == ""
             for part in self.token_parts(text[s:e], initial):
-                yield (s + part[0], s + part[1], part[2])
+                out.append([s + part[0], s + part[1], part[2], initial])
+        self.in_context(text, out)
+        for s, e, ids, _ in out: yield (s, e, ids)
+
+    # ---- the words around it ---------------------------------------------------------------------
+    FR_ART = set("un une des du au aux mon ma mes ton ta tes son sa ses notre nos votre vos leurs ce cet cette ces chaque quelques plusieurs quel quelle quels quelles".split())
+    FR_CLIT = set("le la les l' leur".split())
+    FR_SUBJ = set("je j' tu il elle on nous vous ils elles ne n' me m' te t' se s' qui y en".split())
+    DE_ART = set("der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner mein meine meinen meinem meiner dein deine sein seine seinen seinem seiner ihr ihre ihren ihrem ihrer unser unsere unseren unserem unserer euer eure dieser diese dieses diesen diesem jeder jede jedes jeden jedem welcher welche welches".split())
+    def pos_of(self, i): return set(self.E[i].get("p") or [])
+    def prefer(self, tok, text, want, avoid=()):
+        """put the best reading of a wanted part of speech first, if there is one that is neither old nor a name"""
+        w = norm(text[tok[0]:tok[1]]).rstrip("'")
+        for i, how in self.readings(w, tok[3]):
+            if not want & self.pos_of(i) or self.demoted(i) or self.NOISE.search((self.E[i].get("g") or [""])[0]): continue
+            tok[2] = [i] + [x for x in tok[2] if x != i][:1]; return True
+        return False
+    def in_context(self, text, T):
+        """what stands next to a word settles some of its readings: after an article a French word is no verb (les joues,
+        un combat); a German capital inside a sentence is a noun; weiß is "knows" unless something is said to be white;
+        gehört belongs to hören only beside haben or werden"""
+        low = [norm(text[t[0]:t[1]]).lower() for t in T]
+        gap = lambda k: text[T[k - 1][1]:T[k][0]] if k else "."
+        near = lambda k: k > 0 and not re.search(r"[^\s'’]", gap(k))
+        for k, t in enumerate(T):
+            if not t[2]: continue
+            i = t[2][0]; e = self.E[i]; p = self.pos_of(i)
+            if e.get("nm"): continue
+            if self.lc == "fr":
+                if p != {"verb"} or not near(k) or e["t"] == low[k]: continue
+                a = low[k - 1]; b = low[k - 2] if near(k - 1) else ""
+                if a in self.FR_ART or (a in self.FR_CLIT and b not in self.FR_SUBJ): self.prefer(t, text, {"noun", "adj"})
+            else:
+                raw = text[t[0]:t[1]]
+                if raw[:1].isupper() and not t[3] and "noun" not in p and not (CLOSED | {"num", "name"}) & p: self.prefer(t, text, {"noun"})
+                clause = [low[j] for j in range(max(0, k - 12), min(len(T), k + 8)) if not re.search(r"[.!?;:,]", text[min(t[1], T[j][1]):max(t[0], T[j][0])])]
+                if low[k] == "weiß" and raw[:1].islower():
+                    be = {"ist", "sind", "war", "waren", "wird", "wurde", "wurden", "werden", "sein", "bin", "bleibt", "blieb"} & set(clause)
+                    if be or (near(k) and low[k - 1] in ("schwarz", "ganz", "rein", "in", "so", "und")): self.prefer(t, text, {"adj"})
+                    else:
+                        j = next((x for x in self.entries_for("wissen") if "verb" in self.pos_of(x)), None)
+                        if j is not None: t[2] = [j] + [x for x in t[2] if x != j][:1]
+                elif low[k] == "gehört":
+                    aux = {"habe", "hast", "hat", "haben", "habt", "hatte", "hatten", "hätte", "hätten", "wird", "werden", "wurde", "wurden", "worden"} & set(clause)
+                    j = next((x for x in self.entries_for("hören" if aux else "gehören") if "verb" in self.pos_of(x)), None)
+                    if j is not None: t[2] = [j] + [x for x in t[2] if x != j][:1]
 
     NOISE = re.compile(r"\bletter\b|abbreviation|initialism|acronym|symbol|\bspelling of\b|letter-case|surname|given name", re.I)
     def ids(self, w, initial):

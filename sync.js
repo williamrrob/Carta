@@ -19,7 +19,7 @@
   const FILE = "carta-progress.json", API = "https://api.github.com";
   const CFG = "carta.sync", BASE = "carta.sync.base";
   const LANGS = ["fr", "de"];
-  const LOCAL_ONLY = ["cur", "draft", "checked", "queue", "undo", "reset"];
+  const LOCAL_ONLY = ["cur", "draft", "checked", "tap", "fin", "queue", "undo", "reset"];
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -55,6 +55,7 @@
       n: Math.max(A.n || 0, B.n || 0), mt: Math.max(A.mt || 0, B.mt || 0) };
     if (newer.z0 != null) o.z0 = newer.z0;
     if (newer.hist) o.hist = newer.hist;
+    if (A.b || B.b) o.b = Math.max(A.b || 0, B.b || 0);   // how far into the excerpts you are
     const grad = Math.max(A.grad || 0, B.grad || 0); if (grad) o.grad = grad;
     if (A.days || B.days) { o.days = Object.assign({}, B.days); for (const k in A.days || {}) o.days[k] = Math.max(o.days[k] || 0, A.days[k]); }
     // whole works (Learn → Kafka): how far you are in each, the furthest wins; which one is open, the newer side's
