@@ -47,4 +47,5 @@ for (const [i, a] of by) {
 }
 let bytes = 0;
 for (const [c, o] of chunks) { const t = JSON.stringify(o); bytes += t.length; fs.writeFileSync(path.join(out, c + ".json"), t); }
+fs.writeFileSync(path.join(out, "all.json"), JSON.stringify([...chunks.keys()].sort((x, y) => x - y)));
 console.log("examples:", by.size, "entries,", chunks.size, "files,", Math.round(bytes / 1048576 * 10) / 10 + " MB");

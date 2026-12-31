@@ -48,6 +48,9 @@ if (tb && lb) {
   }
   // words that once hung from something merely spelled like their source
   for (const [w, from] of [["order", "Latin ōrdō"], ["sex", "Latin sexus"], ["tune", "Ancient Greek τόνος"], ["loan", "Old Norse lán"], ["most", "Old English mǣst"], ["case", "Latin cāsus"], ["due", "Latin dēbeō"], ["product", "Latin prōdūcō"], ["coffee", "Arabic قَهْوَة"], ["land", "Proto-Indo-European lendʰ-"], ["work", "Proto-Indo-European werǵ-"], ["check", "Latin scaccus"], ["church", "Ancient Greek κῡρῐᾰκός"], ["lake", "Old English lacu"], ["feeder", "Old English fēdan"], ["computer", "Latin computō"], ["similar", "Latin similis"], ["cattle", "Latin caput"]]) comes("English", w, from);
+  for (const [w, from] of [["force", "Latin fortia"], ["fine", "Latin fīnis"], ["bill", "Latin bulla"], ["sound", "Latin sonus"], ["sum", "Latin summa"], ["solar", "Latin sōlāris"], ["coast", "Latin costa"], ["compare", "Latin comparō"], ["candidate", "Latin candidus"],
+    ["lasagne", "Italian lasagna"], ["March", "Latin mārtius"], ["Danish", "Old English Denisċ"], ["street", "Latin strāta"], ["prepare", "Latin parō"], ["grade", "Proto-Indo-European gʰredʰ-"], ["orange", "Italian arancia"], ["tailor", "Latin tālea"], ["has", "English have"], ["children", "English child"], ["did", "English do"]]) comes("English", w, from);
+  assert(!at("English", "out").some((i) => line(i).includes("Proto-Indo-European tenh₂-")), "out has nothing to do with stretching"); assert(!at("English", "grade").some((i) => line(i).includes("Proto-Italic magisteros")), "grade is not of master");
   // and words whose source nobody knows aren't given one
   const first = (w) => at("English", w).map((i) => [i, line(i)]);
   for (const w of ["donkey", "quiz", "Reagan"]) assert(first(w).every(([, l]) => !l.length), w + " has no known source: " + first(w).map(([, l]) => l.join(" ← ")).join(" | "));
@@ -57,7 +60,7 @@ if (tb && lb) {
   // no word hangs from a bare ending (-os, -tiō); one that is a word in disguise (-graph, -φάγος) leads on to that word
   const end = (i) => /^[-‐]/.test(labels[i]), word = (i) => { for (let n = 0; i >= 0 && n < 40; i = par[i], n++) if (!end(i)) return true; return false; };
   for (let i = 0; i < par.length; i++) if (par[i] >= 0 && end(par[i]) && !end(i)) assert(word(par[i]), labels[i] + " hangs from the ending " + labels[par[i]]);
-  assert.strictEqual(at("English", "america").length, 0); assert(at("English", "America").length > 0);
+  assert.strictEqual(at("English", "greece").length, 0); assert.strictEqual(at("English", "america").length, 0); assert(at("English", "America").length > 0);
   console.log("origins: loanwords, roots and endings stand where they should");
 }
 

@@ -498,24 +498,26 @@
     }
     // region names when zoomed out: across the middle of each group, wrapped, kept on the screen
     regionHits = [];
-    if (cam.s < 0.9) {
+    {
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       for (const R of G.regions) {
-        const rr = R.r * cam.s; if (rr < 9) continue;
+        const rr = R.r * cam.s, open = opened(R); if (rr < 9 || (open ? rr > Math.min(W, H) * 0.95 : cam.s >= 0.9)) continue;   // an open group keeps its name until you are deep inside it
         const cx = sx(R.x), cy = sy(R.y); if (cx + rr < 0 || cx - rr > W || cy + rr < insets.top || cy - rr > H - insets.bottom) continue;
         const words = R.name.toUpperCase().replace(/ & /g, "\u00a0& ").split(" "), lines = [];
-        const fs = Math.max(9, Math.min(17, rr * 0.13)), sp = fs * 0.2;
-        ctx.font = fs + "px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = sp + "px";
-        const room = Math.max(rr * 1.7, 60);
+        let fs = Math.max(9, Math.min(17, rr * 0.13)), sp = fs * 0.2; const set = () => { ctx.font = fs + "px " + fam; if (ctx.letterSpacing !== undefined) ctx.letterSpacing = sp + "px"; }; set();
+        { const wide = Math.max(...words.map((w) => ctx.measureText(w).width)); if (!open && wide > rr * 1.8 && fs > 9) { fs = Math.max(9, fs * rr * 1.8 / wide); sp = fs * 0.2; set(); } }   // set small enough to stay inside its own circle
+        const room = Math.max(rr * 1.7, 40);
         for (const w of words) { const l = lines.length && lines[lines.length - 1] + " " + w; if (l && ctx.measureText(l).width <= room) lines[lines.length - 1] = l; else lines.push(w); }
         const w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * fs * 1.25;
-        const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), open = opened(R), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
+        let x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)); const y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, open ? cy - rr - h / 2 - 4 : cy));   // an open group's name stands above it, off its families
+        const over = (x, v) => G.regions.some((Q) => Q !== R && Math.hypot(Math.max(0, Math.abs(sx(Q.x) - x) - w / 2), Math.max(0, Math.abs(sy(Q.y) - v) - h / 2)) < Q.r * cam.s - 2);
+        if (open && over(x, y0)) { const x1 = [0.12, 0.24, 0.36, 0.48].flatMap((d) => [x - d * w, x + d * w]).find((q) => q > w / 2 + 6 && q < W - w / 2 - 6 && !over(q, y0)); if (x1 != null) x = x1; }   // to one side, off its neighbours
         if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr + h) continue;
         // beside its own middle if a bigger group's name is there already
-        const y = (open ? [y0] : [y0, y0 - h * 1.1, y0 + h * 1.1]).find((v) => Math.hypot(x - cx, v - cy) <= rr + (open ? h : 0) && free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3)); if (y == null) continue;   // and never on somebody else's ground
+        const y = (open ? [y0] : [y0, y0 - h * 1.1, y0 + h * 1.1]).find((v) => Math.hypot(x - cx, v - cy) <= rr + (open ? h : 0) && free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3) && (open || !over(x, v))); if (y == null) continue;   // and never on somebody else's ground
         take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
         regionHits.push([x - w / 2 - 6, y - h / 2 - 6, x + w / 2 + 6, y + h / 2 + 6, R]);
-        ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${0.85 - Math.max(0, cam.s - 0.5)})`;
+        ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${open ? 0.85 : 0.85 - Math.max(0, cam.s - 0.5)})`;
         lines.forEach((l, k) => { const ly = y - h / 2 + (k + 0.5) * fs * 1.25; ctx.strokeText(l, x + sp / 2, ly); ctx.fillText(l, x + sp / 2, ly); });
       }
       if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
@@ -594,6 +596,8 @@
       const dr = Math.max(1.5, dot * 0.43), pr = Math.max(big ? 15 : 4, dr + 3);   // a name never sits under a dot, and vice versa
       // try right, then left, then above
       const spots = [[x + pr, y - fs / 2 - 1, x + pr + w, y + fs / 2 + 1], [x - pr - w, y - fs / 2 - 1, x - pr, y + fs / 2 + 1], [x - w / 2, y - pr - fs - 1, x + w / 2, y - pr]];
+      // a lit word is never cut by the edge of the screen: it moves to where it fits, above or below its dot if need be
+      if (isLit && w < W - 8) { const x0 = Math.max(4, Math.min(W - 4 - w, x - w / 2)); spots.push([x0, y - pr - fs - 1, x0 + w, y - pr], [x0, y + pr, x0 + w, y + pr + fs + 1]); for (let k = spots.length - 1; k >= 0; k--) if (spots[k][0] < 3 || spots[k][2] > W - 3) spots.splice(k, 1); }
       let ok = null;
       if (cam.s >= READ_ZOOM && !isLit && !free(x - dr, y - dr, x + dr, y + dr)) continue;
       for (const s of spots) if (free(s[0], s[1], s[2], s[3])) { ok = s; break; }
@@ -745,11 +749,13 @@
     const inside = (h) => px >= h[0] && px <= h[2] && py >= h[1] && py <= h[3], [wx, wy] = toWorld(px, py);
     const famOf = (i) => { const t = G.treeOf.get(G.tree[i]); return t && t.R * cam.s < READABLE && !(focus && focus.lit.has(i) && cam.s > 2) ? { family: t.root } : { word: i }; };
     for (let k = labelHits.length - 1; k >= 0; k--) if (inside(labelHits[k])) return famOf(labelHits[k][4]);
-    for (const h of regionHits) if (inside(h) && !opened(h[4])) return { region: h[4] };
+    for (const h of regionHits) if (inside(h) && opened(h[4])) return { region: h[4] };   // an open group's own title, wherever it stands
+    const on = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r);
+    for (const h of regionHits) if (inside(h) && (!on || on === h[4])) return { region: h[4] };
     if (cam.s < 1.2) {
       const G0 = G.regions.find((g) => Math.hypot(g.x - wx, g.y - wy) < g.r + 6 / cam.s);
       if (G0 && !opened(G0)) return { region: G0 };
-      let best = null, bd = 14; for (const t of G.trees) { const d = (Math.hypot(t.x - wx, t.y - wy) - t.R) * cam.s; if (d < bd) { bd = d; best = t; if (d < 0) break; } }
+      let best = null, bd = 14; for (const t of G.trees) { if (hideBits && nameOf(t.root) < 0) continue; const d = (Math.hypot(t.x - wx, t.y - wy) - t.R) * cam.s; if (d < bd) { bd = d; best = t; if (d < 0) break; } }
       return best ? { family: best.root } : null;
     }
     const i = pick(px, py); return i >= 0 ? famOf(i) : null;
@@ -833,8 +839,10 @@
       if (glide) glide = null;
       if (onInteract) { if (!wheelT) onInteract(true); clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = 0; onInteract(false); }, 450); }
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-      const dx = e.deltaX * unit, dy = e.deltaY * unit;
-      if (e.ctrlKey || e.metaKey || e.deltaMode !== 0) {
+      // Chrome and Safari give a mouse wheel's notches in pixels too; there the old measure counts 120 to a notch, for a trackpad three to a pixel
+      const notch = e.deltaMode === 0 && !e.ctrlKey && !e.deltaX && e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1 ? -e.wheelDeltaY / 120 : 0;
+      const dx = e.deltaX * unit, dy = notch ? notch * 100 : e.deltaY * unit;
+      if (e.ctrlKey || e.metaKey || e.deltaMode !== 0 || notch) {
         const r = glc.getBoundingClientRect();
         const px = e.clientX - r.left, py = e.clientY - r.top;
         const before = toWorld(px, py);
@@ -1119,14 +1127,14 @@
       G.chunkData = G.chunkData || new Map();
       G.chunks.set(c, fetch("graph/n/" + c + ".json?v=" + V).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((m) => { G.chunkData.set(c, m); return m; }));
     }
-    return G.chunks.get(c).then((m) => m[i] || {});
+    return window.Kit.keep(G.chunks, c, 160, (k) => { G.chunkData.delete(k); glossWant.delete(k); }).then((m) => m[i] || {});
   };
   // the whole entry of a point marked f: { s: senses, e: etymology text } (graph/f/), read when its card opens
   const entryData = new Map();
   RM.entry = function (i) {
     const c = Math.floor(i / G.info.chunk);
     if (!entryData.has(c)) entryData.set(c, fetch("graph/f/" + c + ".json?v=" + V).then((r) => { if (!r.ok) throw r.status; return r.json(); }).catch(() => { entryData.delete(c); return {}; }));
-    return entryData.get(c).then((m) => m[i] || {});
+    return window.Kit.keep(entryData, c, 24).then((m) => m[i] || {});
   };
   // where a node sits on screen right now (CSS px inside the map), for the callout
   RM.screenOf = function (i) {

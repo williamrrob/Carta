@@ -19,7 +19,7 @@
   const FILE = "carta-progress.json", API = "https://api.github.com";
   const CFG = "carta.sync", BASE = "carta.sync.base";
   const LANGS = ["fr", "de"];
-  const LOCAL_ONLY = ["cur", "draft", "checked", "tap", "fin", "queue", "undo", "reset"];
+  const LOCAL_ONLY = ["cur", "draft", "checked", "tap", "fin", "queue", "wd", "undo", "reset"];
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },

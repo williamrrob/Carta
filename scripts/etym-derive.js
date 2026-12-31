@@ -76,6 +76,7 @@ function derive(word, prose, isWord, langNames, selfLang) {
   const rest = s.slice(m[0].length).trim();
   const t = rest.split(/\s/)[0].replace(/[.,;:]+$/, "");
   if (!TOKEN.test(t) || isAff(t)) return null;
+  if (/^[A-Z]/.test(t) && langNames.includes(t)) return null;   // "From Italian."
   // the sentence must end at the word (or a comma) — "From X, from Latin …" belongs to etym-parse
   const tail = rest.slice(t.length).trim();
   if (tail && !/^,/.test(tail)) return null;

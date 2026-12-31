@@ -34,6 +34,15 @@
   const SMALL = new Set(("the a an of to in on at by for from with and or as be is are was were it its this that these those one someone something someplace sth sb somebody oneself used form esp especially etc " +
     "am been being have has had having do does did doing done who whom whose which what when where while why how if then than so not no nor but because there here he she they them their his her him we us you your i me my our " +
     "will would shall should can could may might must all any some more most very much many such other another own too also only just about into out up off over").split(" "));
+  // little words that say the same, which no list of synonyms has room for; and what is said in two or three words for one
+  const ALIKE = {}; "so therefore thus hence consequently then|but however yet though although nevertheless still|also too|everyone everybody|nobody none|if whether|upon on|within in|onto on|because since for|where whereabouts|near by|like as".split("|").forEach((l) => { const a = l.split(" "); for (const w of a) for (const x of a) if (x !== w) (ALIKE[w] = ALIKE[w] || new Set()).add(x); });
+  const PHRASE = new Map(); ("go on=continue|carry on=continue|keep on=continue|in the end=finally eventually|at last=finally|at length=finally|in fact=actually indeed|of course=naturally certainly|at once=immediately|right away=immediately|straight away=immediately|" +
+    "give up=abandon renounce|give in=yield|find out=discover learn|come back=return|go back=return|give back=return|look for=seek search|look at=watch regard|take place=happen occur|get up=rise|stand up=rise|as well=also|no longer=anymore|any more=anymore|" +
+    "no one=nobody person|a lot=many much|lots of=many much|a few=some several|all of a sudden=suddenly|all at once=suddenly|right now=now|set off=leave depart|go away=leave depart|go out=leave exit|go in=enter|come in=enter|go up=rise climb|go down=descend|" +
+    "put up with=bear endure tolerate|get rid of=eliminate remove|do away with=eliminate abolish|bring up=raise mention|carry out=execute perform|take part=participate|make up=invent constitute|point out=indicate remark|put off=postpone delay|turn into=become|" +
+    "used to=habit accustomed|have to=must|be able=can|need to=must|at least=least|for instance=example|such as=like|in spite of=despite|as soon as=immediately|from time to time=sometimes|now and then=sometimes|once more=again|" +
+    "how old=age|each other=mutual another|get married=marry|fall asleep=sleep|make way=leave yield|remind of=evoke|remind me=evoke recall|be called=name|a while=time moment|the day before=eve yesterday|the next day=tomorrow|the day after=tomorrow").split("|")
+    .forEach((l) => { const [p, v] = l.split("="), k = p.split(" "); if (!PHRASE.has(k[0])) PHRASE.set(k[0], []); PHRASE.get(k[0]).push([k, v.split(" ")]); });
   const VOWEL = /[aeiouy]/;
   function spell(w) { return w.replace(/our(?=$|s$|ed$|ing$|able$|ful$|ite$)/, "or").replace(/is(e[sd]?|ing|ation)$/, "iz$1").replace(/yse/, "yze").replace(/([bcdt])re$/, "$1er").replace(/ll(ed|ing|er)$/, "l$1").replace(/ae|oe(?=[dlmst])/, "e"); }
   const memo = new Map();
@@ -80,40 +89,58 @@
       else if (k > 0) { const t = w.slice(k); out.push([m, t === "'s" ? [w.slice(0, k)] : TAIL[t] ? [w.slice(0, k), TAIL[t]] : [w.slice(0, k), w.slice(k + 1)]]); }
       else out.push([m, [w]]);
     }
+    // "went on" is also continue, "six o'clock" and "at six" an hour
+    const n = out.length, is = (t, w) => t && t[1].some((x) => x === w || forms(x).has(w)), say = (i, j) => out.slice(i, j).map((t) => t[0]).join(" ");
+    for (let i = 0; i < n; i++) {
+      for (const x of forms(out[i][1][0])) for (const [k, v] of PHRASE.get(x) || []) if (k.every((w, j) => j === 0 || is(out[i + j], w))) for (let j = 0; j < k.length; j++) out.push([out[i + j][0], v]);
+      if (/^(?:at|by|until|till|around|about)$/i.test(out[i][0]) && out[i + 1] && /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|midnight|noon)$/i.test(out[i + 1][0]) && i + 1 < n) out.push([out[i + 1][0], ["hour"]]);
+    }
     return out;
   }
   // the words that carry a sense: "to give back (something)" → give, back; a sense of small words only keeps them, if it is among the first and short ("to have", "there is")
+  // What only surrounds the meaning doesn't carry it: "fraction of a whole" is a fraction, "to make bad use of something" isn't making, and
+  // "any descendant, male or female" isn't female. → Map(word → true if a synonym of it will do: not for a word that is only part of the sense)
+  const LIGHT = /^(?:make|get|become|put|take|give|go|come|keep|turn|let|cause|act|way|kind|type|sort|piece|part|state|quality|person|any|thing)$/;
   function senseWords(g) {
-    const out = []; let n = 0;
-    for (const part of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").split(/[;,/:]|\bor\b/)) {
-      const all = part.match(/[a-z]+/g) || [], w = all.filter((x) => !SMALL.has(x) && x.length > 1);
-      const bare = all.filter((x) => !/^(?:to|a|an|the)$/.test(x)); if (all.length) n++;
-      out.push(...(w.length ? w : n <= 3 && bare.length <= 2 ? bare : []));
+    const out = new Map(); let n = 0; const put = (w, free) => out.set(w, out.get(w) || free);
+    for (const sense of strip(g).toLowerCase().replace(/\([^)]*\)/g, " ").split(/;/)) {
+      const any = /^\s*(?:any|every|used|expresses|referring|initialism|abbreviation)\b/.test(sense), bits = sense.split(/[,/:]|\bor\b/);
+      for (const part of any ? bits.slice(0, 1) : bits) {
+        if (/\b(?:more|less|rather|other) than\b/.test(part)) continue;
+        const all = part.match(/[a-z]+/g) || [], bare = all.filter((x) => !/^(?:to|a|an|the)$/.test(x)); if (all.length) n++;
+        let head = all, k = all.findIndex((x, i) => i && /^(?:of|that|which|who|whom|whose|for|with|from|by|in|on|at|than|used|when|where|as|into|without|something|someone|somebody)$/.test(x) && all.slice(0, i).some((y) => !SMALL.has(y) && !LIGHT.test(y))); if (k > 0) head = all.slice(0, k);
+        let w = head.filter((x) => !SMALL.has(x) && x.length > 1); if (w.length > 1) { const full = w.filter((x) => !LIGHT.test(x)); if (full.length) w = full; }
+        if (w.length) for (const x of w) put(x, bare.length === 1 || (w.length === 1 && head.length < all.length && !LIGHT.test(x))); else if (n <= 3 && bare.length <= 2) for (const x of bare) put(x, true);
+      }
     }
-    return [...new Set(out)];
+    return out;
   }
   function CartaCheck(en) {
     const syn = (en && en.s) || {}, has = (w) => Object.prototype.hasOwnProperty.call(syn, w), vocab = new Set(((en && en.v) || "").split(" "));
     const real = (w) => { for (const f of forms(w)) if (has(f) || vocab.has(f)) return true; return false; };
     const synMemo = new Map(), syns = (w) => { let s = synMemo.get(w); if (!s) { s = new Set(); for (const f of forms(w)) if (has(f)) for (const x of syn[f].split(" ")) s.add(x); synMemo.set(w, s); } return s; };
-    function same(u, g, adj, loose) {
+    const wide = (w) => (syn[w] || "").split(" ").length > 14;   // go, run, make: a word of many meanings has synonyms for each, so both must name the other
+    function same(u, g, adj, loose, free) {
       const U = forms(u), G = forms(g); for (const x of U) if (G.has(x)) return true;
       if (adj) for (const x of compared(u)) if (G.has(x)) return true;
       if (u.length >= 5 && g.length >= 4 || g.length >= 5 && u.length >= 4) { const a = root(u), b = root(g); if (a.length >= 4 && a === b && no(u) === no(g)) return true; }
+      if (ALIKE[g] && [...U].some((x) => ALIKE[g].has(x))) return true;
       if (SMALL.has(u) || SMALL.has(g)) return false;
-      const A = syns(g); for (const x of U) if (A.has(x)) return true;
-      const B = syns(u); for (const x of G) if (B.has(x)) return true;
+      if (free !== false) {
+        const A = syns(g), B = syns(u), a = [...U].some((x) => A.has(x)), b = [...G].some((x) => B.has(x));
+        if (a && b || (a || b) && ![...U, ...G].some(wide)) return true;
+      }
       return !!loose && slip(u, g) && !real(u);
     }
     const find = (it, toks, loose) => {
-      for (const g of it.words) for (const t of toks) for (const u of t[1]) if (same(u, g, it.adj, loose)) return t[0];
+      for (const [g, free] of it.words) for (const t of toks) for (const u of t[1]) if (same(u, g, it.adj, loose, free)) return t[0];
       if (it.cog) { const c = strip(it.cog).toLowerCase(); for (const t of toks) for (const u of t[1]) if (same(u, c, it.adj, loose)) return t[0]; }
       return null;
     };
     return { same, tokens, judge(items, text, ref) {
       const mine = tokens(text), theirs = ref ? tokens(ref) : null, r = { got: [], missed: [], open: [], mine: new Set() };
       for (const it of items) {
-        it.words = [...new Set(it.senses.flatMap(senseWords))]; if (!it.words.length) continue;
+        it.words = new Map(); for (const g of it.senses) for (const [w, free] of senseWords(g)) it.words.set(w, it.words.get(w) || free); if (!it.words.size) continue;
         let hit = find(it, mine, true); const told = !hit && theirs && find(it, theirs, false);
         // or you put it by another word for the one the translation uses
         if (told) for (const w of strip(told).toLowerCase().match(/[a-z]+/g) || []) for (const t of mine) if (!hit) for (const u of t[1]) if (!SMALL.has(w) && !SMALL.has(u) && same(u, w, it.adj, false)) { hit = t[0]; break; }

@@ -110,8 +110,9 @@ T.search = async (p) => {
   await p.waitForFunction(() => /result/.test(document.querySelector(".count").textContent)); const first = await p.textContent(".list .res >> nth=0"); assert(/^hospital(English|ity)/.test(first), "first for hospit: " + first);
   await p.fill(".q input", "gewesen"); await p.waitForFunction(() => /is a form of it/.test(document.querySelector(".list").textContent)); assert((await p.textContent(".list")).includes("sein"));
   // marks round a word, joined letters, an elided article; a common word's own form comes before a rarer namesake; other scripts ask for no missing file
-  for (const [q, want] of [["water!", /^water/], ["\u201cwater\u201d", /^water/], ["\ufb01sh", /^fish/], ["l'amour", /^amour/], ["leapt", /^leap/], ["\u6c34", null], ["\ud83d\ude00", null]]) {
+  for (const [q, want] of [["water!", /^water/], ["\u201cwater\u201d", /^water/], ["\ufb01sh", /^fish/], ["l'amour", /^amour/], ["leapt", /^leap/], ["biggest", /^big(?!g)/], ["m'appelle", /^appel/], ["lorsqu'il", /^(?:il|lorsque)/], ["\u6c34", null], ["\ud83d\ude00", null]]) {
     await p.fill(".q input", q); await p.waitForTimeout(700); const t = await p.locator(".list .res").count() ? await p.textContent(".list .res >> nth=0") : ""; if (want) assert.match(t, want, q); }
+  for (const [q, base] of [["mice", "mouse"], ["feet", "foot"], ["caught", "catch"], ["children", "child"]]) { await p.fill(".q input", q); await p.waitForFunction((b) => [...document.querySelectorAll(".list .res .res-w")].some((x) => x.textContent === b), base); }
   await p.fill(".q input", "zzqxv"); await p.waitForFunction(() => /Nothing by that spelling/.test(document.querySelector(".count").textContent));
   await p.fill(".q input", "chat"); await p.waitForFunction(() => /chat/.test(document.querySelector(".list").textContent)); await p.click(".list .res >> nth=0");
   await p.waitForFunction(() => Carta.sheet() === "callout", null, { timeout: 20000 }); assert(await p.evaluate(() => (RootMap.scene().marks || []).length > 3), "the other results stay marked");
@@ -121,7 +122,7 @@ T.learn = async (p, wide) => {
   const st = () => p.evaluate(() => JSON.parse(localStorage["carta.read.de"]));
   await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex");
   let s0 = await st(); const first = await p.textContent(".ln-ex");
-  await p.click(".ln-skip"); await p.waitForFunction((t) => { const e = document.querySelector(".ln-ex"); return e && e.textContent !== t; }, first);
+  await p.waitForTimeout(500); await p.dblclick(".ln-skip"); await p.waitForFunction((t) => { const e = document.querySelector(".ln-ex"); return e && e.textContent !== t; }, first);
   let s1 = await st(); assert.strictEqual(Object.keys(s1.known).length, Object.keys(s0.known).length, "Skip teaches nothing"); assert.strictEqual(Object.keys(s1.seen).length, 1, "but the excerpt won't return");
   // (a new word the dictionary lacks can't be learned: tap on to one it has)
   for (let k = 0; k < 6; k++) { await p.click(".ln-w.ln-new >> nth=" + k); await p.waitForSelector(".ln-inlay:not([hidden]) .ln-co-w"); s1 = await st(); if (Object.keys(s1.learn).length) break; } assert.strictEqual(Object.keys(s1.learn).length, 1, "a tapped word is one you're learning");
@@ -137,6 +138,27 @@ T.learn = async (p, wide) => {
   await p.click(".lrow:nth-of-type(3) .big >> nth=1"); await p.waitForSelector(".opt");
   assert.strictEqual(await p.locator(".opt").count(), 4); await p.click(".opt >> nth=0"); assert.strictEqual(await p.locator(".opt.right").count(), 1); await p.click(".quiz .close");
   await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.match(await p.textContent(".ln-src"), /1 of/); await p.click(".phead .close");
+};
+// Learn when things go wrong or you change your mind: no dead end, no lost English, the example you asked for
+T.drafts = async (p) => {
+  const st = () => p.evaluate(() => JSON.parse(localStorage["carta.read.de"])); await goTo(p, "Learn");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=0"); await p.click(".ln-level >> nth=1");
+  await p.waitForSelector(".ln-ex"); assert.match(await p.textContent(".ln-src"), /1 of/, "a story chosen before you have a level opens after it"); await p.fill(".ln-you", "One morning"); await p.waitForTimeout(400); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); const ex = await p.textContent(".ln-ex"); assert.strictEqual(await p.inputValue(".ln-you"), ""); await p.fill(".ln-you", "Half of it"); await p.waitForTimeout(400); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=2"); await p.waitForFunction(() => document.querySelectorAll(".ln-landing > .big").length > 5); await p.click(".ln-landing > .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.strictEqual(await p.inputValue(".ln-you"), "One morning", "the story keeps your English"); await p.click(".phead .close");
+  await p.click(".lrow:nth-of-type(3) .big >> nth=0"); await p.waitForSelector(".ln-ex"); assert.strictEqual(await p.textContent(".ln-ex"), ex); assert.strictEqual(await p.inputValue(".ln-you"), "Half of it", "and so does the excerpt");
+  const q = await p.evaluate(async () => { const b = await (await fetch("reader/de/q/2.json")).json(); CartaLearn.queue("de", b[7]); CartaLearn.open("de"); return b[7].t; });
+  await p.waitForFunction((t) => (document.querySelector(".ln-ex") || {}).textContent === t, q); assert((await st()).queue.some((x) => x.dr === "Half of it"), "the one you were on waits its turn"); await p.click(".phead .close");
+};
+T.offline = async (p) => {
+  await p.evaluate(() => { const f = window.fetch; window.down = true; window.fetch = (u, ...a) => (window.down && /reader\/fr\/index/.test(u) ? Promise.reject(new TypeError("offline")) : f(u, ...a)); }); await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(2) .big"); await p.waitForSelector('.btn:has-text("Try again")');
+  await p.evaluate(() => { window.down = false; }); await p.click('.btn:has-text("Try again")'); await p.waitForSelector(".ln-level"); await p.click(".phead .close"); await p.waitForSelector(".lrow");
+};
+// a phone on its side with the keyboard up: excerpt and English side by side, both in view
+T.typing = async (p, wide) => {
+  if (wide) return; await p.setViewportSize({ width: 844, height: 390 }); await goTo(p, "Learn"); await p.click(".lrow:nth-of-type(3) .big"); await p.click(".ln-level >> nth=1"); await p.waitForSelector(".ln-ex"); await p.click(".ln-you");
+  await p.evaluate(() => { document.querySelector(".app").classList.add("kb"); document.documentElement.classList.add("kb"); document.body.classList.add("kb"); document.documentElement.style.setProperty("--kb", "210px"); document.querySelector(".app").style.setProperty("--kb", "210px"); }); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => ["ln-ex", "ln-you"].map((c) => { const b = document.querySelector("." + c).getBoundingClientRect(); return Math.min(b.bottom, 180) - Math.max(b.top, 0); })); assert(r.every((h) => h > 40), "excerpt and English both show: " + r);
 };
 T.saved = async (p) => {
   await p.evaluate(() => Carta.word("bridge")); await p.waitForFunction(() => /bridge/.test(document.querySelector("#callout").textContent)); await settled(p); await p.click("#callout .star");

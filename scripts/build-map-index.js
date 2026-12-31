@@ -104,17 +104,18 @@ function eraOf(l) {
 }
 
 // ---- load nodes ------------------------------------------------------------------
-const { tidyText } = require("./lexeme-lib.js"), MARKED = /\[(?:script needed|Term\?)\]|(?:Wikipedia){2,}|\[\[File:|`lsqb`|\{\{|\(This etymology is missing/;   // what the dictionary's editors leave for each other
+const { tidyText } = require("./lexeme-lib.js"), MARKED = /please verify|^Template:|\[\[|\]\]|\[(?:script needed|Term\?)\]|(?:Wikipedia){2,}|\[\[File:|`lsqb`|\{\{|\(This etymology is missing/;   // what the dictionary's editors leave for each other
 const recs = new Map();
 for (const f of fs.readdirSync(GDIR)) {
   if (!/^[0-9a-f]{2}\.json$/.test(f)) continue;
   const j = JSON.parse(fs.readFileSync(path.join(GDIR, f), "utf8"));
-  for (const k in j) { const r = j[k]; if (r.x && MARKED.test(r.x)) r.x = tidyText(r.x); if (r.g && MARKED.test(r.g)) r.g = tidyText(r.g); recs.set(k, r); }
+  for (const k in j) { const r = j[k]; if (r.x && MARKED.test(r.x)) r.x = tidyText(r.x); if (r.g && MARKED.test(r.g)) r.g = tidyText(r.g); if (r.sn) for (const q of r.sn) q[1] = q[1].map((g) => (typeof g === "string" ? (MARKED.test(g) ? tidyText(g) : g) : g.map((h) => (MARKED.test(h) ? tidyText(h) : h)))).filter((g) => (typeof g === "string" ? g : g[g.length - 1])); recs.set(k, r); }
 }
 const db = new DatabaseSync(path.join(ROOT, "rootwork.sqlite"), { readOnly: true });
+const CAPS = JSON.parse(fs.readFileSync(path.join(GDIR, "caps.json"), "utf8"));
 for (const { word } of db.prepare("select word from words").all()) {
   const k = "English|" + word;
-  if (!recs.has(k)) recs.set(k, { l: "English", t: word, hw: 1 });
+  if (!recs.has(k)) recs.set(k, { l: "English", t: word, hw: 1, ...(CAPS[word] ? { cap: CAPS[word] } : {}) });
 }
 const keys = [...recs.keys()];
 const idx = new Map(keys.map((k, i) => [k, i]));
@@ -140,7 +141,7 @@ const ending = (k) => /^\*?[-‐]/.test((recs.get(k).t || "").trim());
 // the consonants of a reconstruction, in order: *h₂eltós is visibly built on *h₂el-, *kl̥h₁rós on *kelh₁-
 const bones = (t) => String(t).replace(/\([^)]*\)/g, "").normalize("NFD").replace(/([kgKG])\u0301/g, "$1^").replace(/[\u0300-\u036f*\-‐]/g, "").replace(/#\d+$/, "").replace(/u/g, "w").replace(/i/g, "y").replace(/[aeoə]/gi, "");
 const builtOn = (word, root) => { const r = bones(root); return r.length > 1 && bones(word).startsWith(r); };
-let builtOnRoot = 0;
+let builtOnRoot = 0, namesakes = 0;
 // An ending that is a word in disguise (-dō "put", -φάγος "eater", -graphie) carries the meaning of what it ends, unlike -tiō
 // or -os: its line leads to a full word or a root. It keeps its place in that family, and words made with it belong there.
 const disguised = new Map(), full = (k, n = 0) => {
@@ -157,6 +158,10 @@ for (let i = 0; i < N; i++) {
   const up = all.filter((u) => !later(u) || (u[1] !== "inh" && (!u[3] || u[3] === "d")))
     // and what other entries imply about a form of the oldest language (unless it is plainly built on the root they name), or the parts they give for a word that has its own entry, isn't its history
     .filter((u) => u[3] !== "i" || !((recs.get(keys[i]).l === "Proto-Indo-European" && !(recs.get(u[0]).l === "Proto-Indo-European" && builtOn(recs.get(keys[i]).t, recs.get(u[0]).t) && ++builtOnRoot)) || (recs.get(keys[i]).e && (u[1] === "aff" || u[1] === "cmp"))));
+  // what a list elsewhere says gives way to the word's own text where that means a namesake (*bʰunégti is of *bʰewg- "enjoy", not *bʰewg- "flee"); and an adverb
+  // with a page of its own isn't made from a root it doesn't resemble because it is named among that root's compounds (*úd under *tenh₂-)
+  { const me = recs.get(keys[i]), mineOwn = up.filter((u) => !u[3]); for (let j = up.length - 1; j >= 0; j--) { const u = up[j]; if (u[3] !== "d") continue; const r = recs.get(u[0]);
+    if (mineOwn.some((q) => q[0] !== u[0] && recs.get(q[0]).l === r.l && recs.get(q[0]).t === r.t) || (me.l === "Proto-Indo-European" && me.e && r.l === me.l && !builtOn(me.t, r.t) && !builtOn(r.t, me.t) && bones(me.t)[0] !== bones(r.t)[0])) { up.splice(j, 1); namesakes++; } } }
   backwards += all.length - up.length;
   // an affix (-tis, -ālis, com-) is a building block, not a descendant: it heads its own family,
   // so a shared ending never chains unrelated roots together; its links stay as cross-links
@@ -173,12 +178,20 @@ for (let i = 0; i < N; i++) {
   const own = up.some((u) => u[1] === "cmp" && !prefix(u[0]) && !ending(u[0]));
   // what its own text says comes before what a list elsewhere says: Latin ratus is of reor, not of the Germanic word for rat
   const said = up.some((u) => !u[3] && u[1] !== "cmp" && u[1] !== "aff" && u[1] !== "cal");
-  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : u[1] === "aff" && !ending(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" ? 4 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0) + (u[3] === "d" && said ? 2.5 : 0);
+  // prae + parō: a preposition doing a prefix's work is not what the word is made of
+  const far = (u) => (ending(u[0]) ? (full(u[0]) ? 6 : 50) : u[1] === "cmp" && !affix && idx.has(u[0].replace(/(#.*)?$/, "-")) && String(recs.get(keys[i]).t).startsWith(recs.get(u[0]).t.slice(0, 2)) ? 4.5 : !affix && prefix(u[0]) ? 9 : u[1] === "cal" && own ? 8 : u[1] === "aff" && !ending(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" ? 3.9 : KIND_W[u[1]] ?? 5) + (u[3] === "r" ? 5 : 0) + (later(u) && u[3] === "d" ? 3 : 0) + (u[3] === "d" && said ? 2.5 : 0) + (u[3] === "d" && !recs.get(keys[i]).e && up.some((q) => q[3] === "i" && q[1] !== "cmp" && q[1] !== "aff") ? 2.5 : 0);   // and what the words that come from it say of it
   for (let j = 1; j < up.length; j++) if (far(up[j]) < far(up[best])) best = j;
   against[i] = later(up[best]) ? 1 : 0;
   parent[i] = idx.get(up[best][0]); treeKind[i] = ekind(up[best]); weak[i] = up[best][3] === "i" ? 2 : treeKind[i] & 24 ? 1 : 0;
   if (up.length > 1) others.set(i, up.filter((u, j) => j !== best).sort((a, b) => far(a) - far(b)));
 }
+// A compound whose descendants kept only its second part goes on from that one: orange is by way of melarancia, "apple" + arancia, and is arancia
+{ const kidsOf = new Map(); for (let i = 0; i < N; i++) if (parent[i] >= 0) { const a = kidsOf.get(parent[i]); if (a) a.push(i); else kidsOf.set(parent[i], [i]); }
+  const cons = (i) => recs.get(keys[i]).t.normalize("NFD").toLowerCase().replace(/[^\p{L}]|[aeiouyæœ]/gu, "").replace(/[cgqkjx]/g, "k").replace(/(.)\1/g, "$1"), got = []; let n = 0;
+  for (let i = 0; i < N; i++) { if ((treeKind[i] & 7) !== 4 || !others.has(i)) continue; const alt = others.get(i).filter((u) => u[1] === "cmp" && !ending(u[0]) && !prefix(u[0])); if (alt.length !== 1 || !kidsOf.has(i)) continue;
+    const A = cons(parent[i]), j = idx.get(alt[0][0]), B = cons(j); if (B.length < 3 || A.length < 2) continue; const words = []; const q = [[i, 0]]; for (const [x, d] of q) if (d < 3) for (const c of kidsOf.get(x) || []) { q.push([c, d + 1]); const r = recs.get(keys[c]); if (!/[\s'’-]/.test(r.t)) words.push(r.l === recs.get(keys[j]).l ? "" : cons(c)); }
+    if (words.length && words.every((w) => w.length > 1 && w[0] !== A[0] && (w === B || (w.length >= 3 && (B.startsWith(w) || w.startsWith(B)))))) { others.set(i, others.get(i).filter((u) => u !== alt[0]).concat([(recs.get(keys[i]).up || []).find((u) => u[0] === keys[parent[i]])])); parent[i] = j; treeKind[i] = ekind(alt[0]); n++; got.push(recs.get(keys[i]).t); } }
+  process.stderr.write(`${n} compounds go on from the part that lived on: ${got.slice(0, 30).join(" ")}\n`); }
 for (let i = 0; i < N; i++) { // break cycles: only a node ON the loop loses a parent (a node whose line
   // merely runs into a loop keeps its own); within the loop, cut an edge from a Descendants tree or an
   // inferred one if there is one, else one against the dates, else this node's
@@ -224,9 +237,13 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
       let last = -1; steps.forEach((s, k) => { if (on.has(s)) last = k; });
       // a compound's text goes on to its other half: café au lait to lac
       const c = last < 0 || (r.up || []).filter((u) => u[1] === "cmp").length > 1 || /\S\s+\S/.test(r.t) ? undefined : steps.slice(last + 1).find((s) => !on.has(s) && !ending(keys[s]) && year[s] < year[t] - 50);
-      if (c !== undefined) { vote(t, c, 100); if ((TR && keys[t] === TR) || (TC && keys[c] === TC)) process.stderr.write(`trace ${keys[t]} ← ${keys[c]} says ${keys[i]}\n`); }
-      else if ((r.up || []).some((u) => u[3] === "f") || (!stated(t) && steps.every((s) => on.has(s)))) {
-        const form = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0]) && !on.has(idx.get(u[0])));   // men, whose own line ends at *manniz: the line of man
+      // its own entry names the root besides the form between (gradus: *graðus, *gʰredʰ-): the form between is of that root
+      const beyond = c === undefined && parent[i] === t && !/\s/.test(r.t) ? (r.up || []).filter((u) => (!u[3] || u[3] === "r") && u[0] !== keys[t] && idx.has(u[0]) && recs.get(u[0]).l === "Proto-Indo-European" && !ending(u[0]) && !on.has(idx.get(u[0]))) : [];
+      if (beyond.length === 1 && year[idx.get(beyond[0][0])] < year[t] - 50) { vote(t, idx.get(beyond[0][0]), 600); continue; }
+      if (c !== undefined) { vote(t, c, parent[i] === t && steps[last] === t ? 600 : 100);   // gradus, the word taken straight from it, knows better than a far descendant built with another word
+        if ((TR && keys[t] === TR) || (TC && keys[c] === TC)) process.stderr.write(`trace ${keys[t]} ← ${keys[c]} says ${keys[i]}\n`); }
+      else if ((!/[\s-]/.test(r.t) && (r.up || []).some((u) => u[3] === "f")) || (!stated(t) && steps.every((s) => on.has(s)))) {
+        const form = !/[\s-]/.test(r.t) && (r.up || []).find((u) => u[3] === "f" && idx.has(u[0]) && !on.has(idx.get(u[0])));   // men, whose own line ends at *manniz: the line of man
         const part = form || (r.up || []).find((u) => u[1] === "cmp" && idx.has(u[0]) && !on.has(idx.get(u[0])) && (kin(idx.get(u[0]), t) || line(idx.get(u[0])).slice(1, 3).some((q) => kin(q, t)))); if (!part) continue;
         const older = line(idx.get(part[0])).find((s) => year[s] < year[i] - 50 && year[s] <= year[t] && s !== t); if (older !== undefined && (form || parent[i] === t)) { vote(t, older, form ? 50 : 1); if (TC && keys[older] === TC) process.stderr.write(`trace ${keys[t]} ← ${keys[older]} by ${keys[i]} (${part[0]})\n`); }
       }
@@ -260,6 +277,7 @@ for (const [i, rest] of others) for (const u of rest) { cross.push(i, idx.get(u[
   process.stderr.write(`${alone} further steps left out: one text alone names them\n`);
   process.stderr.write(`${extended} lines carried further back by what their descendants' texts say, ${borrowedFrom} by the word a descendant is built on\n`);
 }
+process.stderr.write(`${namesakes} places in another word's list of descendants given up for what the word's own page says\n`);
 process.stderr.write(`${loops} loops broken, ${reseated} of those words kept another source\n`);
 process.stderr.write(`dropped ${backwards} links that ran backwards in time; ${affixRoots} endings and roots head their own families, ${onlyEnding} words have only an ending to go by\n`);
 let CHIEF = [];
@@ -268,7 +286,7 @@ let CHIEF = [];
 {
   const g = new Map(); for (let i = 0; i < N; i++) { const r = recs.get(keys[i]); if (r.l === "English" && r.hw) { const a = g.get(r.t); if (a) a.push(i); else g.set(r.t, [i]); } }
   const chief = []; for (const a of g.values()) { if (a.length < 2) continue;
-    const size = (i) => { const r = recs.get(keys[i]), f = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0])) || ((r.sn || []).length && r.sn.every((s) => s[0] === "form") && (r.up || [])[0]); const b = f && recs.get(f[0]); return Math.max(r.ne || 0, b ? (b.ne || 0) * 0.9 + 0.5 : 0); };
+    const size = (i) => { const r = recs.get(keys[i]), f = (r.up || []).find((u) => u[3] === "f" && idx.has(u[0])) || ((r.sn || []).length && r.sn.every((s) => s[0] === "form") && (r.up || [])[0]); const b = f && !((r.sn || []).length && !r.sn.some((s) => s[0] === "form") && r.g) && recs.get(f[0]); return Math.max(r.ne || 0, b ? (b.ne || 0) * 0.9 + 0.5 : 0); };
     const best = a.map((i) => [i, size(i)]).sort((x, y) => y[1] - x[1])[0]; if (best[1] > 0 && best[1] > (recs.get(keys[best[0]]).ne || 0)) chief.push(best[0]); }
   CHIEF = chief;
   process.stderr.write(`${chief.length} spellings stand for an inflected form of a commoner word\n`);

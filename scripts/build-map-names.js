@@ -43,6 +43,10 @@ for (let r = 0; r < N; r++) {
 }
 fams.sort((a, b) => b.nodes.length - a.nodes.length || a.r - b.r);
 
+// of the English points spelled alike the one with most built on it has most of the count: train the vehicle, not train "whale oil"
+const under = new Int32Array(N); for (let i = 0; i < N; i++) { let p = parent[i]; for (let n = 0; p >= 0 && n < 60; n++) { under[p]++; p = parent[p]; } }
+const chiefOf = new Map(); for (let i = 0; i < N; i++) if (four[lang[i]] === 0) { const c = chiefOf.get(labels[i]); if (c === undefined || under[i] > under[c]) chiefOf.set(labels[i], i); }
+
 // ---- meanings ---------------------------------------------------------------------------------------
 const chunks = new Map(), det = (i) => { const c = Math.floor(i / info.chunk); let m = chunks.get(c); if (!m) chunks.set(c, (m = JSON.parse(fs.readFileSync(path.join(G, "n", c + ".json"), "utf8")))); return m[i] || {}; };
 const STOP = new Set("a an the of to in or and for with as on from by that which who be is are was it its one this these those some any etc used form something someone somebody thing oneself especially usually often not very more most other into out up at".split(" "));
@@ -58,6 +62,7 @@ for (const f of fams) {
   if (!about.size) for (let k = 1; k < f.nodes.length && k < 60; k++) if (four[lang[f.nodes[k]]] < 0 && f.depth[k] <= 2) add(det(f.nodes[k]).g, 0.6);
   const cands = [[], [], [], []];
   const common = new Map(); for (const i of f.nodes) if (four[lang[i]] === 0 && zipf[i] > 3.4 && labels[i].length > 2) common.set(labels[i], Math.max(common.get(labels[i]) || 0, zipf[i]));
+  const own = new Set(f.nodes.filter((i) => four[lang[i]] === 0 && zipf[i] > 2).map((i) => labels[i]));
   const plainer = (w, z) => { for (let a = 0; a < w.length; a++) for (let b = a + 3; b <= w.length; b++) if (b - a < w.length && (a === 0 || b === w.length)) { const c = common.get(w.slice(a, b)); if (c && c > z - 0.6) return true; } return false; };
   f.nodes.forEach((i, k) => {
     const l = four[lang[i]]; if (l < 0) return;
@@ -74,7 +79,11 @@ for (const f of fams) {
     if (l === 0 && !named && far(i)) s -= 1;
     if (w.length < 3 && !named) s -= 1.5;                                // id: mostly the abbreviation
     if (fold(i)) s -= 1.5;
-    if (l === 0 && z > 5.2) s -= (z - 5.2);                             // of, that, be: common, but they name nothing
+    if (l === 0 && !named && chiefOf.get(w) !== i && under[i] < under[chiefOf.get(w)] * 0.8) s -= 1.2;
+    if (l === 0 && z < 4) s -= (4 - z) * (named || hit >= 0.5 ? 0.3 : 0.5) + (z < 3 ? 0.4 : 0);         // a word you'd have to look up tells you little: electric, not electrum
+    if (l === 0 && /[eo]r$/.test(w) && w.length > 4 && [w.slice(0, -2), w.slice(0, -2) + "e"].some((b) => own.has(b))) s -= 0.7;   // create, not creator
+    if (l === 0 && !named && hit >= 0.5 && alsoName.has(w) && z < 4.4) s -= 0.8;
+    if (l === 0 && z > 5.2) s -= (z - 5.2) * 0.6;                             // of, that, be: common, but they name nothing
     if (l === 3) s += Math.log2(1 + (kids[i] ? kids[i].length : 0)) * 0.5;   // Latin has no counts: the word more came from
     if (l === 0 && !said.has(w)) { s -= Math.max(0, w.length - 6) * 0.12; if (w.length > 5 && /(?:tion|sion|al|ity|ous|ly|ile|ive|ure|ment|ance|ence|ant|ent|ate|ic|or)$/.test(w)) s -= 0.5; }   // a plain word before a learned one: bite, not fissile
     if (l === 0 && plainer(w, z)) s -= 1.2;                              // foot, not afoot or footpath

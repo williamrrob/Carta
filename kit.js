@@ -13,8 +13,10 @@
   // ---- this device's storage (key names are older than the app's name: saved progress lives under them) ----
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },   // false: this device has no room left
   };
+  // a cache that lets go of what was used longest ago, so an afternoon of words doesn't fill the phone's memory
+  const keep = (map, k, n, gone) => { const v = map.get(k); if (v !== undefined) { map.delete(k); map.set(k, v); } while (map.size > n) { const old = map.keys().next().value; map.delete(old); if (gone) gone(old); } return v; };
 
   // ---- the four languages ----
   const LANGS = [
@@ -35,7 +37,7 @@
     const k = String(w).slice(0, 2).toLowerCase(), key = dir + "/" + k;
     if (!/^[a-z]{2}$/.test(k)) return Promise.resolve({});
     if (!shards.has(key)) shards.set(key, fetch(key + ".json?v=" + V.words).then((r) => (r.ok ? r.json() : {})).catch(() => { shards.delete(key); return {}; }));
-    return shards.get(key);
+    return keep(shards, key, 40);
   }
   const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
   // names are filed in lower case there (america)
@@ -53,7 +55,7 @@
     toggle(w, l) {
       const en = l === "English", a = en ? saved.en() : saved.others(), k = en ? saved.at(w) : a.findIndex((m) => m.w === w && m.l === l);
       if (k >= 0) a.splice(k, 1); else if (en) a.push(w); else a.unshift({ w, l, d: Date.now() });
-      store.set(en ? "rootwork.saved" : "carta.marks", a); touch(); return k < 0;
+      if (!store.set(en ? "rootwork.saved" : "carta.marks", a)) return null; touch(); return k < 0;
     },
   };
   const excerpts = {
@@ -61,15 +63,15 @@
     has: (t) => excerpts.list().some((x) => x.q.t === t),
     toggle(lc, q) {
       const a = excerpts.list(), k = a.findIndex((x) => x.q.t === q.t);
-      if (k >= 0) a.splice(k, 1); else a.unshift({ lc, q: { t: q.t, w: q.w, a: q.a, r: q.r, en: q.en } });
-      store.set("carta.excerpts", a); touch(); return k < 0;
+      if (k >= 0) a.splice(k, 1); else { const c = Object.assign({}, q); delete c.dr; delete c.tp; a.unshift({ lc, q: c }); }   // whole, with its translation and phrases
+      if (!store.set("carta.excerpts", a)) return null; touch(); return k < 0;
     },
   };
   // the one save control: a star that fills. on(): is it saved; flip(): toggle, returns the new state (or a promise of it)
   function star(on, flip) {
     const b = button("star"), show = (v) => { b.textContent = v ? "★" : "☆"; b.setAttribute("aria-pressed", String(!!v)); b.setAttribute("aria-label", v ? "Saved. Tap to remove" : "Save"); };
     show(on());
-    b.addEventListener("click", (e) => { e.stopPropagation(); Promise.resolve(flip()).then((v) => show(v == null ? on() : v)); });
+    b.addEventListener("click", (e) => { e.stopPropagation(); Promise.resolve(flip()).then((v) => { show(v == null ? on() : v); if (v === null) b.setAttribute("aria-label", b.title = "Couldn’t save: this device is out of storage"); }); });
     return b;
   }
   const starWord = (w, l) => star(() => saved.has(w, l), () => saved.toggle(w, l));
@@ -99,5 +101,5 @@
     if (SP.speaking || SP.pending) { SP.cancel(); setTimeout(go, 120); } else go();   // Safari swallows a speak() straight after cancel()
   }
 
-  window.Kit = { V, el, button, text, clip, store, LANGS, langOf, langName, fold, word, usage, saved, excerpts, star, starWord, touch, SP, voiceFor, sayWord };
+  window.Kit = { V, el, button, text, clip, store, keep, LANGS, langOf, langName, fold, word, usage, saved, excerpts, star, starWord, touch, SP, voiceFor, sayWord };
 })();

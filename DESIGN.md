@@ -40,10 +40,12 @@ this look; earlier ones (Ortelius, Blueprint, Planisphere, Netscape) are in git 
 - **Each zoom has its own names**: the whole chart, language groups and the largest families; closer, every family;
   closest, the words. A tap goes one level in (group, family, word), Step out one level back; a word opens only once
   its family is big enough to read. Empty paper or Escape lets go of a word without moving the map.
+- **A form hangs from its word** (*children* from *child*, *did* from *do*), unless it has a history of its own.
 - **A loanword hangs from the word it was borrowed from** (German *Zoom* from English *zoom*, English *hotel* from
   French), dashed, in the family where the line began, however many languages it passed through. So one family holds
   all four languages, and a borrowing between two living languages counts even though neither is older.
-- An open group's name stands above it, never over a family; a phone on its side puts the callout beside the map.
+- An open group keeps its name above it until you are deep inside; no name lies on another group's ground, and a tap on a
+  name goes to the group it names. A phone on its side puts the callout beside the map.
 - **Mark = language**: disc English, ring Français, square Deutsch, triangle Latina; a tinted disc is an older
   form. **Wash and tint = the branch**. **Dashed = borrowed**. **Size = words beneath, in the languages shown.**
 - Hiding a language removes its words; nothing moves. A hidden word stays as a faint waypoint when a shown
@@ -79,13 +81,16 @@ rule from the dictionary's IPA, with one fixed hint per foreign sound.
 - Tapped and missed words return on a schedule, with an ease per word; reading past a due word without
   tapping moves it on; five passes and it's learned. The level follows recent checks.
 - At most 300 words are being learned at once; the quiz asks only those that are due, and says how many.
-- With the keyboard up the excerpt keeps its place above it: the source line goes, long excerpts set smaller.
+- With the keyboard up the excerpt keeps its place above it: the source line goes, long excerpts set smaller. On a phone
+  on its side the two stand side by side.
+- Nothing you began is lost: leave an excerpt or a story for another and it waits with your English. An example tapped on a
+  card opens at once. When nothing loads, the page says so and offers another try.
 - There is one quiz page for all languages.
 
 ## Search and Saved
 
 Search is words only, inflected forms understood; the living languages rank above Latin. A form of a common word comes before
-a rare word so spelled (*made* of *make*). Opening a result
+a rare word so spelled (*made* of *make*), and a form always leads to its word as well (*mice*, *mouse*). Opening a result
 swaps the page for the map and leaves it as a strip at the foot; the other results stay marked. Saved holds
 words, excerpts, words being learned, and Settings (slang layer, reading speed, reset a level, updates, sync).
 

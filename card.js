@@ -82,11 +82,13 @@
   }
   const mark = (inf) => { const m = el("i", "mk mk" + inf.mark); if (inf.mark === 4) m.style.background = RM().colorOf(inf.idx); m.setAttribute("aria-hidden", "true"); return m; };
 
+  let exP = null; const exFiles = () => (exP = exP || RM().fetchGraph("ex/all.json").then((r) => (r.ok ? r.json() : [])).catch(() => { exP = null; return []; }));   // which files of examples there are
+  const nameKey = (j) => { const f = RM().info(j); return f.lang + "|" + f.label; };   // two roots of one spelling say nothing apart by name alone
   // the borrowing (if any) that brought a word into its language: "from French"
-  function donor(i) {
-    let x = i; const stem = (n) => n.replace(/^(Old|Middle|Early Modern|Late|Medieval|New|Vulgar|Ecclesiastical|Renaissance|Anglo-|Old High|Middle High|Early New High) ?/, "");
+  async function donor(i) {
+    let x = i, maybe = false; const stem = (n) => n.replace(/^(Old|Middle|Early Modern|Late|Medieval|New|Vulgar|Ecclesiastical|Renaissance|Anglo-|Old High|Middle High|Early New High) ?/, "");
     const mine = stem(RM().info(i).lang);
-    for (const p of RM().lineage(i)) { const l = RM().info(p).lang; if (stem(l) !== mine) return /^Proto-/.test(l) ? "" : l; x = p; if (x < 0) break; }
+    for (const p of RM().lineage(i)) { const l = RM().info(p).lang; if (!/^Proto-/.test(l) && (await RM().details(x)).q) maybe = true; if (stem(l) !== mine) return /^Proto-/.test(l) ? "" : (maybe ? "perhaps from " : "from ") + l; x = p; if (x < 0) break; }
     return "";
   }
 
@@ -96,13 +98,13 @@
     const box = el("ol", "line");
     for (let k = chain.length - 1; k >= 0; k--) {
       const c = chain[k], p = chain[k + 1], d = ds[k], inf = RM().info(c), up = d.up || [];
-      const kind = p != null ? kindOf(d, p) : "", maybe = d.q && p != null ? "perhaps " : "", rest = up.filter((u) => u[0] !== p && !(chain.includes(u[0]) && !PART.has(u[1])));   // a root the line reaches further on isn't named twice
+      const kind = p != null ? kindOf(d, p) : "", maybe = d.q && p != null ? "perhaps " : "", named = new Set(p != null ? [nameKey(p)] : []), rest = up.filter((u) => u[0] !== p && !(chain.includes(u[0]) && !PART.has(u[1])) && !named.has(nameKey(u[0])) && named.add(nameKey(u[0])));   // a root the line reaches further on isn't named twice
       if (p != null || rest.length) {       // what happened on the way here
         const how = el("li", "how"), parts = rest.filter((u) => PART.has(u[1])), also = rest.filter((u) => !PART.has(u[1]));
         const list = (lead, us) => { how.append(text(lead)); us.forEach((u, n) => { if (n) how.append(text(" + ")); how.append(link(u[0], go)); }); };
         // the step above is the first part; only what was joined to it is named
         if (p == null) { if (parts.length) list("built from ", parts); }
-        else if (parts.length) list(maybe + (PART.has(kind) ? "built with " : (STEP[kind] || "became") + ", with "), parts);
+        else if (parts.length) list(maybe + (PART.has(kind) ? "built with " : (STEP[kind] || "became") + "; built from "), parts);
         else how.append(text(maybe + (PART.has(kind) ? "built on it" : STEP[kind] || "became")));
         if (also.length) { how.append(text((p != null || parts.length ? "; " : "") + "also from ")); also.forEach((u, n) => { if (n) how.append(text(", ")); how.append(link(u[0], go)); }); }
         box.append(how);
@@ -249,7 +251,7 @@
     let more = null;
     if (prose) { more = el(line ? "details" : "div", "etym"); if (line) more.append(el("summary", "sc", "In the dictionary’s words")); {
       // some set out their cognates as a bulleted list, which arrives as one run of text with stars
-      const bits = prose.split(/\s\*+:?\s(?=\p{Lu})/u); more.append(el("p", null, bits[0]));
+      const bits = prose.split(/(?:^|\s)\*+:?\s(?=[\p{L}“‘"(*])/u); if (bits[0]) more.append(el("p", null, bits[0]));
       if (bits.length > 1) { const ul = el("ul", "etym-list"); bits.slice(1).forEach((b) => ul.append(el("li", null, b))); more.append(ul); }
     } }
     if (line || more) card.append(section("Where it came from", line, more));
@@ -271,7 +273,7 @@
     }
     // examples (French, German): easiest first; one can be your next excerpt in Learn
     if (L && (L.lc === "fr" || L.lc === "de")) {
-      let rows = null; try { rows = (await (await RM().fetchGraph("ex/" + Math.floor(i / 1024) + ".json")).json())[i]; } catch (e) {}
+      let rows = null; try { const c = Math.floor(i / 1024); if ((await exFiles()).includes(c)) rows = (await (await RM().fetchGraph("ex/" + c + ".json")).json())[i]; } catch (e) {}
       if (rows && rows.length) card.append(section("Examples", ...rows.map(([lc, t, a, band, k]) => {
         const r = el("div", "exrow"), p = el("p", "ex", "“" + t + "”"); p.lang = lc; if (a) p.append(el("span", "sc by", a));
         const q = () => fetch("reader/" + lc + "/q/" + band + ".json?v=" + K.V.reader).then((x) => x.json()).then((b) => b[k]);
@@ -287,8 +289,8 @@
   // ---- the callout: the word pinned to its dot ------------------------------------------------
   async function callout(i, acts) {
     const inf = RM().info(i), d = await RM().details(i), rec = await record(inf, d), s = say(i, d, rec), box = document.createDocumentFragment();
-    const top = el("div", "ctop"), from = donor(i);
-    top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (inf.four ? (from ? " · from " + from : "") : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
+    const top = el("div", "ctop"), from = await donor(i);
+    top.append(mark(inf), el("span", "sc", K.langName(inf.lang) + (inf.four ? (from ? " · " + from : "") : year(inf.year) ? " · " + year(inf.year) : "")), K.starWord(inf.label, inf.lang));
     const h = el("div", "co-head"); h.append(el("span", "co-word" + (inf.four ? "" : " old"), inf.label));
     if (s.plain || s.ipa) h.append(el("span", "co-say", s.plain || s.ipa));
     box.append(top, h);

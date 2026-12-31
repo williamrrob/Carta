@@ -17,17 +17,18 @@ const CHAIN = {
   inh: "inh", "inh-lite": "inh", inherited: "inh",
   bor: "bor", borrowed: "bor", ubor: "bor", obor: "bor", lbor: "lbor", slbor: "lbor", "learned borrowing": "lbor",
   der: "der", "der-lite": "der", derived: "der", uder: "der", from: "der",
+  translit: "bor", transliteration: "bor",
   cal: "cal", calque: "cal", clq: "cal", pcal: "cal", sl: "cal", psm: "cal",
 };
 const PARTS = new Set(["af", "affix", "afeq", "compound", "com", "prefix", "pre", "suffix", "suf", "confix", "con", "surf",
   "surface analysis", "blend", "univ", "univerbation"]);
 const ONE = new Set(["clipping", "clip", "back-formation", "bf", "backform", "deverbal", "abbrev", "ellipsis", "short",
-  "nom", "nominalization", "denominal", "denom", "vrd", "abbr", "abbreviation", "ellip", "acro", "acronym", "init", "initialism", "sylabbr", "apheretic", "apheresis", "aphetic", "metathesis", "translit", "transliteration", "rdp", "redup", "reduplication"]);
+  "nom", "nominalization", "denominal", "denom", "vrd", "abbr", "abbreviation", "ellip", "acro", "acronym", "init", "initialism", "sylabbr", "apheretic", "apheresis", "aphetic", "metathesis", "rdp", "redup", "reduplication"]);
 const DOUBLET = new Set(["doublet", "dbt", "piecewise doublet"]);
 const COG = new Set(["cog", "cognate", "ncog", "noncog"]);
 
 // marks the dictionary's editors leave for each other, and markup that didn't resolve
-const tidyText = (s) => String(s).replace(/\s*\[(?:script needed|Term\?)\](?=\s*[.,;)]|$)/g, "").replace(/\[(?:script needed|Term\?)\]\s*(?=\()/g, "").replace(/\[(?:script needed|Term\?)\]/g, "…").replace(/(?:Wikipedia){2,}/g, "").replace(/\[\[File:[^\]]*\]\]?/g, "").replace(/`?lsqb`?/g, "[").replace(/`?rsqb`?/g, "]").replace(/\{\{[^{}]*\}\}|\{\{|\}\}/g, "").replace(/\(This etymology is missing or incomplete\.[^)]*\)/g, "").replace(/[ \t]{2,}/g, " ").trim();
+const tidyText = (s) => String(s).replace(/\^?\s?\(\(?please verify\)\)?/gi, "").replace(/^Template:\S.*$/, "").replace(/\[\[:?(?:Unsupported titles\/)?(?!File:)/g, "").replace(/(^|[^\]\w])\]\](?!\])|([^\[\]]*)\]\](?=[\s.,)]|$)/g, (m, x, y) => (y !== undefined ? y : x)).replace(/\s*\[(?:script needed|Term\?)\](?=\s*[.,;)]|$)/g, "").replace(/\[(?:script needed|Term\?)\]\s*(?=\()/g, "").replace(/\[(?:script needed|Term\?)\]/g, "…").replace(/(?:Wikipedia){2,}/g, "").replace(/\[\[File:[^\]]*\]\]?/g, "").replace(/`?lsqb`?/g, "[").replace(/`?rsqb`?/g, "]").replace(/\{\{[^{}]*\}\}|\{\{|\}\}/g, "").replace(/\(This etymology is missing or incomplete\.[^)]*\)/g, "").replace(/[ \t]{2,}/g, " ").trim();
 // split "head<a:b><c<d>>" into head and depth-0 mods
 function scan(s) {
   s = String(s == null ? "" : s);
@@ -48,7 +49,7 @@ function scan(s) {
 }
 const CODE = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}|[A-Z]L\.):([\s\S]+)$/;   // "goh:skado", "pt-BR:açaí", "NL.:chēmicus"
 // not a word: empty, punctuation only ("+", "?"), a bare language code ("ine-pro:"), markup
-const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t) || /^(?:Borrowed|Inherited|Derived) from |^misspelling /.test(t);
+const junk = (t) => !t || !/\p{L}/u.test(t) || /^\*?\[|^⇒|^>|:\s|:$|https?:/.test(t) || /script needed|\[Term\?\]/.test(t) || /^(?:Borrowed|Inherited|Derived) from |^misspelling |^(?:the )?(?:forms?|words?) (?:themselves|itself)$/.test(t);
 // several spellings cited at once ("silver,selver,sulver", "werre//wyrre", "tri- < trēs"): the first stands for them,
 // without markup left at its end ("dúnn]")
 const firstSpelling = (t) => { const x = String(t || "").split(/\/\/|,(?=\S)|\s*[<>]|\[\[|\s~\s/).map((s) => s.trim().replace(/^([^\[]*)\]+$/, "$1")).find((s) => !junk(s)); return alone(x || t); };
@@ -74,6 +75,7 @@ function etyTerm(s, defLang) {
   let c = defLang, t = head;
   const m = head.match(CODE);
   if (m && /^\S/.test(m[2])) { c = LATIN_AGE[m[1]] || m[1]; t = m[2]; }
+  const lone = /^([a-z]{2,3}(?:-[A-Za-z]{2,4}){0,3}|[A-Z]L\.):$/.exec(head); if (lone) { c = LATIN_AGE[lone[1]] || lone[1]; t = ""; }   // "ine-pro:<alt:*món-tis>": the language, and the word only as it is shown
   const o = { c, t: cited(uncoded(t.trim(), c)) };
   for (const [k, v] of mods) {
     if ((k === "t" || k === "gloss") && !o.g) o.g = v;
@@ -130,8 +132,11 @@ function relations(rec) {
     if (depth > 10) return;
     for (const g of groups) {
       const k = kindOf(g.kw); if (!k) continue;
-      const ts = g.terms.map((x) => etyTerm(x, defLang)).filter((x) => !junk(x.t));
+      const ts = g.terms.filter((x) => !/<unc:1>\s*$/.test(x) || !/^[a-z]{2,3}(?:-[a-z]+)*:/.test(x) || /^ine-pro:/.test(x)).map((x) => etyTerm(x, defLang)).filter((x) => !junk(x.t));   // a loan the page itself marks as uncertain (penny: Latin panna?); an uncertain root stands, and the card says perhaps
+      // a phrase shown without a page of its own (strāta, short for via strāta) still says where its word comes from
+      for (const q of g.terms) if (/^(?:[a-z-]+:)?<alt:/.test(q)) { const x = etyTerm(q, defLang); if (x.ety) walkEty(owner, etyGroups(x.ety), x.c || defLang, depth + 1); }
       for (const x of ts) {
+        if (/\s/.test(x.t) && x.ety && x.t === x.alt) continue;
         const ref = { c: x.c, t: x.t }; if (x.g) ref.g = x.g; if (x.id) ref.id = x.id;
         add(owner, ref, k, "ety", owner !== null);
         if (x.ety) walkEty(ref, etyGroups(x.ety), x.c, depth + 1);

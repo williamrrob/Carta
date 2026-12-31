@@ -39,7 +39,7 @@
   function frame() {
     let b = floor();
     if (!wide()) { if (sheet === "callout") b += calloutEl.offsetHeight + 24; else if (sheet === "half") b += sheetH("half"); }
-    RM.setInsets({ top: TOP + (capRoom && !wide() ? 84 : 0), bottom: b, left: wide() && sheet !== "none" ? Math.round((sheet === "callout" ? calloutEl : sheetEl).getBoundingClientRect().right) : 0 });
+    RM.setInsets({ top: TOP + (capRoom && (!wide() || appH() <= 500) ? 84 : 0), bottom: b, left: wide() && sheet !== "none" ? Math.round((sheet === "callout" ? calloutEl : sheetEl).getBoundingClientRect().right) : 0 });
   }
   async function fillCard() {
     if (cardFor === at) return; cardFor = at;
@@ -82,7 +82,7 @@
     const lit = o.marks || null;
     if (o.trace && RM.traceLength(i) > 2) {
       capRoom = true; setSheet("none");
-      await RM.trace(i, { step: 1100, onStep: (s) => { if (my === token) caption(s); } });
+      await RM.trace(i, { step: Math.max(600, Math.min(1000, 4800 / RM.traceLength(i))), onStep: (s) => { if (my === token) caption(s); } });
       if (my !== token) return;
       setSheet("callout");
     } else {
@@ -135,7 +135,7 @@
     const my = ++capN;
     if (!s) { clearTimeout(capT); capT = setTimeout(hush, 1200); return; }
     const c = await Card.caption(s.i, s.parent);
-    if (my === capN) say([c.when, s.k + " of " + s.n].filter(Boolean).join(" · "), c.line, 5000);
+    if (my === capN) say([c.when, s.k + " of " + s.n, s.k === 1 && "tap to skip"].filter(Boolean).join(" · "), c.line, 5000);
   }
 
   // ---- the map under your hand ------------------------------------------------------------------

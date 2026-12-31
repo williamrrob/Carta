@@ -114,7 +114,8 @@
       const bare = q.replace(/\./g, "");            // e.g., et al.: the entries have no full stops
       if (bare && bare !== q) for (let k = lower(bare); k < sorted.length && K.fold(RM.label(sorted[k])) === bare; k++) exact.push(sorted[k]);
       const at = (w, ok) => { const a = []; for (let k = lower(w); k < sorted.length && K.fold(RM.label(sorted[k])) === w; k++) if (ok(RM.info(sorted[k]))) a.push(sorted[k]); return a; };
-      { const m = !exact.length && /^(?:l|d|j|m|t|s|n|c|qu)'(\p{L}{2}.*)$/u.exec(q); if (m) for (const i of at(m[1], (f) => f.four && f.four.lc === "fr")) exact.push(i); }   // l'amour is amour
+      let elided = "";   // l'amour is amour, m'appelle is appelle, lorsqu'il is lorsque and il
+      { const m = !exact.length && /^(l|d|j|m|t|s|n|c|qu|lorsqu|puisqu|quoiqu|jusqu)'(\p{L}{2}.*)$/u.exec(q), fr = (f) => f.four && f.four.lc === "fr"; if (m) { elided = m[2]; for (const w of [m[2], ...(m[1].length > 2 ? [m[1] + "e"] : [])]) for (const i of at(w, fr)) exact.push(i); } }
       const F = window.CartaForms, ways = F.respelled(q);
       for (const [lang, w] of ways) for (const i of at(w, (f) => f.four && f.four.name === lang)) if (!exact.includes(i)) exact.push(i);   // maedchen, uinum
       const rank = new Map(pre.map((i) => [i, likely(i, q.length)])); pre.sort((a, b) => rank.get(b) - rank.get(a));
@@ -124,7 +125,9 @@
       if (q.length >= 2) { const k = /^[a-z]/.test(q) ? q[0] : "_", spelt = [q, ...ways.filter((x) => x[0] === "Latin").map((x) => x[1])];
         const [fr, de, en, sets, ...la] = await Promise.all([formShard("fr", k), formShard("de", k), file("en"), file("la-sets"), ...spelt.map((w) => (/^[a-z]/.test(w) ? file("la-" + w[0]) : null))]); if (t !== token) return;
         const isEn = (f) => f.isWord, add = (a) => { for (const i of a || []) if (!exact.includes(i) && !byForm.includes(i)) byForm.push(i); };
-        if (!exact.some((i) => RM.info(i).isWord)) { add(en && en[q]); if (!byForm.length) for (const w of F.regular(q)) add(at(w, isEn)); }
+        add(en && en[q]);   // mice is a form of mouse even where mice has an entry of its own
+        if (!byForm.length && !exact.some((i) => RM.info(i).isWord)) add(F.regular(q).flatMap((w) => at(w, isEn)).sort((a, b) => RM.under(b) - RM.under(a)));   // biggest: big before bigg
+        if (elided) add(((await formShard("fr", /^[a-z]/.test(elided) ? elided[0] : "_"))[elided]) || []); if (t !== token) return;
         add(fr[q]); add(de[q]); for (const [l, w] of ways) if (l === "German") add(de[w]);
         // a Latin form is a stem and one of the endings its word takes
         if (sets) spelt.forEach((w, n) => { const sh = la[n] || {}; for (let c = w.length; c > 0; c--) { const a = sh[w.slice(0, c)]; if (a) for (let x = 0; x < a.length; x += 2) if (has(sets, a[x + 1], w.slice(c))) add([a[x]]); } });

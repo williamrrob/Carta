@@ -9,6 +9,8 @@
   "use strict";
   const K = window.Kit, { el, button, text } = K;
 
+  // where a word stands in a sentence, not inside another (an in dans)
+  function whole(t, w) { const L = /[\p{L}\p{M}]/u; for (let k = t.indexOf(w); k >= 0; k = t.indexOf(w, k + 1)) if (!(k && L.test(t[k - 1])) && !L.test(t[k + w.length] || "")) return k; return t.indexOf(w); }
   function run(host, q) {
     let at = 0, right = 0;
     const page = (cap) => {
@@ -19,7 +21,7 @@
       const it = q.items[at], box = page(q.cap + " · " + (at + 1) + " of " + q.items.length), head = el("div", "qw", it.word), opts = el("div", "opts");
       head.lang = it.lc; box.append(head);
       if (it.ctx && it.ctx.t) {
-        const p = el("p", "qctx"), t = it.ctx.t, s = t.indexOf(it.ctx.s); p.lang = it.lc;
+        const p = el("p", "qctx"), t = it.ctx.t, s = whole(t, it.ctx.s); p.lang = it.lc;
         if (s >= 0) p.append(text(t.slice(0, s)), el("b", null, it.ctx.s), text(t.slice(s + it.ctx.s.length))); else p.textContent = t;
         if (it.ctx.a) p.append(el("span", "sc by", it.ctx.a));
         box.append(p);
