@@ -270,12 +270,16 @@
     const sent = (t) => q.t.slice(0, t.s).split(/[.!?;:]/).length;   // which sentence a token is in
     toks.forEach((p, k) => {
       const part = q.t.slice(p.s, p.e).toLowerCase(); if (part.length < 2) return;
-      toks.forEach((v, m) => {
-        if (m === k || v.i < 0 || out[k] != null || sent(v) !== sent(p)) return;
-        const V = d.lex[v.i]; if (!V || !/verb/.test(V[2] || "")) return;
+      // it closes its clause, after the verb: "er stellt es vor.", not "es steht vor dem Haus"
+      if (!/^\s*(?:$|[.,;:!?…»«„“”"'’)\]–—-]|(?:und|oder|aber|als|wie|sondern|denn|bis)(?![\p{L}]))/u.test(q.t.slice(p.e))) return;
+      // with the nearest verb before it that is conjugated; infinitives and participles between are passed over
+      for (let m = k - 1; m >= 0; m--) {
+        const v = toks[m]; if (sent(v) !== sent(p)) break; if (v.i < 0) continue;
+        const V = d.lex[v.i]; if (!V || !/verb/.test(V[2] || "") || /adverb/.test(V[2]) && !/(^|,)verb/.test(V[2])) continue;
         const j = d.titleIx.get(part + V[0]);
-        if (j != null && /verb/.test(d.lex[j][2] || "")) { out[k] = j; if (out[m] == null) out[m] = j; }
-      });
+        if (j != null && /(^|,)verb/.test(d.lex[j][2] || "")) { out[k] = j; if (out[m] == null) out[m] = j; break; }
+        if (!/(?:n|end|ende[mnrs]?)$/.test(q.t.slice(v.s, v.e))) break;
+      }
     });
     return out;
   }

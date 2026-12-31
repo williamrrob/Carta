@@ -18,6 +18,9 @@ const { fold, regular, shardOf } = require("../forms.js");
 const info = JSON.parse(fs.readFileSync(path.join(G, "info.json"), "utf8")), labels = JSON.parse(fs.readFileSync(path.join(G, "labels.json"), "utf8"));
 const lang = new Uint16Array(fs.readFileSync(path.join(G, "lang.bin")).buffer.slice(0));
 const four = info.langs.map((n) => n === "English" || n === "French" || n === "German" || /(^|\s)Latin$/.test(n));
+// Greek as it is usually spelled in Latin letters, for the words the dictionary gives no romanisation: ὕδωρ hudor, hydor
+const GR = { α: "a", β: "b", γ: "g", δ: "d", ε: "e", ζ: "z", η: "e", θ: "th", ι: "i", κ: "k", λ: "l", μ: "m", ν: "n", ξ: "x", ο: "o", π: "p", ρ: "r", σ: "s", ς: "s", τ: "t", υ: "u", φ: "ph", χ: "kh", ψ: "ps", ω: "o", ϝ: "w" };
+const greek = (s) => { const d = s.normalize("NFD").toLowerCase(); if (!/\p{Script=Greek}/u.test(d)) return []; const h = /^\p{L}{1,2}\p{M}*\u0314/u.test(d), t = [...d.replace(/\p{M}/gu, "").replace(/γ(?=[γκχξ])/g, "ν")].map((c) => GR[c] ?? c).join(""), w = h ? (t[0] === "r" ? "rh" + t.slice(1) : "h" + t) : t; return [w, w.replace(/(?<![aeo])u/g, "y")]; };
 const points = (name) => { const k = info.langs.indexOf(name), m = new Map(); for (let i = 0; i < info.n; i++) if (lang[i] === k) { const t = fold(labels[i]), a = m.get(t); if (a) a.push(i); else m.set(t, [i]); } return m; };
 const put = (name, o) => { const t = JSON.stringify(o); fs.writeFileSync(path.join(F, name), t); return t.length; };
 async function each(name, f) { for await (const l of readline.createInterface({ input: fs.createReadStream(path.join(V, "kaikki-" + name + ".jsonl")), crlfDelay: Infinity })) if (l) f(JSON.parse(l)); }
@@ -28,7 +31,7 @@ for (const f of fs.readdirSync(F)) if (/^(?:en|la-|x-)/.test(f)) fs.unlinkSync(p
   { // English
     const at = points("English"), out = new Map();
     await each("English", (r) => {
-      const is = at.get(fold(r.word)); if (!is || !r.forms) return; const w = fold(r.word);
+      const same = at.get(fold(r.word)); if (!same || !r.forms) return; const w = fold(r.word), is = same.filter((i) => labels[i] === r.word); if (!is.length) return;   // go, not the game of Go
       for (const x of r.forms) {
         const T = x.tags || []; if (!x.form || /\s/.test(x.form) || T.some((t) => SKIP.test(t)) || !T.some((t) => /^(?:plural|past|participle|present|gerund|comparative|superlative|third-person)$/.test(t))) continue;
         const f = fold(x.form); if (f === w || f === "-" || regular(f).includes(w)) continue;
@@ -58,7 +61,7 @@ for (const f of fs.readdirSync(F)) if (/^(?:en|la-|x-)/.test(f)) fs.unlinkSync(p
   }
   { // every other language: as spelled, and as romanised
     const m = new Map(), add = (k, i) => { k = fold(k).replace(/^\*/, ""); if (!k) return; const a = m.get(k); if (a) { if (!a.includes(i)) a.push(i); } else m.set(k, [i]); };
-    for (let i = 0; i < info.n; i++) if (!four[lang[i]]) add(labels[i], i);
+    for (let i = 0; i < info.n; i++) if (!four[lang[i]]) { add(labels[i], i); for (const t of greek(labels[i])) add(t, i); }
     for (const f of fs.readdirSync(path.join(G, "n"))) { const o = JSON.parse(fs.readFileSync(path.join(G, "n", f), "utf8")); for (const i in o) if (o[i].tr && !four[lang[i]]) for (const t of o[i].tr.split(/\s*[,;/]\s*/)) add(t, +i); }
     const shards = {}; for (const [k, a] of m) (shards[shardOf(k)] = shards[shardOf(k)] || []).push([k, ...a]);
     let b = 0, top = 0; for (const k in shards) { const n = put("x-" + k + ".json", shards[k].sort((a, c) => (a[0] < c[0] ? -1 : 1))); b += n; top = Math.max(top, n); }

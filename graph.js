@@ -511,7 +511,7 @@
         const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, cx)), y0 = Math.max(insets.top + h / 2 + 6, Math.min(H - insets.bottom - h / 2 - 6, cy));
         if (Math.abs(x - cx) > rr || Math.abs(y0 - cy) > rr) continue;
         // beside its own middle if a bigger group's name is there already
-        const y = [y0, y0 - h * 1.1, y0 + h * 1.1].find((v) => free(x - w / 2, v - h / 2, x + w / 2, v + h / 2)); if (y == null) continue;
+        const y = [y0, y0 - h * 1.1, y0 + h * 1.1].find((v) => free(x - w / 2 - 4, v - h / 2 - 3, x + w / 2 + 4, v + h / 2 + 3)); if (y == null) continue;
         take(x - w / 2 - 4, y - h / 2, x + w / 2 + 4, y + h / 2);
         regionHits.push([x - w / 2 - 6, y - h / 2 - 6, x + w / 2 + 6, y + h / 2 + 6, R]);
         ctx.lineWidth = 3.5; ctx.strokeStyle = HALO; ctx.lineJoin = "round"; ctx.fillStyle = `rgba(${ink},${0.85 - Math.max(0, cam.s - 0.5)})`;

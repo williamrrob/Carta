@@ -43,7 +43,7 @@ def clean_ref(r, has_en, lc):
     s = re.sub(r"\s*\([^()]*;\s*(?:Nr\.?\s*|Bd\.?\s*|Band\s*)?\d+[^()]*\)", "", s)                               # (Suhrkamp-Taschenbuch ; 3442)
     s = re.sub(r"\s*\((?:Zitiert nach Google Books|Google Books)[;, ]*(?:Zitat\s*)?(Seite [^()]*?)\.?\)", r", \1", s)
     s = re.sub(r"\s*\((?:Zitiert nach|Google Books|Fehlschreibung|Originaltitel|Diese[rs]? |Kursiv)[^()]*(?:\([^()]*\)[^()]*)*\)?", "", s)
-    s = re.sub(r"\s*(?:Kein(?:e)? (?:Abschreib|Schreib|Tipp)fehler|Kursiv gedruckt|Hervorhebung)[^.]*\.?", "", s)
+    s = re.sub(r"\s*(?:Kein(?:e)? (?:Abschreib|Schreib|Tipp|Druck)fehler|(?:Druck|Schreib|Tipp)fehler korrigiert|Kursiv gedruckt|Hervorhebung)[^.]*\.?", "", s)
     s = re.sub(r"\s\d+\.(?:[–-]\d+\.)?(?:,? (?:neubearbeitete|erweiterte|überarbeitete|durchgesehene|unveränderte|korrigierte|aktualisierte|und|Tausend\.?))* Auflage\.?(?=\s|,|$)(?!\s*\d{4})", "", s)
     m = re.match(r"^((?:[^,:\d“”«»()]{3,60},\s*){4,}[^:,\d“”«»()]{3,60}):", s)
     if m: s = m.group(1).split(",")[0] + (" u. a.:" if re.search(r"Verlag|Seite|Auflage", r) else " et al.:") + s[m.end():]

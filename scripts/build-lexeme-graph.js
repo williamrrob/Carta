@@ -97,7 +97,9 @@ const famOf = (c) => { let f = famCache.get(c); if (f === undefined) famCache.se
 // etymology-only varieties kaikki has no dump for → the language whose entries hold their words
 const VARIETY_OF = { "Anglo-Norman": "Old French", "Old Northern French": "Old French", "Old Latin": "Latin",
   "Classical Persian": "Persian", "Biblical Hebrew": "Hebrew", "Medieval Greek": "Greek", "Middle Low German": "Low German" };
-const famOfRef = (ref) => (ref.ln ? FAMILY(langId(ref.ln)) : famOf(ref.c));
+// a word in Greek letters is Greek, whatever language the template that cites it was given ("an- + ὕδωρ" in an English entry)
+const GREEK = /^[*-]?[\p{Script=Greek}\p{M}\s·-]+$/u;
+const famOfRef = (ref) => { const f = ref.ln ? FAMILY(langId(ref.ln)) : famOf(ref.c); return FOUR_FAM[f] && GREEK.test(ref.t || "") ? "Ancient Greek" : f; };
 const FOUR_FAM = { English: "en", French: "fr", German: "de", Latin: "la" };
 
 // ---- title rules (step 2) -------------------------------------------------------------
@@ -283,7 +285,7 @@ function resolve(ref, ctx, count) {
     const t1 = nfc(firstSpelling(t));
     if (t1 !== t) return resolve({ ...ref, t: t1, d: ref.d && nfc(firstSpelling(ref.d)) }, ctx, count);
     if (count) stat.bare++;
-    const label = ref.ln ? langId(ref.ln) : langId(langName(ref.c));
+    const label = fam === "Ancient Greek" && GREEK.test(t) ? fam : ref.ln ? langId(ref.ln) : langId(langName(ref.c));
     const i = bare(fam, t, label, ref.d ? nfc(firstSpelling(ref.d)) : null);
     if (ref.g && !N[i].g) N[i].g = ref.g;
     return i;
